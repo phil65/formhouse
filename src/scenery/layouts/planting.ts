@@ -4,6 +4,7 @@ import { farFrom, onPlan } from '../box.js'
 import { mm } from '../dice.js'
 import { isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
+import { nearGround } from '../regions.js'
 import type { Layout } from '../layout.js'
 import type { Plot } from '../schema.js'
 import { along, lengthOf } from '../ways.js'
@@ -48,7 +49,7 @@ function* rows({ streets, plots, used, ways, hills }: Layout) {
     }
     const built = new Set(used)
     for (const plot of plots) {
-      if (built.has(plot)) continue
+      if (plot.free || built.has(plot)) continue
       for (const side of [-1, 1]) yield onPlan(plot, [side * plot.half[0] * 0.55, 0]).map(mm) as P2
     }
   }
@@ -62,7 +63,7 @@ export function grovesIn(layout: Layout): P2[] {
   for (const p of rows(layout)) {
     if (Math.max(...p.map(Math.abs)) >= size / 2 - 3 || isPaved(p) || (water && water.off(p) < 2)) continue
     if (ways.some(({ line, wide }) => nearestOn(line, p).far < wide / 2 + 2)) continue
-    if (used.some((plot) => farFrom(plot, p) < 2)) continue
+    if (nearGround(layout.free?.regions, p, 2) || used.some((plot) => !plot.free && farFrom(plot, p) < 2)) continue
     trees.push(p)
     if (trees.length >= 240) break
   }

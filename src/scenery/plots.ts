@@ -7,7 +7,7 @@ import type { Layout, Lie } from './layout.js'
 import type { Plot, Way } from './schema.js'
 import { firstPlace, PLACES, type Round, TAKEN } from './square.js'
 import type { Edge, Room, StylePlot } from './style.js'
-import { along } from './ways.js'
+import { along, crossOf } from './ways.js'
 
 /** Between two houses, at least. */
 export const GAP = 1.8
@@ -130,11 +130,15 @@ export function plotsOf({
 }
 
 /** What a house may know of the plot it stands on. */
-export function factsOf(plot: Plot, { plots, ways, hills, water, central, streets, seed }: Layout): StylePlot {
+export function factsOf(
+  plot: Plot,
+  { plots, ways, hills, water, central, streets, seed, free: ground }: Layout,
+): StylePlot {
   const [w, d] = plot.half
   // Plots further away than this can't be within the range of `free`.
   const near = plots.filter(
     (other) =>
+      !other.free &&
       other !== plot &&
       reach(other.at[0] - plot.at[0], other.at[1] - plot.at[1]) < OPEN + reach(w, d) + reach(...other.half),
   )
@@ -142,6 +146,16 @@ export function factsOf(plot: Plot, { plots, ways, hills, water, central, street
     const [middle, ahead] = [onPlan(plot, [0, 0]), onPlan(plot, [dx, dy])]
     const step: P2 = [ahead[0] - middle[0], ahead[1] - middle[1]]
     const seen = spots.flatMap((spot) => near.flatMap((other) => aheadOf(other, onPlan(plot, spot), step) ?? []))
+    if (!plot.free && ground)
+      for (const spot of spots) {
+        const start = onPlan(plot, spot)
+        const end: P2 = [start[0] + step[0] * OPEN, start[1] + step[1] * OPEN]
+        for (const region of ground.regions)
+          for (const [a, b] of region.edges) {
+            const hit = crossOf(start, end, a, b)
+            if (hit) seen.push(hit[0] * OPEN)
+          }
+      }
     return cm(Math.min(OPEN, ...seen))
   }
   const thirds = [-0.9, 0, 0.9]
@@ -178,15 +192,16 @@ export function factsOf(plot: Plot, { plots, ways, hills, water, central, street
   const onWay = Boolean(plot.way && ways.some(({ id }) => id === plot.way))
   return {
     id: plot.id,
-    ...(streets?.frontage === 'garden'
-      ? { street: chance(seed, 'street', plot.way ?? '') }
-      : streets && { row: true as const }),
-    at: onWay ? 'way' : 'square',
+    ...(!plot.free &&
+      (streets?.frontage === 'garden'
+        ? { street: chance(seed, 'street', plot.way ?? '') }
+        : streets && { row: true as const })),
+    at: plot.free ? 'free' : onWay ? 'way' : 'square',
     number: Number(/\d+$/.exec(plot.id)?.[0] ?? 1),
     wide: w * 2,
     deep: d * 2,
     edges: {
-      front: onWay ? 'street' : 'square',
+      front: plot.free ? 'open' : onWay ? 'street' : 'square',
       right: edge('right', [1, 0]),
       back: edge('back', [0, 1]),
       left: edge('left', [-1, 0]),

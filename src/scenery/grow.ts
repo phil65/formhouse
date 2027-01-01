@@ -29,6 +29,8 @@ import { clearFootprintOf, clearOf, plotClearance } from './layouts/plots.js'
 import type { Streets } from './layouts/types.js'
 import { frontsOf, pathsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
+import { regionAt } from './regions.js'
+import { farFromPolys } from './grades.js'
 import { factsOf } from './plots.js'
 import { ALL } from './limits.js'
 import type { Count, Made, Program, Work } from './program.js'
@@ -588,5 +590,20 @@ export function houseOf({ houses }: Grown, id: string): House | undefined {
 }
 
 /** The plot at a point of the plan, with or without a house: for a click. */
-export const plotAt = ({ plots }: Grown, point: P2): Plot | undefined =>
-  plots.find((plot) => farFrom(plot, point) < 0.6)
+export function plotAt({ plots, regions }: Grown, point: P2): Plot | undefined {
+  if (!regions) return plots.find((plot) => !plot.free && farFrom(plot, point) < 0.6)
+  const inside = regionAt(regions, point)
+  if (inside) return plots.find((p) => p.id === inside.id)
+  let best: Plot | undefined
+  let limit = 0.6
+  for (const plot of plots) {
+    const distance = plot.free
+      ? farFromPolys(regions.find((r) => r.id === plot.id)?.pieces ?? [], point, limit)
+      : farFrom(plot, point)
+    if (distance < limit) {
+      best = plot
+      limit = distance
+    }
+  }
+  return best
+}

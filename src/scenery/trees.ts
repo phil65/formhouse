@@ -9,6 +9,7 @@ import { nearestOn } from './ground.js'
 import { type GroundKind, KINDS } from './kinds.js'
 import { grovesIn } from './layouts/planting.js'
 import { isGreen } from './layouts/sites.js'
+import { nearGround } from './regions.js'
 import type { Layout } from './layout.js'
 import type { Tree } from './schema.js'
 
@@ -44,7 +45,11 @@ function onCommons({ streets, size, seed, ways }: Layout): P2[] {
  */
 export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, climate?: Climate): Tree[] {
   if (said.count === 0) return []
-  const { seed, size, square, ways, plots, used, water, isPaved, streets } = layout
+  const { seed, size, square, ways, water, isPaved, streets } = layout
+  const plots = layout.plots.filter((plot) => !plot.free)
+  const used = layout.used.filter((plot) => !plot.free)
+  const taken = (at: P2, margin: number) =>
+    nearGround(layout.free?.regions, at, margin) || used.some((plot) => farFrom(plot, at) < margin)
   // Parks have trees of their own on top of what suits the ground.
   const verge = streets?.frontage === 'garden'
   const groves = streets ? [...(verge ? onCommons(layout) : []), ...grovesIn(layout)] : layout.groves
@@ -70,7 +75,7 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
     for (const [i, item] of explicit.entries()) {
       const at: P2 = [mm(item.at[0]), mm(item.at[1])]
       if (water && water.off(at) < 0) continue
-      if (used.some((plot) => farFrom(plot, at) < 0.4)) continue
+      if (taken(at, 0.4)) continue
       const treeSize =
         item.size !== undefined
           ? cm(Math.min(2, Math.max(0.4, item.size)))
@@ -94,6 +99,7 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
   if (
     explicit.length === 0 &&
     local.square !== 'none' &&
+    !nearGround(layout.free?.regions, lindenAt, 2) &&
     (!streets ||
       (isPaved(lindenAt) &&
         ways.every(({ line, wide }) => nearestOn(line, lindenAt).far > wide / 2 + 1) &&
@@ -129,7 +135,7 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
     !(streets?.rails ?? []).some(
       (r) => r.kind !== 'tram' && nearestOn(r.line, at).far < (r.gauge ?? 1.435) / 2 + 1.2 + room,
     ) &&
-    !used.some((plot) => farFrom(plot, at) < CLEAR * room) &&
+    !taken(at, CLEAR * room) &&
     !trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (roomOf(tree) + room))
   for (const [i, at] of groves.entries()) {
     const large = within([0.8, 1.2], seed, 'grove', i, 'size')

@@ -72,7 +72,7 @@ export function growthOrder(grown: Grown): GrowthStep[] {
   }
   for (const { id, at } of housesOf(grown)) {
     const plot = plots.get(id)
-    for (const way of ways) if (way.id === plot?.way || near.get(way.id)! <= out(at)) lay(way)
+    if (!plot?.free) for (const way of ways) if (way.id === plot?.way || near.get(way.id)! <= out(at)) lay(way)
     steps.push({ id, kind: 'house', step: plot?.site === undefined ? 'houses' : 'landmark' })
   }
   for (const way of ways) lay(way)

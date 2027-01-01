@@ -50,9 +50,10 @@ export async function withOutside(
     ...(local.avenue && { avenue: local.avenue }),
   }
   const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed, usual)
-  const arounds = grown.houses.map((house) => aroundOf(house, plots.get(house.id)!))
+  const ordinary = grown.houses.filter(({ id }) => !plots.get(id)!.free)
+  const arounds = ordinary.map((house) => aroundOf(house, plots.get(house.id)!))
   await turns.next()
-  if (layout.streets?.frontage === 'garden') grown = { ...grown, fronts: approaches(layout, grown.houses, arounds) }
+  if (layout.streets?.frontage === 'garden') grown = { ...grown, fronts: approaches(layout, ordinary, arounds) }
   const site = new Site(layout, grown, arounds, grown.trees)
   if (layout.streets?.frontage === 'garden') for (const front of grown.fronts ?? []) site.takeBox(front)
   for (const reserved of layout.streets?.sites ?? []) site.takeBox(reserved)

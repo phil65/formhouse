@@ -1,4 +1,5 @@
 /** What a place has, in words for an agent that cannot see it: at most some 25 lines. */
+import { isAtSquare } from './box.js'
 import { bounds, pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { shoreToShore, keyOf } from './layouts/network.js'
@@ -122,11 +123,7 @@ function waterIn({ waters, bridges, jetties }: Waters, square: number): string[]
   ]
 }
 
-const atSquare = (list: Plot[]) =>
-  ranges(
-    list.filter(({ way }) => !way),
-    'square-',
-  )
+const atSquare = (list: Plot[]) => ranges(list.filter(isAtSquare), 'square-')
 
 /** What is where in a place of this kind, and what the sides in its ids mean. */
 interface Laid {
@@ -292,8 +289,8 @@ export function describeScenery({
   const shrubs = trees.filter(({ kind }) => kind === 'shrub').length
   const grows = shrubs ? `${some(trees.length - shrubs, 'tree')}, ${some(shrubs, 'shrub')}` : some(trees.length, 'tree')
   const used = plots.filter(({ id }) => houses.some((house) => house.id === id))
-  const free = plots.filter((plot) => !used.includes(plot))
-  const last = houses.findLast(({ id }) => !plots.some((plot) => plot.id === id && plot.site))
+  const free = plots.filter((plot) => !plot.free && !used.includes(plot))
+  const last = houses.findLast(({ id }) => !plots.some((plot) => plot.id === id && (plot.site || plot.free)))
   const names = houses.map(({ house }) => kindOf(house.name))
   const kinds = [...new Set(names)].map((name) => ({ name, count: names.filter((one) => one === name).length }))
   // With many kinds the most frequent ones.
@@ -316,6 +313,14 @@ export function describeScenery({
     `Points are [east, north] in metres, [0, 0] is the middle of the square. ${laid.sides}`,
     ...(water ? waterIn(water, top) : []),
     ...laid.lines,
+    ...(used.some((p) => p.free)
+      ? [
+          `Houses on their own ground: ${used
+            .filter((p) => p.free)
+            .map((p) => p.id)
+            .join(', ')}.`,
+        ]
+      : []),
     ...(city ? outskirtsIn(city, things) : []),
     `Kinds: ${
       kinds

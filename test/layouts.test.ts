@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
+import { overview } from '../demo/overview.js'
 import { Walk } from '../demo/walk.js'
 import { MaterialLibrary, SceneryBuilder } from '../src/build/index.js'
 import { shellSteps } from '../src/build/scenery/shell.js'
@@ -26,6 +27,8 @@ import {
   type Scenery,
   growScenery,
   measureLayout,
+  plotAt,
+  growthOrder,
   SCENERY_SCHEMA,
   sceneryTopology,
   standAt,
@@ -1878,4 +1881,48 @@ test('a walk can start farther along a way when a free house covers its beginnin
   ]
   const { grown } = await growScenery(s)
   expect(new Walk(grown!).eyes[0]).toBeGreaterThanOrEqual(5.4)
+})
+
+test('free houses keep their ground without taking a street, a garden or the square', async () => {
+  const s = drawnFree(freePlot('east', [42, 0]), freePlot('middle', [0, 0]))
+  s.outside = { lamps: true, gardens: 'mixed', cars: 8 }
+  s.trees = 30
+  const { grown: g, problems } = await growScenery(s)
+  expect(problems.filter((p) => p.severity === 'error')).toEqual([])
+  expect(g!.outside!.gardens).toEqual([])
+  expect(g!.outside!.things.some((t) => t.id.includes('lamp-'))).toBe(true)
+  for (const thing of [...g!.trees, ...g!.outside!.things]) expect(regionAt(g!.regions, thing.at)).toBeUndefined()
+  const topology = sceneryTopology(g!)
+  expect(topology.places.filter((p) => p.kind === 'house').map((p) => p.name)).toEqual(['middle', 'east'])
+  expect(topology.places.find((p) => p.kind === 'square')?.houses ?? 0).toBe(0)
+  expect(topology.ways[0]!.houses).toBe(0)
+  expect(
+    growthOrder(g!)
+      .slice(0, 2)
+      .map((step) => step.id),
+  ).toEqual(['middle', 'east'])
+  expect(describeScenery(g!)).toContain('Houses on their own ground: middle, east.')
+})
+
+test('the demo sees the top of a tower and picking sees the walls in the large plot', async () => {
+  const plot = freePlot('tower', [30, 0])
+  plot.half = [30, 5]
+  const s = drawnFree(plot)
+  const { grown: g } = await growScenery(s)
+  expect(plotAt(g!, [5, 0])?.id).toBe('tower')
+  expect(plotAt(g!, [30, 0])).toBeUndefined()
+  const house = g!.houses[0]!.house
+  const ids = new Set(['tower'])
+  const low = overview(g!, ids, 45, 1.5)
+  house.objects.push({
+    id: 'spire',
+    type: 'custom',
+    position: [5, 5],
+    rotation: 0,
+    parts: [{ shape: 'box', size: [1, 1, 145], surface: 'brick' }],
+  })
+  const high = overview(g!, ids, 45, 1.5)
+  expect(high.at[2]).toBeGreaterThan(low.at[2] + 50)
+  s.changes!.tower = 'none'
+  expect(plotAt((await growScenery(s)).grown!, [5, 0])).toBeUndefined()
 })

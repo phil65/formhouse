@@ -1,4 +1,10 @@
 /** From where one sees all of a place. */
+import { objectSize, partBoxes } from '../src/house/catalog.js'
+import { liftOf } from '../src/house/place.js'
+import { floorElevation } from '../src/house/plan.js'
+import { roofTop, roofRaise } from '../src/house/tops.js'
+import type { House } from '../src/house/schema.js'
+import { corners as cornersOf } from '../src/scenery/box.js'
 import { type Grown, heightAt } from '../src/scenery/index.js'
 
 /** East, north and up, in metres. */
@@ -10,7 +16,19 @@ export interface Outlook {
 
 /** Around the middle of a plot, and above the ground. */
 const HOUSE = 7
-const TALL = 10
+function tallOf(house: House) {
+  let high = 0
+  for (const floor of house.floors) high = Math.max(high, floorElevation(house, floor.id) + floor.height)
+  for (const roof of house.roofs) high = Math.max(high, roofTop(roof) + roofRaise(roof))
+  for (const object of house.objects) {
+    if (object.floor) continue
+    const lift = liftOf(house, object)
+    if (object.parts?.length) {
+      for (const part of object.parts) for (const box of partBoxes(part)) high = Math.max(high, lift + box.max[2])
+    } else high = Math.max(high, lift + objectSize(object)[2])
+  }
+  return high
+}
 /** Sides to look from, the first one that is not much worse than the best: the sun is in the south-west. */
 const SIDES = [200, 160, 235, 125, 270, 90, 20, 340].map((degrees) => (degrees * Math.PI) / 180)
 
@@ -29,10 +47,18 @@ export function overview(grown: Grown, ids: ReadonlySet<string>, fov: number, as
   // In a tall picture one looks down more, for the place to fill it; in a wide one there is a bit of sky.
   const down = ((aspect < 1 ? 38 : 19) * Math.PI) / 180
   const [cos, sin] = [Math.cos(down), Math.sin(down)]
-  const corners = spots.flatMap(([x, y]) => {
+  const corners = grown.square.flatMap(([x, y]) => {
     const low = heightAt(grown, [x, y]) - ground
-    return [low, low + TALL].map((up) => [x - middle[0], y - middle[1], up] as const)
+    return [low, low + HOUSE].map((up) => [x - middle[0], y - middle[1], up] as const)
   })
+  const houses = new Map(grown.houses.map((h) => [h.id, h]))
+  for (const plot of plots) {
+    const house = houses.get(plot.id)
+    const low = plot.height - ground
+    const top = low + (house ? tallOf(house.house) : 10)
+    for (const [x, y] of cornersOf(house ?? plot))
+      for (const z of [low, top]) corners.push([x - middle[0], y - middle[1], z])
+  }
   const looks = SIDES.map((side) => {
     const [sx, sy] = [Math.sin(side), Math.cos(side)]
     const far = corners.map(([x, y, up]) => {

@@ -6,6 +6,7 @@
 import { bounds, pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2, Rect, Side } from '../house/schema.js'
 import { cmp, compassPoint, type CompassZone, countBy, roundTo, SIDE_SHORT } from '../house/text-utils.js'
+import { isAtSquare } from './box.js'
 import { isGraded, summitOf } from './grades.js'
 import { nearestOn } from './ground.js'
 import { shoreToShore, keyOf } from './layouts/network.js'
@@ -14,7 +15,7 @@ import type { Block, City, Grown, Plot, Water, WaterKind, Way } from './schema.j
 import { lengthOf, lengthsOf, metresAt } from './ways.js'
 
 export type SceneryKind = 'city' | 'village' | 'layout'
-export type PlaceKind = 'square' | 'green' | 'yard' | 'park' | 'block' | 'landmark' | 'junction' | 'exit'
+export type PlaceKind = 'square' | 'green' | 'yard' | 'park' | 'block' | 'landmark' | 'junction' | 'exit' | 'house'
 
 export interface PlaceNode {
   id: string
@@ -171,7 +172,7 @@ function buildVillageGraph(
   const edges: WayEdge[] = []
   const connects = new Map<string, string[]>()
 
-  const sqHouses = used.filter((p) => !p.way && !p.site).length
+  const sqHouses = used.filter(isAtSquare).length
   const sqSize = grown.square.length ? boxSize(grown.square) : undefined
   places.push({
     id: 'square',
@@ -392,7 +393,7 @@ function buildLayoutGraph(
       zone: compassPoint(at, box),
       size: boxSize(o.outline),
       // A plot without a way is at the first place, the square; others name theirs.
-      houses: used.filter((p) => !p.site && (p.way ? p.way === o.id : i === 0)).length || undefined,
+      houses: used.filter((p) => !p.site && (p.way ? p.way === o.id : i === 0 && isAtSquare(p))).length || undefined,
     }
     places.push(node)
     return { ...o, node }
@@ -659,6 +660,20 @@ export function sceneryTopology(grown: Grown): SceneryTopology {
     : grown.layout
       ? buildLayoutGraph(grown, used, box)
       : buildVillageGraph(grown, used, box)
+
+  for (const plot of used)
+    if (plot.free) {
+      const house = grown.houses.find((h) => h.id === plot.id)!
+      graph.places.push({
+        id: 'house-' + plot.id,
+        kind: 'house',
+        name: plot.id,
+        at: plot.at,
+        zone: compassPoint(plot.at, box),
+        houses: 1,
+        houseName: house.house.name,
+      })
+    }
 
   const ways: WaySummary[] = grown.ways.map((way) => {
     const rise = way.levels?.length ? roundTo(Math.max(...way.levels) - Math.min(...way.levels), 1) : undefined

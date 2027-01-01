@@ -9,17 +9,19 @@ const EPS = 1e-6
 
 /** The part of a polygon where these values, one for each corner, are not negative. */
 function kept(polygon: P2[], values: number[]): P2[] {
-  return polygon.flatMap((a, i) => {
+  const out: P2[] = []
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!
     const j = (i + 1) % polygon.length
     const b = polygon[j]!
     const [da, db] = [values[i]!, values[j]!]
-    const out: P2[] = da >= 0 ? [a] : []
+    if (da >= 0) out.push(a)
     if (da * db < 0) {
       const t = da / (da - db)
       out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
     }
-    return out
-  })
+  }
+  return out
 }
 
 /** Keeps the part of a polygon inside a half-plane, for pieces that are drawn: without slivers, `inside` in metres. */
@@ -61,7 +63,9 @@ export function subtract(polygon: P2[], region: Half[]): P2[][] {
 }
 
 export function subtractEach(polygons: P2[][], region: Half[]): P2[][] {
-  return polygons.flatMap((polygon) => subtract(polygon, region))
+  const out: P2[][] = []
+  for (const polygon of polygons) for (const piece of subtract(polygon, region)) out.push(piece)
+  return out
 }
 
 /** The edges of a convex polygon as half-planes; `inset` moves them inwards. */

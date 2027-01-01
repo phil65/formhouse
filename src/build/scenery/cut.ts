@@ -11,9 +11,37 @@ import { Builder } from '../geometry.js'
 import type { Materials } from '../types.js'
 
 interface Cut {
-  bounds: Rect
-  pieces: { box: Rect; planes: Half[] }[]
+  box: Rect
+  planes: Half[]
 }
+
+// Store the overlapping tiles for a cell together. Most triangles fit in one cell.
+function indexOf(regions: Region[]) {
+  const tiles = regions.flatMap((r) => r.pieces.map((poly) => ({ box: bounds(poly), planes: edges(poly) })))
+  const cells = new Map<number, Cut[]>()
+  function visit([w, s, e, n]: Rect, add: (key: number) => void) {
+    for (let i = Math.floor(w / 12); i <= Math.floor(e / 12); i++)
+      for (let j = Math.floor(s / 12); j <= Math.floor(n / 12); j++) add(i * 4096 + j)
+  }
+  for (const tile of tiles)
+    visit(tile.box, (key) => {
+      const there = cells.get(key)
+      if (there) there.push(tile)
+      else cells.set(key, [tile])
+    })
+  return (box: Rect) => {
+    const [w, s, e, n] = box
+    const x = Math.floor(w / 12),
+      y = Math.floor(s / 12)
+    if (x === Math.floor(e / 12) && y === Math.floor(n / 12)) return cells.get(x * 4096 + y)
+    const near = new Set<Cut>()
+    visit(box, (key) => {
+      for (const t of cells.get(key) ?? []) near.add(t)
+    })
+    return near
+  }
+}
+type Nearby = ReturnType<typeof indexOf>
 
 /** Work in the triangle's own coordinates. A vertical bank projects to a line on the plan but still has two sides to cut. */
 const SCALE = 100
@@ -22,7 +50,7 @@ const triangle: P2[] = [
   [SCALE, 0],
   [0, SCALE],
 ]
-function left(cuts: Cut[], a: P2, b: P2, c: P2) {
+function left(cuts: Nearby, a: P2, b: P2, c: P2) {
   const box: Rect = [
     Math.min(a[0], b[0], c[0]),
     Math.min(a[1], b[1], c[1]),
@@ -30,27 +58,29 @@ function left(cuts: Cut[], a: P2, b: P2, c: P2) {
     Math.max(a[1], b[1], c[1]),
   ]
   let faces = [triangle]
-  for (const cut of cuts) {
-    if (apart(box, cut.bounds)) continue
-    for (const piece of cut.pieces) {
-      if (apart(box, piece.box)) continue
-      const planes = piece.planes.flatMap((inside): Half[] => {
-        const u = inside(a),
-          v = inside(b),
-          w = inside(c)
-        // An upright triangle can lie exactly along an internal seam. It belongs to the cut only once.
-        if (Math.max(Math.abs(u), Math.abs(v), Math.abs(w)) < 1e-6) return []
-        return [([x, y]: P2) => u + (x * (v - u) + y * (w - u)) / SCALE]
-      })
-      faces = subtractEach(faces, planes)
-      if (!faces.length) return faces
+  const near = cuts(box)
+  if (!near) return faces
+  pieces: for (const piece of near) {
+    if (apart(box, piece.box)) continue
+    const planes: Half[] = []
+    for (const inside of piece.planes) {
+      const u = inside(a),
+        v = inside(b),
+        w = inside(c)
+      if (Math.max(u, v, w) < -1e-6) continue pieces
+      // This plane removes nothing from the triangle, including at a vertical seam.
+      if (Math.min(u, v, w) > -1e-6) continue
+      planes.push(([x, y]) => u + (x * (v - u) + y * (w - u)) / SCALE)
     }
+    if (!planes.length) return []
+    faces = subtractEach(faces, planes)
+    if (!faces.length) return faces
   }
   return faces
 }
 
 /** Preserve the initial grid for the grass texture. Interpolate all attributes of new corners with the same weights. */
-function* cutGeometry(geometry: THREE.BufferGeometry, cuts: Cut[]): Steps {
+function* cutGeometry(geometry: THREE.BufferGeometry, cuts: Nearby): Steps {
   const pos = geometry.getAttribute('position')
   const point = (i: number): P2 => [pos.getX(i), -pos.getZ(i)]
   const lists = Object.entries(geometry.attributes).map(([name, attr]) => ({ name, attr, more: [] as number[] }))
@@ -96,10 +126,7 @@ function* cutGeometry(geometry: THREE.BufferGeometry, cuts: Cut[]): Steps {
 }
 
 export function* cutSurfaces(regions: Region[], surfaces: THREE.BufferGeometry[]): Steps {
-  const cuts = regions.map((region) => ({
-    bounds: region.bounds,
-    pieces: region.pieces.map((poly) => ({ box: bounds(poly), planes: edges(poly) })),
-  }))
+  const cuts = indexOf(regions)
   for (const geometry of surfaces) yield* cutGeometry(geometry, cuts)
 }
 

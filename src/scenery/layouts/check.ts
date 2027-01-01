@@ -1,11 +1,11 @@
 import { area, pointInPolygon } from '../../house/plan.js'
 import type { Fault } from '../../house/problem.js'
 import type { P2 } from '../../house/schema.js'
-import { occupies } from '../regions.js'
+import { nearGround, occupies } from '../regions.js'
 import { freeFaults } from './free.js'
 import { corners, farFrom, meet, onPlan } from '../box.js'
 import { cm, mm } from '../dice.js'
-import { farFromPolys, flight, gradeOf, isGraded } from '../grades.js'
+import { flight, gradeOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import { isThingId, thingHalf } from '../outside/ids.js'
@@ -351,7 +351,7 @@ export function placedFaults(
     const offRail = rails.every((r) => r.kind === 'tram' || nearestOn(r.line, at).far >= (r.gauge ?? 1.435) / 2 + 1.0)
     const clearOfBuilt =
       !used.some((plot) => !plot.free && farFrom(plot, at) < 0.4) &&
-      !regions.some((r) => farFromPolys(r.pieces, at, 0.4) < 0.4) &&
+      !nearGround(regions, at, 0.4) &&
       !sites.some((site) => farFrom(site, at) < 0.4) &&
       !thingBoxes.some((box) => farFrom(box, at) < 0.3)
     const unique = treePts.every((prev) => lengthOf([prev, at]) >= 0.5)

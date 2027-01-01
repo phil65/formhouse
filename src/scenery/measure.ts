@@ -212,6 +212,7 @@ export function measureLayout(
   }
   const wide = plots.filter(({ way }) => way).reduce((sum, { half }) => sum + 2 * half[0], 0)
   const sorted = plots
+    .filter((plot) => !plot.free)
     .map(far)
     .filter(Number.isFinite)
     .sort((a, b) => a - b)

@@ -48,6 +48,26 @@ function outer(pieces: P2[][]): Edge[] {
   })
 }
 
+// Two disjoint tiles can be drawn as one when their convex hull adds no ground.
+function joined(pieces: P2[][]): P2[][] {
+  const tiles = pieces.map((poly) => ({ poly, box: bounds(poly), size: area(poly) }))
+  for (let i = 0; i < tiles.length; i++) {
+    const a = tiles[i]!
+    for (let j = i + 1; j < tiles.length; j++) {
+      const b = tiles[j]!
+      if (apart(a.box, b.box)) continue
+      const poly = convexHull2D([...a.poly, ...b.poly])
+      if (Math.abs(area(poly) - a.size - b.size) > 1e-8) continue
+      a.poly = poly
+      a.size += b.size
+      a.box = bounds(poly)
+      tiles.splice(j, 1)
+      j = i
+    }
+  }
+  return tiles.map((t) => t.poly)
+}
+
 export function groundOf(plot: Plot, house: House): Region | undefined {
   const pieces: P2[][] = []
   const cuts: { box: Rect; planes: ReturnType<typeof edges> }[] = []
@@ -68,8 +88,20 @@ export function groundOf(plot: Plot, house: House): Region | undefined {
   const points = pieces.flat()
   const hull = convexHull2D(points)
   // Most rooms and their four walls make one rectangle.
-  const tiles = Math.abs(area(hull) - size) < EPS ? [hull] : pieces
+  const tiles = Math.abs(area(hull) - size) < EPS ? [hull] : joined(pieces)
   return { id: plot.id, height: plot.height, bounds: bounds(points), area: size, pieces: tiles, edges: outer(tiles) }
+}
+
+export function nearGround(regions: readonly Region[] | undefined, p: P2, margin: number): boolean {
+  const [x, y] = p
+  return !!regions?.some(
+    ({ bounds: [w, s, e, n], pieces }) =>
+      x >= w - margin &&
+      x <= e + margin &&
+      y >= s - margin &&
+      y <= n + margin &&
+      farFromPolys(pieces, p, margin) < margin,
+  )
 }
 
 export function regionAt(regions: readonly Region[] | undefined, p: P2): Region | undefined {
@@ -90,6 +122,12 @@ export function occupies(region: Region, box: Box): boolean {
  * If none of the space left lies within half a metre of zero, the overlap is deeper even across seams. */
 export function deepOverlap(a: Region, b: Region): boolean {
   if (apart(a.bounds, b.bounds)) return false
+  // The axis-aligned bounds alone may give a translation that separates the two.
+  for (const [lo, hi] of [
+    [0, 2],
+    [1, 3],
+  ] as const)
+    if (a.bounds[hi] - b.bounds[lo] <= 0.5 || b.bounds[hi] - a.bounds[lo] <= 0.5) return false
   let free = [rect(-1, -1, 1, 1)]
   const near = b.pieces.map((poly) => ({ poly, box: bounds(poly) }))
   for (const one of a.pieces) {
@@ -99,7 +137,10 @@ export function deepOverlap(a: Region, b: Region): boolean {
     for (const { poly: two, box } of near) {
       if (apart(around, box)) continue
       const hull = convexHull2D(one.flatMap(([x, y]) => two.map(([u, v]): P2 => [x - u, y - v])))
-      free = subtractEach(free, edges(hull))
+      const cut = edges(hull)
+      // A single piece can cover the entire disc of translations.
+      if (cut.length && cut.every((plane) => plane([0, 0]) > 0.5 + EPS)) return true
+      free = subtractEach(free, cut)
       if (!free.length) return true
     }
   }

@@ -6,6 +6,7 @@ import { nearestOn } from '../ground.js'
 import { angleOf, chance, cm, mm, pick, reach } from '../dice.js'
 import { corners, farFrom, meet, onPlan } from '../box.js'
 import { LEVEL, outOf } from '../stand.js'
+import { nearGround, occupies } from '../regions.js'
 import type { Layout } from '../layout.js'
 import type { Garden, Grown, Plot, Way } from '../schema.js'
 import { lengthOf } from '../ways.js'
@@ -211,16 +212,19 @@ function* atKerb(site: Site, count: number, gardens: Garden[]): Generator<Wanted
     const hand = pick([-1, 1], seed, way.id, 'kerb')
     const length = lengthOf(way.line)
     const plots = used.filter((plot) => plot.way === way.id)
+    const regions = site.layout.free?.regions
     for (let n = 1; n * PLACES.each < length - 5; n++) {
       const m = n * PLACES.each
       const spot = beside(way, m, hand, halfOf(way) - PARKED)!
       const { at, ahead } = spot
-      if (!plots.some((plot) => farFrom(plot, at) < 10) || !site.isDry(at, 4)) continue
+      if ((!nearGround(regions, at, 10) && !plots.some((plot) => farFrom(plot, at) < 10)) || !site.isDry(at, 4))
+        continue
       if (ways.some((other) => other !== way && nearestOn(other.line, at).far < other.wide / 2 + 4)) continue
       if (gardens.some(({ path }) => path && nearestOn(path.line, at).far < 3.2)) continue
       if (site.land.fronts?.some((box) => farFrom(box, at) < 3.6)) continue
       const rotation = cm((ahead + (hand < 0 ? 90 : 270) + 360) % 360)
       const box = { at, rotation, half: [1, 2.4] as P2 }
+      if (regions?.some((region) => occupies(region, box))) continue
       if (corners(box).some((p) => nearestOn(way.line, p).far > halfOf(way) || site.isPaved(p))) continue
       if (!isLevel(site, at, rotation)) continue
       const id = streetThing(way, 'car', n)
@@ -283,8 +287,8 @@ function isLevel(site: Site, at: P2, rotation: number): boolean {
 const endsOf = (deck: { at: P2; rotation: number; half: P2 }): P2[] =>
   [-1, 1].map((end) => onPlan(deck, [end * deck.half[0], 0]))
 
-export function pathsOf({ ways, used, square, streets, water }: Layout): string[] {
-  if (streets?.canals || streets?.frontage === 'garden' || isGraded(ways)) return []
+export function pathsOf({ ways, used, square, streets, water, free }: Layout): string[] {
+  if (free || streets?.canals || streets?.frontage === 'garden' || isGraded(ways)) return []
   const built = new Set(used.map((plot) => plot.way))
   for (const bridge of water?.bridges ?? []) built.add(bridge.way)
   return ways
@@ -296,7 +300,7 @@ export function pathsOf({ ways, used, square, streets, water }: Layout): string[
 function doorRamp(
   plot: Plot,
   house: House,
-  { ways, used, streets, water }: Pick<Layout, 'ways' | 'used' | 'streets' | 'water'>,
+  { ways, used, streets, water, free }: Pick<Layout, 'free' | 'ways' | 'used' | 'streets' | 'water'>,
 ): NonNullable<Grown['fronts']>[number] | undefined {
   const door = frontDoor(house)
   if (!door) return undefined
@@ -325,7 +329,8 @@ function doorRamp(
     if (ways.some((other) => other !== way && pts.some((p) => nearestOn(other.line, p).far < other.wide / 2 + 0.05)))
       continue
     if ((streets?.open ?? []).some(({ outline }) => pts.some((p) => pointInPolygon(p, outline)))) continue
-    if (used.some((other) => other !== plot && meet(rampBox, other))) continue
+    if (used.some((other) => other !== plot && !other.free && meet(rampBox, other))) continue
+    if (free?.regions.some((region) => occupies(region, rampBox))) continue
     const height = gradeOf(way)
     const curb = (x: number) => height(onPlan(rampBox, [x, -rampBox.half[1]]))
     candidates.push({
@@ -360,6 +365,7 @@ export function frontsOf(
     fronts.push({ at, rotation: angleOf([dx, dy]), half: [reach(dx, dy) / 2 + 1, way.wide / 2 + 1.8] })
   }
   for (const plot of used) {
+    if (plot.free) continue
     if (footprints?.[plot.id]) {
       const house = footprintHouses?.[plot.id]
       const ramp = house ? doorRamp(plot, house, layout) : undefined

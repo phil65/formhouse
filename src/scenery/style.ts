@@ -13,7 +13,7 @@ export type Edge = 'street' | 'square' | 'neighbour' | 'open' | 'water'
 export interface StylePlot {
   /** `square-3`, `mill-lane-l3` or `block-2-1-s3`. */
   id: string
-  at: 'square' | 'way'
+  at: 'square' | 'way' | 'free'
   /** On its side of the way or of the block, or around the square, from 1. */
   number: number
   /** The room there is, in metres: x from 0 to `wide`, y from 0, where the front is, to `deep`. */

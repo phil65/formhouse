@@ -153,7 +153,7 @@ export function* signposts(site: Site): Generator<Wanted> {
 /** How far out along a way there are houses. */
 function lastHouse(site: Site, way: Way): number {
   const own = site.arounds.filter(({ plot }) => plot.way === way.id)
-  if (way.is === 'footpath') return lengthOf(way.line)
+  if (site.layout.free || way.is === 'footpath') return lengthOf(way.line)
   if (!own.length) return 0
   if (way.is) {
     const lengths = lengthsOf(way.line)
@@ -236,7 +236,7 @@ export function avenueOf(site: Site, { avenue, isAsked }: Decided, local = false
         if (high && site.isPaved(at)) continue
         const isFree =
           site.isFree(at, Math.max(high ? 0.48 : 0.3, trunk), 2) &&
-          plots.every((plot) => farFrom(plot, at) > 0) &&
+          plots.every((plot) => plot.free || farFrom(plot, at) > 0) &&
           [...site.trees, ...found].every((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) > 3)
         if (isFree)
           found.push({

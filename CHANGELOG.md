@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Free houses keep trees, fields and street furniture clear of their ground. The demo frames the full height of towers and roofs.
+
 - Free houses stand on masonry. Land, paving, roads, stairs and quays end at their outlines, and a walk keeps clear of them.
 
 - A drawn plot with `free: true` takes the ground of its finished house and needs no street. Crossings and deep overlaps between free houses give warnings.
