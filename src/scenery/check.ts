@@ -276,7 +276,7 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
 function roomFaults(scenery: Scenery, { used, wanted, size, ways, water, short }: Layout): Fault[] {
   const { village, city, ground } = scenery
   if (city && short) return cityRoomFaults(scenery, short, size)
-  const count = used.filter((plot) => !plot.site).length
+  const count = used.filter((plot) => !plot.site && !plot.free).length
   if (count >= wanted) return []
   const instead = joined([
     'fewer houses',
@@ -340,8 +340,8 @@ function waterFaults(scenery: Scenery, { missing = [], size, ways, short }: Layo
     const place = scenery.city ? 'beside the city' : kind === 'lake' ? 'between the ways' : where[kind]
     const message = `water: there is no room for a ${kind} ${place}: ${instead}`
     return typeof scenery.water === 'object'
-      ? { message, item: scenery.water, key: kind }
-      : { message, item: scenery, key: 'water' }
+      ? { message, code: 'water-space', id: kind, item: scenery.water, key: kind }
+      : { message, code: 'water-space', id: kind, item: scenery, key: 'water' }
   })
 }
 
@@ -418,7 +418,9 @@ function takenBack({ landmark, changes = {}, layout }: Scenery, { ways }: Pick<L
 function landmarkFaults(scenery: Scenery, { sites = [], plots, ways }: Layout): Fault[] {
   const { landmark, changes = {}, layout, city } = scenery
   if (landmark === undefined || takenBack(scenery, { ways })) return []
-  const fault = (message: string) => [{ message: `landmark: ${message}`, item: scenery, key: 'landmark' }]
+  const fault = (message: string) => [
+    { code: 'landmark-space', message: `landmark: ${message}`, item: scenery, key: 'landmark' },
+  ]
   const first = sites.find(({ is }) => isGreen(is))
   if (first) {
     const isPark = Object.hasOwn(changes, first.id) && changes[first.id] === 'none'
@@ -525,8 +527,9 @@ export function placeOf(
     ...(water?.isAsked ? waterFaults(scenery, layout) : []),
     ...(scenery.layout ? [] : roomFaults(scenery, layout)),
   ]
-  if (faults.length) return { problems: problemsIn(scenery, faults, 'error') }
+  if (faults.some((f) => f.severity !== 'warning')) return { problems: problemsIn(scenery, faults, 'error') }
   const idle = [
+    ...faults,
     ...(scenery.layout ? roomFaults(scenery, layout) : []),
     ...emptyFaults(scenery, layout),
     ...landmarkFaults(scenery, layout),

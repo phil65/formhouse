@@ -824,7 +824,7 @@ describe('Stage 2 cross-review regressions', () => {
     builder.dispose()
   })
 
-  test('#6 rejects plots/sites overlapping surface rail corridors and skips intersecting imported houses', () => {
+  test('#6 rejects plots/sites overlapping surface rail corridors and warns for intersecting free houses', () => {
     // Explicit plot sitting directly on top of a surface railway -> rejected.
     const overlapPlot = checkScenery(
       drawnScenery({
@@ -937,10 +937,13 @@ describe('Stage 2 cross-review regressions', () => {
     }
     const res = buildGeoScenery(scene, { size: 160 })
     expect(checkScenery(res.scenery).filter((p) => p.severity === 'error')).toEqual([])
-    expect(res.stats.placedInScenery).toBe(1)
+    expect(res.stats.placedInScenery).toBe(2)
+    expect(checkScenery(res.scenery)).toMatchObject([
+      { severity: 'warning', code: 'free-crossing', id: 'bldg-on-track', other: 'main-rail' },
+    ])
     const layout = res.scenery.layout as Drawn
     expect(layout.plots!.some((p) => p.id.includes('south-house'))).toBe(true)
-    expect(layout.plots!.some((p) => p.id.includes('on-track'))).toBe(false)
+    expect(layout.plots!.some((p) => p.id.includes('on-track') && p.free)).toBe(true)
   })
 
   test('#7 preserves vertical profile [0, 4, 0] on straight rail, rebases [110, 111, 112] via zOffset, and warns on clamping', () => {

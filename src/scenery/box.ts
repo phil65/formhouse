@@ -1,7 +1,9 @@
 /** Rectangles that stand at any angle on the plan. */
 import type { P2, Rect } from '../house/schema.js'
 import { reach, towards } from './dice.js'
-import type { Box } from './schema.js'
+import type { Box, Plot } from './schema.js'
+
+export const isAtSquare = (plot: Plot) => !plot.way && !plot.site && !plot.free
 
 /** A point as the box sees it: from its middle, to its right-hand side (east at rotation 0) and to its back. */
 export function seenFrom({ at, rotation }: Box, [x, y]: P2): P2 {

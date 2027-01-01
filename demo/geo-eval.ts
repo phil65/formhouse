@@ -786,7 +786,7 @@ function renderActiveView(): void {
     [
       'Buildings (area)',
       `${m.buildingAreaRecallPct}%`,
-      `${m.placedBuildings} / ${m.sourceBuildingsInBounds} in bounds`,
+      `${m.placedBuildings} grown of ${m.eligibleBuildings ?? m.sourceBuildingsInBounds} eligible, ${m.sourceBuildingsInBounds} touching`,
       scoreClass(m.buildingAreaRecallPct),
       delta ? makeDeltaPill(delta.buildingAreaRecallPct) : undefined,
     ],

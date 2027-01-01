@@ -73,7 +73,13 @@ function wetSpans({ line, wide }: Way, lengths: number[], canals: Canal[], outli
 }
 
 /** One span across the whole wet stretch, even at a confluence or across an intermediate point of the line. */
-function acrossCanals(way: Way, canals: Canal[], outlines: P2[][], decks: Deck[], badCrossings: string[]): Way {
+function acrossCanals(
+  way: Way,
+  canals: Canal[],
+  outlines: P2[][],
+  decks: Deck[],
+  badCrossings: { id: string; other: string }[],
+): Way {
   const { line, wide, id } = way
   let count = decks.filter((deck) => deck.way === id).length
   const lengths = lengthsOf(line)
@@ -83,7 +89,7 @@ function acrossCanals(way: Way, canals: Canal[], outlines: P2[][], decks: Deck[]
   let index = 0
   for (const { from, to, water } of spans) {
     if (from < 0.7 || to > lengths.at(-1)! - 0.7 || to - from > 95) {
-      badCrossings.push(id)
+      badCrossings.push({ id, other: water })
       continue
     }
     const a = along(line, from - 0.65)!.map(mm) as P2
@@ -91,7 +97,7 @@ function acrossCanals(way: Way, canals: Canal[], outlines: P2[][], decks: Deck[]
     const long = reach(b[0] - a[0], b[1] - a[1])
     while (lengths[index]! < from - 0.651) own.push(line[index++]!)
     while (lengths[index]! <= to + 0.651) {
-      if (nearestOn([a, b], line[index]!).far > 0.05) badCrossings.push(id)
+      if (nearestOn([a, b], line[index]!).far > 0.05) badCrossings.push({ id, other: water })
       index++
     }
     own.push(a, b)
@@ -107,7 +113,7 @@ function acrossCanals(way: Way, canals: Canal[], outlines: P2[][], decks: Deck[]
       height: 0.13,
       rise: cm(Math.min(1.4, long * 0.058)),
     }
-    if (decks.some((other) => meet(deck, other))) badCrossings.push(id)
+    if (decks.some((other) => meet(deck, other))) badCrossings.push({ id, other: water })
     decks.push(deck)
   }
   return { ...way, line: [...own, ...line.slice(index)] }
@@ -195,7 +201,7 @@ export function withCanals(canals: Canal[], ways: Way[], hills: Heights, other?:
     return wet(box.at)
   }
   const bridges = [...(other?.bridges ?? [])]
-  const badCrossings: string[] = []
+  const badCrossings: { id: string; other: string }[] = []
   return {
     waters: [...(other?.waters ?? []), ...waters],
     ways: ways.map((way) => acrossCanals(way, canals, outlines, bridges, badCrossings)),

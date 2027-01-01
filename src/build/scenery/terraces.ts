@@ -35,6 +35,7 @@ export function terraces(b: Builder, grown: Grown, lib: Materials) {
       b.strip(p, q, -3, high, wall, [q[1] - p[1], p[0] - q[0]])
   }
   for (const plot of grown.plots) {
+    if (plot.free) continue
     const z = plot.height
     const polys = grown.footprints?.[plot.id]
     if (polys?.length) {

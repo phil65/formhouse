@@ -239,6 +239,7 @@ export function walksFrom(square: P2[], ways: readonly Way[], openPlaces?: reado
   }
   const far = (plot: Plot) => {
     const { way, half } = plot
+    if (plot.free) return reach(...plot.at)
     if (!way) return 0
     const route = routes.get(way)
     if (route) {

@@ -263,7 +263,7 @@ export function houseWorldEnvelope(plot: Box, house: House): { polys: P2[][]; in
 }
 
 /** Ground-level counter-clockwise world polygons of an `inPlot` house: rooms and exterior walls of its ground floor, or ground parts of a shell. */
-export function houseGroundFootprint(plot: Box, house: House): P2[][] {
+export function houseGroundFootprint(plot: Box & { free?: boolean }, house: House): P2[][] {
   const ground = groundFloor(house)
   if (!ground) return []
   const toWorld = (p: P2): P2 => onPlan(plot, [p[0] - plot.half[0], p[1] - plot.half[1]])
@@ -291,7 +291,7 @@ export function houseGroundFootprint(plot: Box, house: House): P2[][] {
     )
   }
   if (!polys.length && isShellHouse(house)) {
-    for (const poly of shellPartPolys(house, true)) polys.push(ccw(poly.map(toWorld)))
+    for (const poly of shellPartPolys(house, plot.free ? 'contact' : true)) polys.push(ccw(poly.map(toWorld)))
   }
   return polys
 }
@@ -458,7 +458,17 @@ export function clearFootprintOf({ ways, open, sites = [], rails = [] }: Streets
   }
 }
 
-export function inWalkingOrder({ open, ways, sites, canals }: Streets, plots: Plot[]) {
+export function inWalkingOrder({ open, ways, sites, canals }: Streets, plots: Plot[]): Plot[] {
+  if (plots.some((p) => p.free)) {
+    const free = plots.filter((p) => p.free).sort((a, b) => reach(...a.at) - reach(...b.at) || (a.id < b.id ? -1 : 1))
+    return [
+      ...inWalkingOrder(
+        { open, ways, sites, canals },
+        plots.filter((p) => !p.free),
+      ),
+      ...free,
+    ]
+  }
   const walks = walksFrom(open[0]!.outline, ways, open)
   // A second cluster grows just inside the gate while the market fills.
   const gate = isGraded(ways) && sites?.some((site) => site.is === 'gate') && walksFrom([ways[0]!.line[0]!], ways)

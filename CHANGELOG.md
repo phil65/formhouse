@@ -4,6 +4,20 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Free plots keep edits together, leave entrances clear and clip light openings at the roof. Geographic imports avoid reserved building ids and keep surveyed roads when a beach has no room for its sea.
+
+- Geographic imports keep buildings at their surveyed positions on free plots. The evaluation lists conversion and boundary losses for each place.
+
+- Free houses under several roofs use the same lightweight windows and doors in the street view as houses under one roof.
+
+- Free houses keep trees, fields and street furniture clear of their ground. The demo frames the full height of towers and roofs.
+
+- Free houses stand on masonry. Land, paving, roads, stairs and quays end at their outlines, and a walk keeps clear of them.
+
+- A drawn plot with `free: true` takes the ground of its finished house and needs no street. Crossings and deep overlaps between free houses give warnings.
+
+- `GeoImportResult.buildings` says where each source building went, including those absorbed into a shell and the reason for each omission. Placement problems carry codes and the ids of the things involved.
+
 - **Breaking:** `width`, `depth` and `height` of the pieces are their outer size in metres. Eight options that meant something else have another name: `shelterWidth` and `shelterDepth` (`busstop`), `topHeight` (`coffeetable`), `eavesHeight` (`gazebo`), `clearWidth` (`goal`), `rimHeight` (`hoop`), `baseHeight` (`plinth`), `bodyHeight` (`vase`). Some defaults and ranges changed with it, so that the pieces look as before, and round tables and rugs are oval when their width and depth differ.
 - [`resizeObject(house, id, { width: 2.4 })`](docs/props.md) makes a thing another size in the way that suits it: a piece with a program runs it again and gets more seats or boards, built-in types are drawn anew, everything else is stretched. Options say with `axis: 'width' | 'depth' | 'height'` which outer measure they are, also in `param()` of the workshop.
 - A `text` has solid letters as deep as its `size` says, in any surface and with shadows, without a font file. With depth 0 it is painted, as all were before. `\n` breaks the line.

@@ -1,6 +1,8 @@
 import { area, pointInPolygon } from '../../house/plan.js'
 import type { Fault } from '../../house/problem.js'
 import type { P2 } from '../../house/schema.js'
+import { nearGround, occupies } from '../regions.js'
+import { freeFaults } from './free.js'
 import { corners, farFrom, meet, onPlan } from '../box.js'
 import { cm, mm } from '../dice.js'
 import { flight, gradeOf, isGraded } from '../grades.js'
@@ -109,6 +111,14 @@ export function drawingFaults(drawing: Drawn): Fault[] {
     if (way.line.some((p, i) => i && p.every((v, k) => mm(v) === mm(way.line[i - 1]![k]!))))
       fault(way, 'line', 'leave out repeated points')
   }
+  for (const plot of plots) {
+    if (!plot.free && plot.half.some((v) => v > 100))
+      fault(plot, 'half', 'use at most 100 metres for each half of an ordinary plot')
+    if (!plot.free) continue
+    if (plot.way !== undefined) fault(plot, 'way', 'leave way out on a free plot')
+    if (isThingId(plot.id, wayRefs, drawing.frontage === 'garden'))
+      fault(plot, 'id', `"${plot.id}" is reserved for outside objects, choose another id`)
+  }
   for (const thing of things) {
     if (
       isThingId(thing.id, wayRefs, drawing.frontage === 'garden') ||
@@ -136,21 +146,39 @@ export function drawingFaults(drawing: Drawn): Fault[] {
 /** Checks which need the actual crossings and the water. */
 export function placedFaults(
   drawing: Drawn,
-  { streets, sites: all = [], ways, plots, used, size, water, paving }: Layout,
+  layout: Layout,
   { outside, changes }: Pick<Scenery, 'outside' | 'changes'>,
 ): Fault[] {
+  const { streets, sites: all = [], ways, plots, used, size, water, paving, free } = layout
+  const regions = free?.regions ?? []
   // Also the sites with a landmark: those have to lie as right as the others.
   const here = { ...streets!, sites: all, ways: ways as Streets['ways'] }
-  const faults: Fault[] = []
-  const fault = (item: unknown, key: string, message: string) =>
-    faults.push({ item, key, message: 'layout: ' + message })
+  const faults = freeFaults(drawing, layout)
+  const fault = (
+    code: string,
+    item: unknown,
+    key: string,
+    message: string,
+    details: Pick<Fault, 'id' | 'other' | 'severity'> = {},
+  ) => {
+    const way = drawing.ways.find((one) => one === item)
+    faults.push({
+      code,
+      severity: 'error',
+      item,
+      key,
+      message: 'layout: ' + message,
+      ...(way && { id: wayId(way.name) }),
+      ...details,
+    })
+  }
   const out = (p: P2) => Math.max(...p.map(Math.abs)) >= size / 2
   for (const place of drawing.open ?? []) {
     if (place.outline.some((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) > size / 2 + 1))
-      fault(place, 'outline', `keep "${place.id}" within the ground`)
+      fault('bounds', place, 'outline', `keep "${place.id}" within the ground`)
   }
   if (drawing.square && drawing.square.some((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) > size / 2 + 1))
-    fault(drawing, 'square', 'keep the square within the ground')
+    fault('bounds', drawing, 'square', 'keep the square within the ground')
   const { apart, nodes } = walksFrom(paving, ways, here.open)
   if (apart.length) {
     const anchored = new Set<NonNullable<ReturnType<typeof nodes.get>>>()
@@ -175,18 +203,21 @@ export function placedFaults(
       const firstNode = nodes.get(keyOf(way.line[0]!))
       if (firstNode && anchored.has(firstNode)) continue
       fault(
+        'way-disconnected',
         drawing.ways[ways.indexOf(way)],
         'line',
         `connect "${way.name}" to the square or a through way reaching the edge`,
       )
     }
   }
-  for (const id of new Set(water?.badCrossings)) {
+  for (const [id, other] of new Map(water?.badCrossings?.map(({ id, other }) => [id, other]))) {
     const i = ways.findIndex((way) => way.id === id)
     fault(
+      'canal-crossing',
       drawing.ways[i],
       'line',
       'cross the canal in a straight line under 95 m long, with room to land on both banks clear of other bridges',
+      { id, other },
     )
   }
   // Water lies below the plain, and so do the posts of what goes over it.
@@ -199,9 +230,11 @@ export function placedFaults(
     const under = [from, to, ...way.line.filter((p) => farFrom(deck, p) === 0)]
     if (Math.max(...under.map(gradeOf(way, true))) > STEP)
       fault(
+        'crossing-height',
         drawing.ways[i],
         'levels',
         `water lies below the plain: bring "${way.name}" down to 0 where it goes over "${deck.water}", from [${from}] to [${to}]`,
+        { id: way.id, other: deck.water },
       )
   }
   const channels = water?.waters.filter((w) => w.kind === 'canal') ?? []
@@ -211,9 +244,14 @@ export function placedFaults(
       canal.until &&
       !water?.waters.some((w) => w.id === canal.until && pointInPolygon(channel.line!.at(-1)!, w.outline))
     )
-      fault(canal, 'until', `point the last reach at the ${canal.until} and include it in water, or leave until out`)
+      fault(
+        'canal-end',
+        canal,
+        'until',
+        `point the last reach at the ${canal.until} and include it in water, or leave until out`,
+      )
     if (here.open.some((place) => overlaps(place.outline, channel.outline)))
-      fault(canal, 'line', 'keep the water clear of the square and other open places')
+      fault('canal-open', canal, 'line', 'keep the water clear of the square and other open places')
   }
   const clear = clearOf(
     here,
@@ -228,7 +266,7 @@ export function placedFaults(
     for (const [j, z] of way.levels?.entries() ?? []) {
       const key = keyOf(way.line[j]!)
       if (Math.abs((heights.get(key) ?? z) - z) > 0.001)
-        fault(drawing.ways[i], 'levels', `give the same height to all ways at [${key}]`)
+        fault('junction-height', drawing.ways[i], 'levels', `give the same height to all ways at [${key}]`)
       heights.set(key, z)
     }
     const first = way.line[0]!
@@ -243,28 +281,33 @@ export function placedFaults(
           (pointInPolygon(p, outline) || nearestOn([...outline, outline[0]!], p).far <= way.wide / 2),
       )
     if (way.through && !entersGround(way.line, size / 2))
-      fault(drawing.ways[i], 'line', `bring "${way.name}" inside the ground`)
+      fault('way-outside', drawing.ways[i], 'line', `bring "${way.name}" inside the ground`)
     else if (way.through ? !out(first) : !touches(first))
-      fault(drawing.ways[i], 'line', `start "${way.name}" at a way, the square or the edge`)
+      fault('way-start', drawing.ways[i], 'line', `start "${way.name}" at a way, the square or the edge`)
     if (
       way.until &&
       way.until !== way.id &&
       !touches(last, way.until) &&
       !water?.waters.some((w) => w.id === way.until && water.off(last) < 5)
     )
-      fault(drawing.ways[i], 'until', `end "${way.name}" at "${way.until}" or leave until out`)
+      fault('way-end', drawing.ways[i], 'until', `end "${way.name}" at "${way.until}" or leave until out`, {
+        other: way.until,
+      })
   }
   const inside = (box: (typeof plots)[number] | NonNullable<Streets['sites']>[number]) =>
     corners(box).every((p) => Math.max(...p.map(Math.abs)) < size / 2) && !water?.isNear(box, 1)
   const sites = here.sites ?? []
   const vacant = clearOf({ ...here, sites: [] })
   for (const [i, site] of sites.entries()) {
-    if (!inside(site) || !vacant(site) || sites.slice(0, i).some((other) => meet(site, other)))
-      fault(site, 'at', `put "${site.id}" on free land`)
+    const conflict = regions.find((r) => occupies(r, site))
+    if (conflict) fault('site-space', site, 'at', `keep "${site.id}" clear of "${conflict.id}"`, { other: conflict.id })
+    else if (!inside(site) || !vacant(site) || sites.slice(0, i).some((other) => meet(site, other)))
+      fault('site-space', site, 'at', `put "${site.id}" on free land`)
   }
   for (const { id } of plots.filter(({ site }) => site))
     if (plots.some((plot) => plot.id === id && !plot.site))
       fault(
+        'duplicate-id',
         sites.find((site) => site.id === id),
         'id',
         `a house has the id "${id}" already, choose another one for the site`,
@@ -277,7 +320,7 @@ export function placedFaults(
   const activePlots = drawing.plots ? plots : used
   for (const [i, thing] of (drawing.things ?? []).entries()) {
     if (plots.some((plot) => plot.id === thing.id))
-      fault(thing, 'id', `a house has the id "${thing.id}" already, choose another one for the thing`)
+      fault('duplicate-id', thing, 'id', `a house has the id "${thing.id}" already, choose another one for the thing`)
     const box = thingBoxes[i]!
     const samplePts: P2[] = [
       box.at,
@@ -290,10 +333,13 @@ export function placedFaults(
     const inGround = corners(box).every((p) => Math.max(...p.map(Math.abs)) < size / 2)
     const dry = !water?.isNear(box, 0.2)
     const offRoad = !ways.some((way) => samplePts.some((p) => nearestOn(way.line, p).far < way.wide / 2 - 0.05))
-    const clearOfBuilt = !activePlots.some((plot) => meet(box, plot)) && !sites.some((site) => meet(box, site))
+    const clearOfBuilt =
+      !activePlots.some((plot) => !plot.free && meet(box, plot)) &&
+      !regions.some((r) => occupies(r, box)) &&
+      !sites.some((site) => meet(box, site))
     const clearOfThings = !thingBoxes.slice(0, i).some((other) => meet(box, other))
     if (!inGround || !dry || !offRoad || !clearOfBuilt || !clearOfThings)
-      fault(thing, 'at', `put "${thing.id}" on free dry land inside the ground`)
+      fault('thing-space', thing, 'at', `put "${thing.id}" on free dry land inside the ground`)
   }
   const rails = streets!.rails ?? []
   const treePts: P2[] = []
@@ -304,25 +350,28 @@ export function placedFaults(
     const offRoad = ways.every((w) => nearestOn(w.line, at).far >= w.wide / 2 + 0.35)
     const offRail = rails.every((r) => r.kind === 'tram' || nearestOn(r.line, at).far >= (r.gauge ?? 1.435) / 2 + 1.0)
     const clearOfBuilt =
-      !used.some((plot) => farFrom(plot, at) < 0.4) &&
+      !used.some((plot) => !plot.free && farFrom(plot, at) < 0.4) &&
+      !nearGround(regions, at, 0.4) &&
       !sites.some((site) => farFrom(site, at) < 0.4) &&
       !thingBoxes.some((box) => farFrom(box, at) < 0.3)
     const unique = treePts.every((prev) => lengthOf([prev, at]) >= 0.5)
     treePts.push(at)
     if (!inGround || !dry || !offRoad || !offRail || !clearOfBuilt || !unique)
-      fault(tree, 'at', 'put each tree on free dry land clear of roads, rails, buildings and other trees')
+      fault('tree-space', tree, 'at', 'put each tree on free dry land clear of roads, rails, buildings and other trees')
   }
   for (const [i, rail] of (drawing.rails ?? []).entries()) {
     if (plots.some((plot) => plot.id === rail.id))
-      fault(rail, 'id', `a house has the id "${rail.id}" already, choose another one for the rail`)
+      fault('duplicate-id', rail, 'id', `a house has the id "${rail.id}" already, choose another one for the rail`)
     const line = rails[i]?.line ?? rail.line
     if (line.some((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) > size / 2 + 1))
-      fault(rail, 'line', `keep "${rail.id}" within the ground`)
+      fault('bounds', rail, 'line', `keep "${rail.id}" within the ground`)
   }
   if (!drawing.plots) return faults
   const graded = isGraded(ways)
   // A landmark is where its site is, which has been looked at.
-  for (const [i, plot] of plots.filter((one) => !one.site).entries()) {
+  const ordinary = plots.filter((one) => !one.site && !one.free)
+  for (const [i, plot] of ordinary.entries()) {
+    const item = drawing.plots.find((p) => p.id === plot.id)!
     const way = ways.find((one) => one.id === plot.way)
     const openPlace =
       !way && plot.way ? here.open.find((o) => o.id === plot.way && (o.is === 'square' || o.is === 'yard')) : undefined
@@ -331,7 +380,8 @@ export function placedFaults(
     const near = nearestOn(line, front)
     if (way?.is === 'footpath' || way?.is === 'stairs')
       fault(
-        plot,
+        'plot-path',
+        item,
         'way',
         `${way.is === 'footpath' ? 'footpaths' : 'stairs'} have no fronts, choose a road for "${plot.id}"`,
       )
@@ -340,7 +390,7 @@ export function placedFaults(
       near.far > (way?.wide ?? 0) / 2 + 4 ||
       nearestOn(line, plot.at).far <= near.far
     )
-      fault(plot, 'way', `put the front of "${plot.id}" at its way or square`)
+      fault('plot-front', item, 'way', `put the front of "${plot.id}" at its way or square`)
     const change = changes?.[plot.id]
     const house = typeof change === 'object' && change.inPlot && change.house ? change.house : undefined
     const { clear: isClear } = plotClearance(plot, house, {
@@ -348,8 +398,13 @@ export function placedFaults(
       isRectClear: clear,
       isFootprintClear: clearFootprint,
     })
-    if (!inside(plot) || !isClear || plots.slice(0, i).some((other) => meet(plot, other)))
-      fault(plot, 'at', `put "${plot.id}" on free land beside its way`)
+    const conflict = regions.find((r) => occupies(r, plot))
+    if (conflict)
+      fault('plot-space', item, 'at', `keep "${plot.id}" and its garden clear of "${conflict.id}"`, {
+        other: conflict.id,
+      })
+    else if (!inside(plot) || !isClear || ordinary.slice(0, i).some((other) => meet(plot, other)))
+      fault('plot-space', item, 'at', `put "${plot.id}" on free land beside its way`)
   }
   return faults
 }

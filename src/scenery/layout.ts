@@ -1,6 +1,7 @@
 /** The place without its houses and trees: ways, plots, and which of these get a house. */
 import type { P2 } from '../house/schema.js'
 import type { Core } from './box.js'
+import { freePlots } from './layouts/free.js'
 import { networkOf } from './layouts/index.js'
 import { landmarksOn, villageSite } from './layouts/sites.js'
 import type { Streets } from './layouts/types.js'
@@ -60,6 +61,7 @@ export interface Plan {
 }
 
 export interface Layout extends Omit<Plan, 'plotsOn' | 'core'> {
+  free?: ReturnType<typeof freePlots>
   seed: number
   size: number
   room: Room
@@ -105,6 +107,8 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   // A network reserves room for the river before a single plot is laid out.
   const canals = plan.streets?.canals
   const all = plan.streets && (wished || canals) ? undefined : plotsOn({ hills: dry, ways: plan.ways })
+  // The drawing already has the finished houses before a lake or river chooses its place.
+  const drawnFree = wished && plan.streets?.plots ? freePlots(plan.streets.plots, scenery) : undefined
   const { basin, missing = [] } = wished
     ? basinOf(wished, {
         seed,
@@ -114,6 +118,7 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
         ways: plan.ways,
         plots: all ?? [],
         core: core(all ?? []),
+        ...(drawnFree && { regions: drawnFree.regions }),
         network: !!plan.streets,
         drawn: typeof scenery.layout === 'object' && 'ways' in scenery.layout,
       })
@@ -132,7 +137,8 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   const green =
     village && villageSite(scenery, { size, hills, ways, water, paving: plan.paving, plots: every, houses: said ?? 0 })
   const plots = green?.plots ?? every
-  const open = plots.filter((plot) => isOpen(scenery, plot))
+  const open = plots.filter((plot) => !plot.free && isOpen(scenery, plot))
+  const free = drawnFree ?? freePlots(plots, scenery)
   // What nobody has said is as many as there is room for.
   const wanted = said ?? Math.min(plan.houses ?? MOST_HOUSES, open.length)
   const { streets } = plan
@@ -148,7 +154,8 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
     ...(park && { sites: [{ ...park.mark, is: 'green' }] }),
     ...(green && { sites: green.sites }),
     plots: isBuilt ? park.plots : kept && marks.length ? [...plots, ...marks] : plots,
-    used: [...open.slice(0, wanted), ...marks],
+    ...(free && { free }),
+    used: [...open.slice(0, wanted), ...marks, ...(free?.used ?? [])],
     next: open[wanted],
     ...(water && { water }),
     ...(missing.length && { missing }),

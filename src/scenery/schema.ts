@@ -151,6 +151,8 @@ export interface Box {
 
 /** The room for one house, level, also when none stands there. */
 export interface Plot extends Box {
+  /** A finished house standing on its own ground, independent of the streets. */
+  free?: boolean
   /** `square-3`, or the way, its side in walking order and a number: `mill-lane-l3`. In a city its block, the side and a number: `block-2-1-s3`. */
   id: string
   /** Of the way it is at; none at the square. */
@@ -361,7 +363,19 @@ export interface Outside {
   fields: Field[]
 }
 
+export interface Region {
+  id: string
+  height: number
+  bounds: Rect
+  area: number
+  /** Disjoint convex pieces and their exposed edges, with occupied land on the left. */
+  pieces: P2[][]
+  edges: [P2, P2][]
+}
+
 export interface Grown {
+  /** The ground of free houses, smallest first. */
+  regions?: Region[]
   /** Before water changes the ways. */
   layout?: Streets & { houses: number }
   /** Paving between the ways and the houses of a row. */

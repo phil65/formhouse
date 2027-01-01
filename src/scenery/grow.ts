@@ -20,7 +20,7 @@ import { FACHWERK } from './fachwerk/index.js'
 import { STYLES } from './fields.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
 import { wallsOf } from './fit.js'
-import { isGraded } from './grades.js'
+import { farFromPolys, regionAt, isGraded } from './grades.js'
 import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
 import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
@@ -200,7 +200,7 @@ function footprintsOf(
   const houses: Record<string, House> = {}
   let any = false
   for (const plot of layout.plots) {
-    if (plot.site) continue
+    if (plot.site || plot.free) continue
     const change = scenery.changes[plot.id]
     const house = typeof change === 'object' && change.inPlot && change.house ? change.house : undefined
     const { footprint } = plotClearance(plot, house, { graded: true, isRectClear, isFootprintClear })
@@ -248,6 +248,7 @@ function* grownFrom(
     ...(city && { city }),
     plots,
     ...(footprints && { footprints }),
+    ...(layout.free?.regions.length && { regions: layout.free.regions }),
     ...(next && { next: next.id }),
     houses,
     trees: [],
@@ -397,7 +398,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const made = await madeBy(tasks, work)
     found.push(...refusalsIn(scenery, made))
     for (const one of made) {
-      all.push(await withChanges(one, { found, reasons, textOf, turns }))
+      all.push(await withChanges(one, { found, reasons, textOf, turns }, layout.free?.prepared.get(one.plot.id)))
       await turns.next()
     }
     const left = Math.max(0, since + timeout - performance.now())
@@ -587,5 +588,20 @@ export function houseOf({ houses }: Grown, id: string): House | undefined {
 }
 
 /** The plot at a point of the plan, with or without a house: for a click. */
-export const plotAt = ({ plots }: Grown, point: P2): Plot | undefined =>
-  plots.find((plot) => farFrom(plot, point) < 0.6)
+export function plotAt({ plots, regions }: Grown, point: P2): Plot | undefined {
+  if (!regions) return plots.find((plot) => !plot.free && farFrom(plot, point) < 0.6)
+  const inside = regionAt(regions, point)
+  if (inside) return plots.find((p) => p.id === inside.id)
+  let best: Plot | undefined
+  let limit = 0.6
+  for (const plot of plots) {
+    const distance = plot.free
+      ? farFromPolys(regions.find((r) => r.id === plot.id)?.pieces ?? [], point, limit)
+      : farFrom(plot, point)
+    if (distance < limit) {
+      best = plot
+      limit = distance
+    }
+  }
+  return best
+}

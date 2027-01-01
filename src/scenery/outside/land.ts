@@ -7,6 +7,7 @@ import { nearestOn } from '../ground.js'
 import type { Box, Field } from '../schema.js'
 import { laneBoxes } from '../stand.js'
 import { crossOf } from '../ways.js'
+import { occupies } from '../regions.js'
 import type { Site } from './site.js'
 
 const MOST = 7
@@ -60,7 +61,17 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
       continue
     if (site.layout.streets?.trees?.some((tree) => farFrom(box, tree.at) < 2.2)) continue
     if (water?.isNear(box, OFF.water) || city?.blocks.some((block) => meet(block, box, OFF.plot))) continue
-    if (plots.some((plot) => meet(plot, box, OFF.plot)) || found.some((other) => meet(other, box, OFF.field))) continue
+    if (
+      site.layout.free?.regions.some((region) =>
+        occupies(region, { ...box, half: [box.half[0] + OFF.plot, box.half[1] + OFF.plot] }),
+      )
+    )
+      continue
+    if (
+      plots.some((plot) => !plot.free && meet(plot, box, OFF.plot)) ||
+      found.some((other) => meet(other, box, OFF.field))
+    )
+      continue
     if (belt.some((one) => meet(one, box, OFF.plot))) continue
     const heights = [at, ...around].map((p) => site.height(p))
     if (Math.max(...heights) - Math.min(...heights) > STEEPEST) continue

@@ -104,6 +104,8 @@ export const PARTS: Record<string, Shape> = {
   plots: {
     fields: {
       ...box,
+      half: field(list(number(0.1, 200), 2, 2), 'Half width and half depth, up to 100 each unless free.'),
+      free: field(bool, 'A finished house in plot coordinates, standing independently of the streets.'),
       way: field(id, 'Where the front is.'),
       height: field(number(-2, 60), 'Metres above the plain.'),
     },

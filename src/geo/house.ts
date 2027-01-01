@@ -1384,6 +1384,8 @@ export interface BuildHouseContext {
   allFootprints: readonly (readonly P2[])[]
   ways: readonly GeoWay[]
   options: ImportOptions
+  /** Explain a rejected outline to the importer without changing the standalone result. */
+  onFailure?: (reason: string) => void
 }
 
 /** Collect rotated points of valid parts that keep the combined footprint within the 95 m half-extent limit. */
@@ -1571,8 +1573,12 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     if (shell) return shell
   }
   const worldRing = cleanPolygon(building.footprint, 0.25, 0.04)
-  if (worldRing.length < 3) return undefined
-  if (Math.abs(polygonArea(worldRing)) < 3) return undefined
+  const skip = (reason: string) => {
+    ctx.onFailure?.(reason)
+    return undefined
+  }
+  if (worldRing.length < 3) return skip('fewer than three corners after cleaning')
+  if (Math.abs(polygonArea(worldRing)) < 3) return skip('footprint under 3 m²')
 
   const { options, allFootprints, ways, index } = ctx
   const wallThickness = clamp(options.wallThickness ?? 0.3, 0.12, 0.6)
@@ -1599,7 +1605,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   const localRing = rotated.map(([x, y]): P2 => [roundCm(x - localMid[0]), roundCm(y - localMid[1])])
   // Re-check local ring after rounding.
   const cleanedLocal = cleanPolygon(localRing, 0.25, 0.03)
-  if (cleanedLocal.length < 3) return undefined
+  if (cleanedLocal.length < 3) return skip('fewer than three corners after rounding')
   const mainRect = pointsBounds(cleanedLocal)
 
   const initialStoreys = resolveStoreys(building, storeyDefault)
@@ -1621,7 +1627,8 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     roundCm(Math.max((re - rw) / 2, Math.abs(lw), Math.abs(le))),
     roundCm(Math.max((rn - rs) / 2, Math.abs(ls), Math.abs(ln))),
   ]
-  if (half[0] < 1.0 || half[1] < 1.0 || half[0] > 95 || half[1] > 95) return undefined
+  if (half[0] < 1.0 || half[1] < 1.0 || half[0] > 95 || half[1] > 95)
+    return skip(`envelope ${roundCm(half[0] * 2)} × ${roundCm(half[1] * 2)} m outside the 2–190 m range`)
 
   const toWorld = (pt: P2): P2 => {
     const r = rotatePoint([pt[0] + localMid[0], pt[1] + localMid[1]], rotation)

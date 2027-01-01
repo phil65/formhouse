@@ -1535,7 +1535,7 @@ describe('Stage 3: shell buildings for non-storeyed multi-part structures', () =
     expect(sceneryDigest(grown!)).toContain('Main Cathedral')
   })
 
-  test('graded slope placing: L-shaped shell uses ground footprint & envelope to clear corner street and populate grown.footprints', async () => {
+  test('graded slope placing: L-shaped shell uses ground footprint & envelope to clear corner street and populate grown.regions', async () => {
     const lFootprint: P2[] = [
       [-20, -10],
       [20, -10],
@@ -1611,7 +1611,9 @@ describe('Stage 3: shell buildings for non-storeyed multi-part structures', () =
     const { grown, problems, style } = await growScenery(res.scenery)
     expect(problems).toEqual([])
     expect(style).toEqual([])
-    expect(grown!.footprints?.[plot.id]?.length).toBeGreaterThanOrEqual(1)
+    const region = grown!.regions!.find((r) => r.id === plot.id)!
+    expect(region.pieces.length).toBeGreaterThanOrEqual(1)
+    expect(region.pieces.some((poly) => pointInPolygon([10, 12], poly))).toBe(false)
   })
 
   test('review #1: unusable, stray, far, and self-crossing parts are ignored before shellReason and fallback stays regular', () => {
@@ -1829,6 +1831,7 @@ describe('Stage 3: shell buildings for non-storeyed multi-part structures', () =
       },
       { openings: false },
     )
+    expect(res.buildings[0]).toMatchObject({ sourceId: 'inner', status: 'absorbed', hostId: res.buildings[1]!.id })
     expect(res.stats.absorbedBuildings).toBe(1)
     expect(res.stats.importedHouses + res.stats.skippedBuildings + res.stats.absorbedBuildings).toBe(
       res.stats.sourceBuildings,

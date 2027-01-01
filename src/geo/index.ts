@@ -6,6 +6,8 @@
 
 // Shared types and low-level conversion helpers
 export type {
+  BuildingOutcome,
+  DropReason,
   GeoBbox,
   GeoBuilding,
   GeoBuildingPart,

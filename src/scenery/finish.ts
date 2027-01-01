@@ -13,6 +13,7 @@ import { inChanges } from './household.js'
 import { forOthers, isWithin } from './insides/changes.js'
 import { withInside } from './insides/index.js'
 import { misfit, wallless } from './fit.js'
+import type { Prepared } from './layouts/free.js'
 import { plainHouse } from './plain.js'
 import type { Reasons } from './reasons.js'
 import type { Refused } from './refusal.js'
@@ -43,9 +44,12 @@ export interface Standing {
 }
 
 /** Why the house can't stand there. */
-const wrongWith = ({ facts, inPlot }: Pick<Standing, 'facts' | 'inPlot'>, house: House): string | undefined =>
+const wrongWith = (
+  { facts, inPlot, plot }: Pick<Standing, 'facts' | 'inPlot' | 'plot'>,
+  house: House,
+): string | undefined =>
   checkHouse(house, { placement: false }).find(({ severity }) => severity === 'error')?.message ??
-  (inPlot ? misfit(house, facts) : wallless(house))
+  (inPlot && !plot.free ? misfit(house, facts) : wallless(house))
 
 /** The house with what somebody has changed about it; what can't be done or does nothing is told. */
 export async function withChanges(
@@ -56,10 +60,13 @@ export async function withChanges(
     textOf,
     turns,
   }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text>; turns: Turns },
+  prepared?: Prepared,
 ): Promise<Standing> {
   const { change = {}, plot } = one
-  const { name, changes = {} } = change
-  const made = name === undefined ? one.house : { ...one.house, name }
+  const { name } = change
+  const changes = prepared?.later ?? change.changes ?? {}
+  const original = prepared?.house ?? one.house
+  const made = name === undefined ? original : { ...original, name }
   const texts = new Map<string, Text>()
   for (const file of looksNamed(made)) texts.set(file, await textOf(file))
   for (const { message } of lookFaults(made, (file) => texts.get(file)!))
@@ -69,7 +76,11 @@ export async function withChanges(
   if (!ids.length) return { ...one, house: made, made, changes }
 
   const say = (path: string[], message: string) =>
-    void found.push({ message: inChanges(plot.id, `"${path.join('.')}": ${message}`), item: changes, key: path[0]! })
+    void found.push({
+      message: inChanges(plot.id, `"${path.join('.')}": ${message}`),
+      item: change.changes,
+      key: path[0]!,
+    })
   const written = structuredClone(made)
   const items = new Map(entries(written).map(({ id, item }) => [id, item as { look?: LookField }]))
   const laid: Changes = { ...changes }
@@ -166,7 +177,7 @@ export async function withPieces(
       ...house,
       objects: house.objects.flatMap((object) => (around.has(object) ? withParts(object, of) : [object])),
     }
-    const why = inPlot ? misfit(whole, facts) : undefined
+    const why = inPlot && !plot.free ? misfit(whole, facts) : undefined
     const mine = !why ? [] : named.filter(isChanged).map(({ id }) => id)
     if (mine.length) {
       const without = (id: string) => ({ ...whole, objects: whole.objects.filter((object) => object.id !== id) })

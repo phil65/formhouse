@@ -18,6 +18,7 @@ Every `import*` function returns a `GeoImportResult`:
 
 - `scenery`: a `Scenery` ready for `checkScenery` and `growScenery`
 - `houses`: standalone `ImportedHouse[]` (each `house` passes `validateHouse`)
+- `buildings` in input order, including outlines that did not become houses
 - `origin`: `{ lon, lat, elevation }` used for the local metre tangent plane (`[east, north]`)
 - `warnings` and `stats`
 
@@ -80,6 +81,38 @@ const result = importOverpass(overpassJson, {
 })
 ```
 
+## Where the buildings stand
+
+`buildGeoScenery` puts a finished house on a [free plot](layouts.md#free-plots) at its surveyed
+position and rotation. A house need not face a street. A street through a house produces a warning with both ids.
+Read the warnings even when `growScenery` succeeds. The paving stops at the wall and there is no passage through the house.
+
+For each source look up `sourceId` in `result.buildings`. Its `id` is reserved before the importer sorts by distance.
+A `placed` source has a plot of that id. An `absorbed` one belongs to the shell named by `hostId` and stands only if
+its host stands. An `unplaced` one has a `reason` and a flag `converted`. On conversion failure `detail` explains
+which limit was hit. A converted house outside the boundary, on a bridge or beyond `maxHouses` stays available
+in `result.houses` without a `plot`. The nearest houses get the available changes, up to 300. The importer sets
+`layout.houses` to zero so no ordinary houses fill in.
+
+A measured `ground` takes precedence over the mean elevation along the outline. The importer shifts the origin
+and heights together when necessary. If steep, inconsistent junctions force the streets flat, measured grounds
+keep their relative heights within the format limits. The warning says when this happens.
+
+A missing square goes beside a way, preferably clear of buildings. A surveyed plaza keeps its paving around
+the houses. A generated lake, river or sea must leave them clear. When there is no room, the importer sets
+`water: none` and warns. Surveyed canals still need simple banks, open places clear of water and valid bridges.
+The height check applies to the actual crossing. Where paths end in water, the importer can leave out the
+offending side paths if the other ways stay connected. It reports paths and canals lost to these conflicts.
+
+### Measuring an import
+
+Run `bun scripts/geo-eval.ts` for the 16 reference places or add `--slope` for rising ground. The first run
+needs the Overpass responses or network access. The script reuses responses in `out/geo-eval/cache/`.
+It counts a source when its outline touches the square and its house or host grew in place without a stand-in.
+It also reports how many could be converted with ground inside the square and lists missing ids and reasons.
+Only a complete flat run without errors can be recorded with `--record "Milestone"`.
+See the [measurements](placing.md#measurements).
+
 ## Notes & limits
 
 - **Coordinates**: Local plans are `[east, north]` in metres centered at `origin` (`wgs84ToLocal`, `localToWgs84`,
@@ -99,5 +132,5 @@ const result = importOverpass(overpassJson, {
   valid `House` objects whose `custom` object carries extruded part outlines, roof shapes (`flat`, `gable`, `hip`,
   `pyramidal`, `shed`, `barrel`, `dome`, `onion`, `cone`, `mansard`), and repeated facade openings matched to the
   building's use. Separate map buildings lying mostly inside a shell's outline are folded into its parts automatically,
-  while touching neighbors stay distinct. Placing, clearance, slope terraces, and walking use the shell's ground
-  footprint and envelope through the same `plotClearance` path as regular houses.
+  while touching neighbors stay distinct. Only shell parts in contact with the ground occupy it. A courtyard
+  or a gap under a projecting upper part stays open.

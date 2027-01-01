@@ -66,25 +66,29 @@ function coveredBy(house: House, object: HouseObject): Rect[] {
   })
 }
 
-/** The one people come in by: at the street, or else at a side. Without one, the gate of a barn. */
-export function frontDoor(house: House): Door | undefined {
+/** Free houses have no street side. Keep every low entrance clear, including doors at the back. */
+export function doorsOf(house: House, all = true): Door[] {
   const floor = streetFloor(house)
-  if (!floor) return undefined
-  const all = floor.walls.flatMap((wall) => {
+  if (!floor) return []
+  return floor.walls.flatMap((wall) => {
     if (!wall.exterior) return []
-    const side = outerSide(floor, wall)
     const [dx, dy] = wallDirection(wall)
-    const out: P2 = [-dy * side, dx * side]
-    return wall.openings.flatMap(({ type, at, sill, width }): (Door & { far: number })[] => {
-      if ((type !== 'door' && type !== 'garage') || sill > LOW || out[1] > 0.5) return []
+    return wall.openings.flatMap(({ type, at, sill, width }): Door[] => {
+      if ((type !== 'door' && type !== 'garage' && !(all && type === 'glassdoor')) || sill > LOW) return []
+      const side = outerSide(floor, wall, all ? at : undefined)
+      const out: P2 = [-dy * side, dx * side]
+      if (!all && out[1] > 0.5) return []
       const middle = wallPoint(wall, at, (side * wall.thickness) / 2)
-      // One in a side wall is as good as one that is further back.
-      const far = middle[1] + (out[1] > -0.5 ? 6 : 0) + (type === 'garage' ? 100 : 0)
-      return [{ at: middle, out, wide: width, isGarage: type === 'garage', far }]
+      return [{ at: middle, out, wide: width, isGarage: type === 'garage' }]
     })
   })
-  const [first] = all.sort((a, b) => a.far - b.far)
-  return first
+}
+
+/** The one people come in by: at the street, or else at a side. Without one, the gate of a barn. */
+export function frontDoor(house: House): Door | undefined {
+  // One in a side wall is as good as one that is further back.
+  const far = ({ at, out, isGarage }: Door) => at[1] + (out[1] > -0.5 ? 6 : 0) + (isGarage ? 100 : 0)
+  return doorsOf(house, false).sort((a, b) => far(a) - far(b))[0]
 }
 
 export function aroundOf({ at, rotation, house, walls }: GrownHouse, plot: Plot): Around {

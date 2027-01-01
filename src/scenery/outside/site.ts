@@ -4,11 +4,12 @@ import type { P2, Rect } from '../../house/schema.js'
 import { corners, farFrom, onPlan } from '../box.js'
 import { reach } from '../dice.js'
 import { nearestOn } from '../ground.js'
+import { farFromPolys } from '../grades.js'
 import type { Layout } from '../layout.js'
 import type { Box, Grown, Tree } from '../schema.js'
 import { HABITS } from '../species.js'
 import { LEVEL, standAt } from '../stand.js'
-import type { Around } from './around.js'
+import type { Around, Door } from './around.js'
 
 /** Radius kept free for a trunk or shrub, in metres. */
 export const trunkOf = ({ size, species }: Tree) =>
@@ -52,6 +53,7 @@ export class Site {
   readonly #spots = new Map<number, { at: P2; far: number }[]>()
   readonly #lines = new Map<number, Segment[]>()
   readonly #ways = new Map<number, Segment[]>()
+  readonly #pieces = new Map<number, P2[][]>()
   readonly #houses = new Map<number, Around[]>()
   readonly #boxes = new Map<number, Box[]>()
   readonly #fronts = new Map<number, Box[]>()
@@ -67,6 +69,8 @@ export class Site {
         const a = line[i - 1]
         if (a) note(this.#ways, [a, b], CELL / 2 + wide / 2, { a, b, wide })
       }
+    for (const region of layout.free?.regions ?? [])
+      for (const piece of region.pieces) note(this.#pieces, piece, 2 * NEAR, piece)
     for (const around of arounds) note(this.#houses, corners(around.plot), 2 * NEAR, around)
     // A centimetre more: a turned box ends at a rounded corner.
     for (const box of land.fronts ?? []) note(this.#fronts, corners(box), 0.01, box)
@@ -76,11 +80,11 @@ export class Site {
       this.takeLine(ends, 2 * box.half[1])
     }
     for (const tree of trees) this.take(tree.at, trunkOf(tree))
-    for (const { door, toPlan } of arounds) {
-      if (!door) continue
-      const { at, out, wide } = door
-      this.takeLine([toPlan(at), toPlan([at[0] + out[0] * BEFORE, at[1] + out[1] * BEFORE])], wide)
-    }
+    for (const { door, toPlan } of arounds) if (door) this.takeDoor(door, toPlan)
+  }
+
+  takeDoor({ at, out, wide }: Door, toPlan: (p: P2) => P2): void {
+    this.takeLine([toPlan(at), toPlan([at[0] + out[0] * BEFORE, at[1] + out[1] * BEFORE])], wide)
   }
 
   /** Something round stands there from now on. */
@@ -144,6 +148,8 @@ export class Site {
 
   /** Whether a house, or what stands around it, is so near. */
   isAtHouse(p: P2, margin: number, but?: Around): boolean {
+    const pieces = this.#pieces.get(cellOf(p))
+    if (pieces && farFromPolys(pieces, p, margin) < margin) return true
     return (this.#houses.get(cellOf(p)) ?? []).some(
       (around) =>
         around !== but &&

@@ -1,7 +1,7 @@
 /** How high one stands in a place, and what lies over its ground: `src/build/scenery/land.ts` draws it by these numbers. */
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
-import { isGraded } from './grades.js'
+import { regionAt, isGraded } from './grades.js'
 import { heightAt, nearestOn } from './ground.js'
 import { farFrom, seenFrom } from './box.js'
 import { reach, smooth } from './dice.js'
@@ -94,9 +94,14 @@ export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>
  * which in water is its bed. Houses, their steps and terraces and all that stands around are not in it.
  */
 export function standAt(
-  grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths'>,
+  grown: Pick<
+    Grown,
+    'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths' | 'regions'
+  >,
   p: P2,
 ): number {
+  const region = regionAt(grown.regions, p)
+  if (region) return region.height
   const { waters = [], bridges = [], jetties = [] } = grown.water ?? {}
   for (const deck of [...bridges, ...jetties]) {
     const height = deckAt(deck, p)

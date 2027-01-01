@@ -215,7 +215,7 @@ export interface ImportOptions {
   roofSurface?: Surface
   /** Generate heuristic entrance doors and windows on exposed exterior walls (default true). */
   openings?: boolean
-  /** Maximum number of houses embedded in scenery.changes (default 200). */
+  /** Maximum number of houses embedded in scenery.changes (default 300). */
   maxHouses?: number
   /** Frontage hint for the scenery layout. */
   frontage?: 'garden' | 'row'
@@ -263,10 +263,24 @@ export interface GeoImportStats {
   placedTrees: number
 }
 
+export type DropReason = 'no ground' | 'on a bridge' | 'beyond the edge' | 'could not be built' | 'house limit'
+
+/** One per source, in input order. The id is reserved even when no plot could be made. */
+export type BuildingOutcome = {
+  sourceId: string
+  id: string
+  touches: boolean
+} & (
+  | { status: 'placed' }
+  | { status: 'absorbed'; hostId: string }
+  | { status: 'unplaced'; reason: DropReason; detail?: string; converted: boolean }
+)
+
 export interface GeoImportResult {
+  buildings: BuildingOutcome[]
   /** Validated formhouse Scenery ready for checkScenery / growScenery. */
   scenery: Scenery
-  /** All converted houses (including any that fell outside the scenery plot cap or overlapped). */
+  /** All converted houses (including any that fell outside the scenery plot cap or extended over the edge). */
   houses: ImportedHouse[]
   /** Origin used for projecting coordinates to local metres. */
   origin: GeoOrigin

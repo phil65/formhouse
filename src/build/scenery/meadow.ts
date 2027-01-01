@@ -12,6 +12,7 @@ import type { Steps } from '../../steps.js'
 import { texelSteps } from '../blades.js'
 import { bladesOf, deepAt, GrassField, Hem, hemOf, isGrass, JOINT, standing, type Stitch, WALL } from '../lawn.js'
 import type { Materials } from '../types.js'
+import { cutSurfaces } from './cut.js'
 import { ACROSS, coverOf, lieOf, pavedIn, rowsOf } from './land.js'
 import { housesOf, isWinter } from './winter.js'
 import { QUAY } from '../../scenery/water/body.js'
@@ -77,6 +78,7 @@ function* bareOf(grown: Grown, lib: Materials): Steps<Bare> {
     banks.push([[...outline, outline[0]!], QUAY.wide])
   }
   for (const site of grown.layout?.sites ?? []) areas.push([corners(site), WALL])
+  for (const region of grown.regions ?? []) for (const piece of region.pieces) areas.push([piece, WALL])
   for (const one of housesOf(grown)) {
     areas.push(...groundsOf(one, lib))
     yield
@@ -208,7 +210,10 @@ export function* meadowSteps(
   let meadow = made.get(key)
   if (!meadow) {
     const field = yield* fieldOf(grown, bare)
-    made.set(key, (meadow = { field, hem: isAll ? yield* hemsOf(grown, field) : undefined }))
+    const bareLand = grown.regions ? { ...grown, regions: undefined } : grown
+    const hem = isAll ? yield* hemsOf(bareLand, field) : undefined
+    if (hem && grown.regions) yield* cutSurfaces(grown.regions, [hem])
+    made.set(key, (meadow = { field, hem }))
   }
   const { field, hem } = meadow
   const lie = yield* lieOf(grown, ground, !isAll)
