@@ -5,6 +5,9 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 
 | What | Idea to take | State |
 | --- | --- | --- |
+| [Trees from a table](#trees-from-a-table) | curved branches by a few numbers for each species | idea, the first one to try for trees |
+| [Trees that fill a space](#trees-that-fill-a-space) | crowns that keep clear of a house, climbing plants on a wall | idea |
+| [Plants that grow by rules](#plants-that-grow-by-rules) | the spiral of a flower head, compound leaves | idea, cheap |
 | [Rooms first, the hallway last](#rooms-first-the-hallway-last) | hallways with a bend, as one more type of plan | idea |
 | [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds, and was mended for two storeys |
 | [From few wishes to a whole list of rooms](#a-survey-and-two-of-its-sources) | what goes together is rolled together, not one by one | idea |
@@ -117,3 +120,37 @@ them (daylight 42 to 78, fitness 18 to 92) have no source in the text: nothing t
   to 12.88 in the mean, and 3 instead of 8 bedrooms were behind another room; `growPlan` took twice as long. A decision model that saw both plans took the old one in 24 of the 39. It had been right about all of 30 plans with their rooms in the wrong places, but it also was sure about two pairs that are nearly the same.
   A program that tries seeds with `mark()`/`back()` and [`growPlan`](house.md#a-floor-plan-from-wishes) gets rid of such bedrooms by its own rule (`through`), so the search stayed as it is.
 - **A source to read some day**: "Floor plan generation through a mixed constraint programming-genetic optimization approach" (Laignel and others, 2021), which fills a given outline that is no rectangle. That is what flats in a finished building need. Only its abstract was seen.
+
+## Plants
+
+What there is: `HABITS` in `src/scenery/species.ts` says of each species how high it is, how wide its crown, where its branches begin and how they fork, and `src/build/scenery/growth.ts` builds that from straight pieces. So a tree starts from its size and shape, and whatever replaces a part of it should, too.
+
+### Trees from a table
+
+"Creation and Rendering of Realistic Trees", Weber and Penn, SIGGRAPH 1995. **Not read**: no copy could be fetched on 2027-01-01, and what stands here is from memory. Read it before building on it.
+
+- **What it does**: a table of numbers for each species (shape of the crown, and for each level of branches how many, how long, at which angle, how much they curve and how that varies), and one short recursive program for all of them.
+- **For us**: it is the same idea as `HABITS`, with curves. That is [#200](https://github.com/phil65/formhouse/issues/200): branches in several pieces that bend, up for an oak, down for a willow.
+- **Hard**: the table is long, and most of it nobody would want to fill in. Only what one sees from a street is worth a field: how much branches bend and which way.
+- **Smallest test**: one oak and one willow with bent branches beside those of today, close up, in summer and bare, with the count of triangles.
+
+### Trees that fill a space
+
+["Modeling Trees with a Space Colonization Algorithm"](https://algorithmicbotany.org/papers/colonization.egwnp2007.large.pdf), Runions, Lane and Prusinkiewicz, 2007. The method, the results and the discussion were read. Also an idea in [generators.md](generators.md).
+
+- **What it does**: the crown is a volume full of points. Branches grow towards the points near them, and a point a branch has reached is gone. Few points make an open crown, many a dense one. Branches don't cross, and trees look plausible without leaves.
+- **For us**: it starts from the shape of the crown, as we do. Points behind a wall are left out, and the tree grows around the house: the clearance that [#205](https://github.com/phil65/formhouse/issues/205) asks for. Two trees beside each other share the space. With the points on a wall or a pergola it might
+  make climbing plants; that is our guess, not in the paper.
+- **Hard**: a few seconds to a few minutes for one tree, on a computer of 2007 and mostly by how short the pieces are. So only for the few trees close to the camera. The authors could not make strongly weeping trees with it: nothing for a willow. And "nearest point" decides everything, so positions have to be rounded for the same tree on every machine.
+- **Smallest test**: one oak 2 m beside a house wall, with 300 points, bare. Does it keep clear of the wall, does it still look like an oak, and how many milliseconds does it take?
+
+### Plants that grow by rules
+
+["The Algorithmic Beauty of Plants"](https://algorithmicbotany.org/papers/abop/abop.lowquality.pdf), Prusinkiewicz and Lindenmayer, 1990, a book. The contents and the beginning of the chapters on trees and on the arrangement of leaves were read.
+
+- **What it does**: a plant is a text in which rules replace each letter, step by step (an L-system), and the text is drawn as stems, leaves and flowers. A general method with many plants as examples, each with a few rules of its own.
+- **For us, not the trees**: the rules come first and the shape is what comes out. An oak 9 m high with a crown of 4.7 m would take much trying, and an agent can't tell from the rules what it will get.
+- **What to take is small**: the formula for a sunflower (Vogel, chapter 4): floret number `n` stands at the angle `n` times 137.5° and at the distance `c` times the root of `n`. That is one line for flower heads and rosettes, and the next section has the same on a cylinder, for cones and fruits. Chapter 3 on flower stems and 5.3 on compound leaves are
+  worth a look when a garden needs more kinds of plants.
+- **Not for branches**: trees had this angle from branch to branch, and with the height it made a visible spiral ([#203](https://github.com/phil65/formhouse/issues/203)).
+- **Smallest test**: a sunflower and a houseleek as pieces (`*.prop.ts`), with nothing new in the library.
