@@ -876,7 +876,10 @@ function mergeFootprints(rawRings: readonly (readonly P2[])[]): P2[] {
       const b = ring[(ei + 1) % ring.length]!
       const len = dist(a, b)
       if (len < 0.02) continue
-      const ts: number[] = [0, 1]
+      const cuts = [
+        { t: 0, point: a },
+        { t: 1, point: b },
+      ]
       for (let oj = 0; oj < rings.length; oj++) {
         if (oj === ri) continue
         const other = rings[oj]!
@@ -884,30 +887,32 @@ function mergeFootprints(rawRings: readonly (readonly P2[])[]): P2[] {
           const p = other[k]!
           if (pointOnSegment(p, a, b, 0.03)) {
             const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (len * len)
-            if (t > 1e-4 && t < 1 - 1e-4) ts.push(t)
+            if (t > 1e-4 && t < 1 - 1e-4) cuts.push({ t, point: p })
           }
           const q = other[(k + 1) % other.length]!
           const hit = segmentIntersectionT(a, b, p, q)
-          if (hit !== undefined) ts.push(hit)
+          if (hit === undefined) continue
+          // At a junction use the other ring's vertex, even if rounding moved it slightly off the wall.
+          const point: P2 = [roundMm(a[0] + hit * (b[0] - a[0])), roundMm(a[1] + hit * (b[1] - a[1]))]
+          if (dist(point, p) >= 0.02 && dist(point, q) >= 0.02) cuts.push({ t: hit, point })
         }
       }
-      ts.sort((x, y) => x - y)
-      const uniqueTs: number[] = [ts[0]!]
-      for (let i = 1; i < ts.length; i++) {
-        if (ts[i]! - uniqueTs.at(-1)! > 1e-4) uniqueTs.push(ts[i]!)
-      }
-      for (let i = 1; i < uniqueTs.length; i++) {
-        const t0 = uniqueTs[i - 1]!
-        const t1 = uniqueTs[i]!
-        const p0: P2 = [roundMm(a[0] + t0 * (b[0] - a[0])), roundMm(a[1] + t0 * (b[1] - a[1]))]
-        const p1: P2 = [roundMm(a[0] + t1 * (b[0] - a[0])), roundMm(a[1] + t1 * (b[1] - a[1]))]
+      cuts.sort((x, y) => x.t - y.t)
+      for (let i = 1; i < cuts.length; i++) {
+        const p0 = cuts[i - 1]!.point
+        const p1 = cuts[i]!.point
         if (dist(p0, p1) >= 0.02) subEdges.push({ a: p0, b: p1, owner: ri })
       }
     }
   }
 
   // Drop interior edges and cancel opposing shared edges.
-  const snapKey = (p: P2) => `${Math.round(p[0] * 50)},${Math.round(p[1] * 50)}`
+  // Nearby corners can straddle a grid cell boundary.
+  const corners: P2[] = []
+  const snapKey = (p: P2) => {
+    const index = corners.findIndex((q) => dist(p, q) < 0.02)
+    return String(index < 0 ? corners.push(p) - 1 : index)
+  }
   const edgeMap = new Map<string, { a: P2; b: P2; count: number }>()
   for (const e of subEdges) {
     const mid: P2 = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]
@@ -1216,7 +1221,9 @@ function parseSrsName(srs?: string): DetectedCrs | undefined {
     if (code === 25833 || code === 32633) return { kind: 'utm', epsg: code, utmZone: 33 }
     if (code >= 25828 && code <= 25838) return { kind: 'utm', epsg: code, utmZone: code - 25800 }
     if (code >= 32601 && code <= 32660) return { kind: 'utm', epsg: code, utmZone: code - 32600 }
+    if (code === 5649 || code === 5554) return { kind: 'utm', epsg: code, utmZone: 31 }
     if (code === 4647 || code === 5555) return { kind: 'utm', epsg: code, utmZone: 32 }
+    if (code === 5650 || code === 5556) return { kind: 'utm', epsg: code, utmZone: 33 }
     if (code === 4326) {
       return { kind: 'wgs84', epsg: 4326, swapLatLon: /urn:ogc:def:crs:EPSG/i.test(s) }
     }
@@ -1745,7 +1752,7 @@ function convertRawBuildingsToScene(
     projectPoint = (p: P3): P3 => {
       const norm = normalizeUtmPoint(p, zone)
       // Grid north differs from true north. Project before measuring footprints and roof planes.
-      const [lx, ly] = wgs84ToLocal(utmToWgs84(norm.easting, norm.northing, norm.zone), origin)
+      const [lx, ly] = wgs84ToLocal(utmToWgs84(norm.easting, norm.northing, norm.zone, origin.lat < 0), origin)
       return [lx, ly, roundMm(p[2])]
     }
   } else if (crs.kind === 'wgs84') {

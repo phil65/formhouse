@@ -14,7 +14,7 @@ import {
 } from '../src/geo/lod2.js'
 import { mergeGeoScenes } from '../src/geo/compose.js'
 import { parseOverpass } from '../src/geo/overpass.js'
-import { dist, localToWgs84, normalizeAngle, utmToWgs84, wgs84ToUtm } from '../src/geo/project.js'
+import { dist, localToWgs84, normalizeAngle, polygonArea, utmToWgs84, wgs84ToUtm } from '../src/geo/project.js'
 import { validateHouse } from '../src/house/validate.js'
 import { checkScenery } from '../src/scenery/check.js'
 import { growScenery } from '../src/scenery/grow.js'
@@ -878,6 +878,62 @@ describe('CityGML 2.0 EPSG:25832 import', () => {
     expect(growth.grown?.houses.length).toBe(result.stats.placedInScenery)
   })
 
+  test('keeps the wing meeting the middle of a wall after millimetre rounding', () => {
+    const part = (id: string, x: number, y: number, right: number, top: number) =>
+      `<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id="${id}">
+        ${boundedSurface('GroundSurface', [
+          [
+            [x, y, 0],
+            [right, y, 0],
+            [right, top, 0],
+            [x, top, 0],
+          ],
+        ])}
+      </bldg:BuildingPart></bldg:consistsOfBuildingPart>`
+    const building = `<CityModel><bldg:Building gml:id="house">
+      ${part('main', 356669.091, 5642931.399, 356680.961, 5642942.745)}
+      ${part('wing', 356680.961, 5642935.464, 356687.764, 5642938.464)}
+    </bldg:Building></CityModel>`
+    const scene = parseCityGml(building, { origin: { lon: 6.9598, lat: 50.9212 }, utmZone: 32 })
+    expect(polygonArea(scene.buildings[0]!.footprint)).toBeCloseTo(155.1, 0)
+  })
+
+  test('joins corners a millimetre apart across a rounding boundary', () => {
+    const ground = boundedSurface('GroundSurface', [
+      [
+        [0, 0, 0],
+        [8.009, 0, 0],
+        [8.009, 8, 0],
+        [0, 8, 0],
+      ],
+      [
+        [8.01, 0, 0],
+        [12, 0, 0],
+        [12, 8, 0],
+        [8.01, 8, 0],
+      ],
+    ])
+    const scene = parseCityGml(`<CityModel><bldg:Building>${ground}</bldg:Building></CityModel>`)
+    expect(polygonArea(scene.buildings[0]!.footprint)).toBeCloseTo(96)
+  })
+
+  test('uses southern UTM northings for a southern origin', () => {
+    const origin = { lon: 15, lat: -32 }
+    const { easting: x, northing: y } = wgs84ToUtm([origin.lon, origin.lat], 33)
+    const ground = boundedSurface('GroundSurface', [
+      [
+        [x, y, 0],
+        [x + 8, y, 0],
+        [x, y + 8, 0],
+      ],
+    ])
+    const scene = parseCityGml(`<CityModel><bldg:Building>${ground}</bldg:Building></CityModel>`, {
+      origin,
+      utmZone: 33,
+    })
+    expect(dist(scene.buildings[0]!.footprint[0]!, [0, 0])).toBeLessThan(0.003)
+  })
+
   test('supports unprefixed CityGML 1.0 with gml:pos, EPSG:25833, and 8-digit German UTM eastings', () => {
     const xml1 = `<?xml version="1.0"?>
     <CityModel>
@@ -918,6 +974,11 @@ describe('CityGML 2.0 EPSG:25832 import', () => {
         </Building>
       </cityObjectMember>
     </CityModel>`
+    const prefixed = xml1.replace('EPSG:25833', 'EPSG:5650').replaceAll(/3915\d\d/g, '33$&')
+    const origin = { lon: 13.4, lat: 52.52 }
+    expect(parseCityGml(prefixed, { origin }).buildings[0]!.footprint).toEqual(
+      parseCityGml(xml1, { origin }).buildings[0]!.footprint,
+    )
     const res = importLod2(xml1)
     expect(res.origin.lon).toBeGreaterThan(13.3)
     expect(res.origin.lat).toBeGreaterThan(52.4)
