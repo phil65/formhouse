@@ -1101,10 +1101,10 @@ test('H3: plaza crossing a room without containing its centroid or vertices is r
   expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
 })
 
-test('H4: graded plot at height 5 m with a 0 m road crossing its front yard is rejected', () => {
+test('H4: a house at 5 m with a 0 m road across its front yard leaves the road open', async () => {
   // Building sits in rear half of plot (plot y in [10, 20], world y in [14, 24]), front yard spans world y in [4, 14].
   // Side Road at z = 0 crosses right through the front yard at world y = 8!
-  // Because the plot is graded (height = 5), rectangular clear(plot) must reject it so its terrace cannot bury Side Road.
+  // Its terrace lies under the house only, so it cannot bury Side Road.
   const house = makeBoxHouse(0, 10, 10, 20, 0.1)
   const scenery = {
     style,
@@ -1139,8 +1139,13 @@ test('H4: graded plot at height 5 m with a 0 m road crossing its front yard is r
     },
     changes: { b1: { house, inPlot: true } },
   }
-  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
-  expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
+  expect(checkScenery(scenery).filter((p) => p.severity === 'error')).toEqual([])
+  const { grown } = await growScenery(scenery)
+  for (const x of [22, 30, 38]) {
+    expect(standAt(grown!, [x, 8])).toBeCloseTo(WAY, 2)
+    expect(heightAt(grown!, [x, 8])).toBeLessThan(0.01)
+  }
+  expect(heightAt(grown!, [30, 19])).toBeCloseTo(5, 2)
 })
 
 test('H5: off-origin 0 m square with an unrelated 20 m edge road stays at 0 m elevation', async () => {

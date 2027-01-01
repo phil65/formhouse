@@ -24,6 +24,8 @@ import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
 import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
 import type { Layout } from './layout.js'
+import { clearOf, houseGroundFootprint } from './layouts/plots.js'
+import type { Streets } from './layouts/types.js'
 import { frontsOf, pathsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
@@ -183,6 +185,28 @@ function waterOf({ water }: Layout, kind: GroundKind, color: string | undefined)
   return { waters, bed, bridges: water.bridges, jetties: water.jetties }
 }
 
+/** Plots whose bounding rectangle touches a way or open place, so terrace and levelling follow the house footprint instead. */
+function footprintsOf(scenery: Scenery, layout: Layout): Record<string, P2[][]> | undefined {
+  if (!layout.streets || !scenery.changes) return undefined
+  const channels = layout.water?.waters.filter((w) => w.kind === 'canal').map((c) => c.outline) ?? []
+  const here: Streets = { ...layout.streets, sites: layout.sites ?? [], ways: layout.ways as Streets['ways'] }
+  const clear = clearOf(here, channels)
+  const out: Record<string, P2[][]> = {}
+  let any = false
+  for (const plot of layout.plots) {
+    if (plot.site) continue
+    const change = scenery.changes[plot.id]
+    if (typeof change !== 'object' || !change.inPlot || !change.house) continue
+    if (clear(plot)) continue
+    const polys = houseGroundFootprint(plot, change.house)
+    if (polys.length) {
+      out[plot.id] = polys
+      any = true
+    }
+  }
+  return any ? out : undefined
+}
+
 function* grownFrom(
   scenery: Scenery,
   layout: Layout,
@@ -192,7 +216,8 @@ function* grownFrom(
   const { seed, paving, ways, plots, next, city } = layout
   const water = waterOf(layout, land.kind, tint)
   const { plots: _, ...streets } = layout.streets ?? { ways: [], open: [] }
-  const ground = yield* levelled(layout)
+  const footprints = footprintsOf(scenery, layout)
+  const ground = yield* levelled(footprints ? { ...layout, footprints } : layout)
   const said = treesOfFile(scenery.trees)
   const foliage = foliageOf(said)
   const bare: Grown = {
@@ -208,13 +233,14 @@ function* grownFrom(
         ...(layout.sites && { sites: layout.sites }),
         houses: layout.wanted,
       },
-      fronts: frontsOf(layout),
+      fronts: frontsOf(layout, footprints),
       paths: pathsOf(layout),
     }),
     ways,
     ...(layout.streets?.rails?.length ? { rails: layout.streets.rails } : {}),
     ...(city && { city }),
     plots,
+    ...(footprints && { footprints }),
     ...(next && { next: next.id }),
     houses,
     trees: [],
@@ -230,7 +256,9 @@ function* grownFrom(
   const { outskirts, raised, groves, isTaken } = edge
   const isPaved = (p: P2) => layout.isPaved(p) || isTaken(p)
   // Once more on hills: also for the houses beyond the last ways.
-  const raise = raised.length ? yield* levelled({ ...layout, plots: [...plots, ...raised] }) : ground
+  const raise = raised.length
+    ? yield* levelled({ ...layout, ...(footprints && { footprints }), plots: [...plots, ...raised] })
+    : ground
   return {
     ...bare,
     ground: { ...land, ...raise },

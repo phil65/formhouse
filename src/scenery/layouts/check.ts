@@ -320,7 +320,6 @@ export function placedFaults(
       fault(rail, 'line', `keep "${rail.id}" within the ground`)
   }
   if (!drawing.plots) return faults
-  const gradedWays = ways.some((way) => Boolean(way.levels))
   // A landmark is where its site is, which has been looked at.
   for (const [i, plot] of plots.filter((one) => !one.site).entries()) {
     const way = ways.find((one) => one.id === plot.way)
@@ -342,12 +341,7 @@ export function placedFaults(
     )
       fault(plot, 'way', `put the front of "${plot.id}" at its way or square`)
     const change = changes?.[plot.id]
-    const useFootprint =
-      !gradedWays &&
-      Math.abs(plot.height) <= 0.05 &&
-      typeof change === 'object' &&
-      Boolean(change.inPlot) &&
-      Boolean(change.house)
+    const useFootprint = typeof change === 'object' && Boolean(change.inPlot) && Boolean(change.house)
     const envelope = useFootprint ? houseWorldEnvelope(plot, change.house!) : undefined
     const isClear = envelope?.polys.length ? envelope.insidePlot && clearFootprint(plot, envelope.polys) : clear(plot)
     if (!inside(plot) || !isClear || plots.slice(0, i).some((other) => meet(plot, other)))

@@ -291,7 +291,10 @@ export function pathsOf({ ways, used, square, streets, water }: Layout): string[
 }
 
 /** In the centre the stone paving reaches the fronts of the houses. */
-export function frontsOf({ streets, used, ways, central, paving, water }: Layout): NonNullable<Grown['fronts']> {
+export function frontsOf(
+  { streets, used, ways, central, paving, water }: Layout,
+  footprints?: Record<string, P2[][]>,
+): NonNullable<Grown['fronts']> {
   if (!streets || streets.frontage === 'garden') return []
   // The paving continues past end walls and empty corners along each street bounding the market.
   const fronts: NonNullable<Grown['fronts']> = []
@@ -307,6 +310,7 @@ export function frontsOf({ streets, used, ways, central, paving, water }: Layout
     fronts.push({ at, rotation: angleOf([dx, dy]), half: [reach(dx, dy) / 2 + 1, way.wide / 2 + 1.8] })
   }
   for (const plot of used) {
+    if (footprints?.[plot.id]) continue
     const way = ways.find((one) => one.id === plot.way)
     if (!way || (!streets.canals && !way.levels && central(plot.at) < 0.4)) continue
     const [w, d] = plot.half

@@ -1,4 +1,4 @@
-import { innerPoint, pointInPolygon } from '../../house/plan.js'
+import { area, innerPoint, pointInPolygon } from '../../house/plan.js'
 import { roofFootprint } from '../../house/roof.js'
 import type { House, P2 } from '../../house/schema.js'
 import { aheadOf, corners, meet, onPlan } from '../box.js'
@@ -233,6 +233,36 @@ export function houseWorldEnvelope(plot: Box, house: House): { polys: P2[][]; in
   }
 
   return { polys, insidePlot }
+}
+
+/** Ground-level counter-clockwise world polygons of an `inPlot` house: its ground-floor rooms, or exterior walls if none. */
+export function houseGroundFootprint(plot: Box, house: House): P2[][] {
+  const ground = house.floors[0]
+  if (!ground) return []
+  const toWorld = (p: P2): P2 => onPlan(plot, [p[0] - plot.half[0], p[1] - plot.half[1]])
+  const ccw = (poly: P2[]): P2[] => (area(poly) < 0 ? poly.reverse() : poly)
+  const rooms = ground.rooms.filter((r) => r.outline.length >= 3).map((r) => ccw(r.outline.map(toWorld)))
+  if (rooms.length) return rooms
+  const polys: P2[][] = []
+  for (const wall of ground.walls) {
+    if (!wall.exterior) continue
+    const long = reach(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])
+    if (long < 1e-6) continue
+    const halfT = wall.thickness / 2
+    const dx = ((wall.to[0] - wall.from[0]) / long) * halfT
+    const dy = ((wall.to[1] - wall.from[1]) / long) * halfT
+    polys.push(
+      ccw(
+        [
+          [wall.from[0] - dx + dy, wall.from[1] - dy - dx],
+          [wall.to[0] + dx + dy, wall.to[1] + dy - dx],
+          [wall.to[0] + dx - dy, wall.to[1] + dy + dx],
+          [wall.from[0] - dx - dy, wall.from[1] - dy + dx],
+        ].map((p) => toWorld(p as P2)),
+      ),
+    )
+  }
+  return polys
 }
 
 /**

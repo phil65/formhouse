@@ -143,6 +143,27 @@ export function squareElevation(ways: readonly Way[], paving?: P2[]): number {
   return incident.length ? Math.max(...incident) : 0
 }
 
+/** Distance from `p` to the nearest point inside or on the boundary of `polys` (0 when inside). */
+export function farFromPolys(polys: readonly P2[][], p: P2): number {
+  let best = Infinity
+  for (const poly of polys) {
+    if (poly.length < 3) continue
+    if (pointInPolygon(p, poly)) return 0
+    const [x, y] = p
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i]!
+      const [bx, by] = poly[(i + 1) % poly.length]!
+      const dx = bx - ax
+      const dy = by - ay
+      const len2 = dx * dx + dy * dy
+      const t = len2 < 1e-12 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len2))
+      const far = reach(x - (ax + dx * t), y - (ay + dy * t))
+      if (far < best) best = far
+    }
+  }
+  return best
+}
+
 /** Cut into the hill, never through the bed of a river. The masonry fills back up to the exact level. */
 export function* terraced(
   {
@@ -154,9 +175,11 @@ export function* terraced(
     streets,
     plots,
     water,
+    footprints,
   }: Pick<Layout, 'size' | 'hills' | 'square' | 'ways' | 'streets' | 'water'> & {
     paving?: P2[]
-    plots: readonly (Box & { height: number })[]
+    plots: readonly (Box & { id?: string; height: number })[]
+    footprints?: Record<string, P2[][]>
   },
   count: number,
 ): Steps<Ground> {
@@ -221,13 +244,21 @@ export function* terraced(
       height,
     } = plot
     const radius = reach(w, d) + margin
-    const [c, s] = towards(plot.rotation)
-    visit(x, y, radius, radius, ([u, v], h) => {
-      const a = (u - x) * c + (v - y) * s,
-        b = (v - y) * c - (u - x) * s
-      if (Math.abs(a) > w + margin || Math.abs(b) > d + margin) return h
-      return Math.min(h, height - 0.035)
-    })
+    const polys = plot.id ? footprints?.[plot.id] : undefined
+    if (polys?.length) {
+      visit(x, y, radius, radius, (p, h) => {
+        if (h <= height - 0.035 || farFromPolys(polys, p) > margin) return h
+        return height - 0.035
+      })
+    } else {
+      const [c, s] = towards(plot.rotation)
+      visit(x, y, radius, radius, ([u, v], h) => {
+        const a = (u - x) * c + (v - y) * s,
+          b = (v - y) * c - (u - x) * s
+        if (Math.abs(a) > w + margin || Math.abs(b) > d + margin) return h
+        return Math.min(h, height - 0.035)
+      })
+    }
     yield
   }
   return { size, count, heights }
@@ -243,12 +274,16 @@ export function frontAt(front: NonNullable<Grown['fronts']>[number], p: P2) {
 }
 
 /** On the face of a terrace or a road the grid below it doesn't decide where one stands. */
-export function terraceAt({ ways, plots, fronts, water, square }: Partial<Grown>, p: P2): number | undefined {
+export function terraceAt(
+  { ways, plots, fronts, water, square, footprints }: Partial<Grown>,
+  p: P2,
+): number | undefined {
   if (water?.bridges.some((deck) => farFrom(deck, p) === 0)) return undefined
   if (ways && square && pointInPolygon(p, square)) return squareElevation(ways, square)
   for (const plot of plots ?? []) {
     if (Math.abs(p[0] - plot.at[0]) + Math.abs(p[1] - plot.at[1]) > 2 * (plot.half[0] + plot.half[1])) continue
-    if (farFrom(plot, p) < 0.0001) return plot.height
+    const polys = footprints?.[plot.id]
+    if (polys?.length ? farFromPolys(polys, p) < 0.0001 : farFrom(plot, p) < 0.0001) return plot.height
   }
   for (const front of fronts ?? []) {
     if (Math.abs(p[0] - front.at[0]) + Math.abs(p[1] - front.at[1]) > 2 * (front.half[0] + front.half[1])) continue
