@@ -12,7 +12,6 @@ import {
   polygonArea,
   roundCm,
   roundMm,
-  utmToLocal,
   utmToWgs84,
   wgs84ToLocal,
   wgs84ToUtm,
@@ -1734,23 +1733,19 @@ function convertRawBuildingsToScene(
       zone = norm.zone
       return [norm.easting, norm.northing] as P2
     })
-    let originUtm: P2
     let originLonLat: GeoLonLat
     if (options.origin?.lon !== undefined && options.origin?.lat !== undefined) {
       originLonLat = [options.origin.lon, options.origin.lat]
-      const u = wgs84ToUtm(originLonLat, zone)
-      originUtm = [u.easting, u.northing]
     } else if (utmCenters.length) {
-      originUtm = [median(utmCenters.map((c) => c[0])), median(utmCenters.map((c) => c[1]))]
-      originLonLat = utmToWgs84(originUtm[0], originUtm[1], zone)
+      originLonLat = utmToWgs84(median(utmCenters.map((c) => c[0])), median(utmCenters.map((c) => c[1])), zone)
     } else {
       originLonLat = [0, 0]
-      originUtm = [500_000, 0]
     }
     origin = { lon: originLonLat[0], lat: originLonLat[1], elevation: options.origin?.elevation ?? 0 }
     projectPoint = (p: P3): P3 => {
       const norm = normalizeUtmPoint(p, zone)
-      const [lx, ly] = utmToLocal(norm.easting, norm.northing, originUtm)
+      // Grid north differs from true north. Project before measuring footprints and roof planes.
+      const [lx, ly] = wgs84ToLocal(utmToWgs84(norm.easting, norm.northing, norm.zone), origin)
       return [lx, ly, roundMm(p[2])]
     }
   } else if (crs.kind === 'wgs84') {

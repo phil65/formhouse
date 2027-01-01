@@ -12,7 +12,9 @@ import {
   type CityJsonDocument,
   type P3,
 } from '../src/geo/lod2.js'
-import { utmToWgs84 } from '../src/geo/project.js'
+import { mergeGeoScenes } from '../src/geo/compose.js'
+import { parseOverpass } from '../src/geo/overpass.js'
+import { dist, localToWgs84, normalizeAngle, utmToWgs84, wgs84ToUtm } from '../src/geo/project.js'
 import { validateHouse } from '../src/house/validate.js'
 import { checkScenery } from '../src/scenery/check.js'
 import { growScenery } from '../src/scenery/grow.js'
@@ -724,6 +726,69 @@ describe('German Open Data LoD2 tile helpers', () => {
   })
 })
 
+for (const origin of [
+  { lon: 10.1788, lat: 49.3768 },
+  { lon: 6.9598, lat: 50.9212 },
+]) {
+  test(`LoD2 and OSM share true east and north at ${origin.lon}° E`, () => {
+    for (const [x, y] of [
+      [150, 0],
+      [0, 170],
+      [160, 160],
+    ] as const) {
+      const corners = [
+        [x, y],
+        [x + 8, y],
+        [x + 8, y + 8],
+        [x, y + 8],
+      ] as const
+      const geometry = corners.map(([east, north]) => {
+        const [lon, lat] = localToWgs84([east, north], origin)
+        return { lon, lat }
+      })
+      const way = {
+        type: 'way' as const,
+        id: 1,
+        tags: { building: 'yes', name: 'Workshop' },
+        geometry: [...geometry, geometry[0]!],
+      }
+      const osm = parseOverpass({ elements: [way] }, { origin })
+      const ground = geometry.map(({ lon, lat }): P3 => {
+        const { easting, northing } = wgs84ToUtm([lon, lat], 32)
+        return [easting, northing, 0]
+      })
+      const roof = ground.map(([e, n], i): P3 => [e, n, i < 2 ? 5 : 8])
+      const xml = `<CityModel><bldg:Building gml:id="shed">
+        ${boundedSurface('GroundSurface', [ground])}
+        ${boundedSurface('RoofSurface', [roof])}
+      </bldg:Building></CityModel>`
+      const surface = {
+        type: 'MultiSurface',
+        lod: '2',
+        boundaries: [[[0, 1, 2, 3]], [[4, 5, 6, 7]]],
+        semantics: { surfaces: [{ type: 'GroundSurface' }, { type: 'RoofSurface' }], values: [0, 1] },
+      }
+      const json: CityJsonDocument = {
+        type: 'CityJSON',
+        version: '2.0',
+        vertices: [...ground, ...roof],
+        CityObjects: { shed: { type: 'Building', geometry: [surface] } },
+      }
+      for (const data of [xml, json]) {
+        const lod2 = parseLod2(data, { origin, utmZone: 32 })
+        const shed = lod2.buildings[0]!
+        for (const point of osm.buildings[0]!.footprint) {
+          expect(Math.min(...shed.footprint.map((p) => dist(p, point)))).toBeLessThan(0.003)
+        }
+        expect(normalizeAngle(shed.roof!.fallAngle!)).toBeCloseTo(0, 1)
+        const merged = mergeGeoScenes(osm, lod2)
+        expect(merged.buildings).toHaveLength(1)
+        expect(merged.buildings[0]!.name).toBe('Workshop')
+      }
+    }
+  })
+}
+
 describe('CityGML 2.0 EPSG:25832 import', () => {
   const xml = buildSampleCityGml()
 
@@ -745,7 +810,8 @@ describe('CityGML 2.0 EPSG:25832 import', () => {
     expect(gable.ground).toBe(0)
     expect(gable.roof?.type).toBe('gable')
     expect(gable.roof?.pitch).toBeCloseTo(36.87, 0)
-    expect(Math.abs(gable.roof?.ridgeAngle ?? 99)).toBeLessThan(2) // East-West ridge = 0 deg
+    // At Cologne, grid east points about 1.58° north of true east.
+    expect(gable.roof?.ridgeAngle).toBeCloseTo(1.58, 1)
 
     const hip = byId.get('DENW123400002')!
     expect(hip.use).toBe('commercial')
@@ -755,7 +821,7 @@ describe('CityGML 2.0 EPSG:25832 import', () => {
 
     const shed = byId.get('DENW123400003')!
     expect(shed.roof?.type).toBe('shed')
-    expect(shed.roof?.fallAngle).toBeCloseTo(0, 0) // Low side faces south
+    expect(shed.roof?.fallAngle).toBeCloseTo(1.58, 1) // Low side faces grid south
     expect(shed.roof?.pitch).toBeCloseTo(18.43, 0)
 
     const flat = byId.get('DENW123400004')!
@@ -876,7 +942,7 @@ describe('CityJSON 2.0 import (transform, Solid, MultiSurface, BuildingParts, 3D
     const gable = sceneFromObj.buildings.find((b) => b.id === 'cj-gable-1')!
     expect(gable.name).toBe('Alte Mühle')
     expect(gable.roof?.type).toBe('gable')
-    expect(Math.abs(gable.roof?.ridgeAngle ?? 0)).toBeCloseTo(90, 0) // North-South ridge
+    expect(gable.roof?.ridgeAngle).toBeCloseTo(-88.42, 1) // Ridge along grid north
     expect(gable.roof?.pitch).toBeCloseTo(38.66, 0)
 
     const bag = sceneFromObj.buildings.find((b) => b.id === 'cj-bag-parent')!
@@ -884,7 +950,7 @@ describe('CityJSON 2.0 import (transform, Solid, MultiSurface, BuildingParts, 3D
     expect(bag.footprint.length).toBe(6) // L-shaped union of parts A and B
     expect(bag.parts?.[0]?.roof?.type).toBe('flat')
     expect(bag.parts?.[1]?.roof?.type).toBe('shed')
-    expect(bag.parts?.[1]?.roof?.fallAngle).toBeCloseTo(90, 0) // Slopes down toward east
+    expect(bag.parts?.[1]?.roof?.fallAngle).toBeCloseTo(91.58, 1) // Slopes down toward grid east
   })
 
   test('imports CityJSON into validated Houses and growable Scenery', async () => {
