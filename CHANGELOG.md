@@ -21,6 +21,7 @@ All notable changes to **formhouse** are documented in this file.
 - A `text` has solid letters as deep as its `size` says, in any surface and with shadows, without a font file. With depth 0 it is painted, as all were before. `\n` breaks the line.
 - **Fixed**, [`formhouse/geo`](docs/geo.md): with real relief, buildings without a `ground` of their own stand on the land instead of in pits, a house on a slope is checked by its outline and not by the rectangle around it (Cologne has its cathedral), rails keep their height above the land, and a warning says how many buildings were not placed, which and why.
 - **Fixed**: in places on a slope, the kerb in front of a house with another height than its street stays at the height of the street.
+- [`formhouse/geo`](docs/geo.md): buildings that a house with storeys can't show (cathedrals, castles, tall towers mapped in parts) are drawn from the parts the map has, with their real outlines, heights and roofs, as a house without rooms. Buildings inside such a shell become part of it.
 
 ## [0.39.0] - 2027-01-01
 
