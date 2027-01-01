@@ -37,7 +37,8 @@ function pieceOf(line: readonly P2[], from: number, to: number): P2[] {
     if (i) run += reach(p[0] - line[i - 1]![0], p[1] - line[i - 1]![1])
     return run > from + 0.3 && run < to - 0.3
   })
-  return [along(line, from), ...inner, along(line, to)]
+  // Subtracting each leg from the full length can leave the last point just out of reach.
+  return [along(line, from), ...inner, along(line, to) ?? line.at(-1)]
     .flatMap((p) => (p ? [p.map(mm) as P2] : []))
     .filter((p, i, all) => !i || p[0] !== all[i - 1]![0] || p[1] !== all[i - 1]![1])
 }

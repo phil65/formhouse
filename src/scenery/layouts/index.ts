@@ -8,7 +8,7 @@ import type { Ask, Beside, Plan } from '../layout.js'
 import type { Grown } from '../schema.js'
 import { along, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
-import { entersGround, joinedWays } from './network.js'
+import { shoreToShore, entersGround, joinedWays } from './network.js'
 import { LAYOUTS } from './fields.js'
 import { inWalkingOrder, plotsBeside, settled } from './plots.js'
 import type { Drawn, LayoutSaid, Streets } from './types.js'
@@ -138,11 +138,12 @@ export function networkOf(ask: Ask): Plan {
     },
     central: (p) => cm(1 - smooth(off(p) / (size * 0.45))),
     isPaved: (p) => open.some(({ is, outline }) => is !== 'green' && pointInPolygon(p, outline)),
-    signs: ({ line, wide, through }) => {
+    signs: (way) => {
+      const { line, wide, through } = way
       const length = lengthOf(line)
       const spots: Beside[] = []
       for (let m = 4; m < length; m += 4) for (const side of [1, -1] as const) spots.push([m, side, wide / 2 + 0.7])
-      if (garden && !through) return spots
+      if (garden && !through && !shoreToShore(way, ways)) return spots
       return spots.sort(([a], [b]) => reach(...along(line, a)!) - reach(...along(line, b)!))
     },
     lined: ways.filter((way) => way.is === 'street' || (garden && way.is === 'lane')).map((way) => way.id),
