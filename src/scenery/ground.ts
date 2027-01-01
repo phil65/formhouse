@@ -81,11 +81,25 @@ export function nearestOn(line: readonly P2[], [x, y]: P2, from = 0, to = line.l
   return { far: Math.sqrt(best), at: [bestX, bestY] }
 }
 
-type Levelled = Omit<Layout, 'plots'> & { plots: readonly (Box & { height: number })[] }
+type Levelled = Omit<Layout, 'plots'> & {
+  plots: readonly (Box & { id?: string; height: number })[]
+  footprints?: Record<string, P2[][]>
+}
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function* levelled({ size, hills, square, paving, ways, plots, water, streets }: Levelled): Steps<Ground> {
+export function* levelled({
+  size,
+  hills,
+  square,
+  paving,
+  ways,
+  plots,
+  water,
+  streets,
+  footprints,
+}: Levelled): Steps<Ground> {
   const { count } = gridOf(size)
-  if (isGraded(ways)) return yield* terraced({ size, hills, square, paving, ways, streets, plots, water }, count)
+  if (isGraded(ways))
+    return yield* terraced({ size, hills, square, paving, ways, streets, plots, water, footprints }, count)
   // Levelling zero against zero leaves every grid point at zero.
   if (hills === flat && plots.every((plot) => plot.height === 0))
     return { size, count, heights: new Array<number>((count + 1) ** 2).fill(0) }

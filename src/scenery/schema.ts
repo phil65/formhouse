@@ -382,6 +382,8 @@ export interface Grown {
   city?: City
   /** All there are, from the square outwards. */
   plots: Plot[]
+  /** World-space ground footprints for plots whose terrace and levelling follow the house outline instead of the plot rectangle. */
+  footprints?: Record<string, P2[][]>
   /** The plot that gets the next house: the first one after the last house that isn't to stay empty. */
   next?: string
   houses: GrownHouse[]

@@ -35,8 +35,21 @@ export function terraces(b: Builder, grown: Grown, lib: Materials) {
       b.strip(p, q, -3, high, wall, [q[1] - p[1], p[0] - q[0]])
   }
   for (const plot of grown.plots) {
-    const rim = corners(plot)
     const z = plot.height
+    const polys = grown.footprints?.[plot.id]
+    if (polys?.length) {
+      for (const poly of polys) {
+        b.level(poly, z, earth)
+        for (const [i, p] of poly.entries()) {
+          const q = poly[(i + 1) % poly.length]!
+          const out: P2 = [q[1] - p[1], p[0] - q[0]]
+          if (reach(...out) < 1e-4) continue
+          b.strip(p, q, -3, z, wall, out)
+        }
+      }
+      continue
+    }
+    const rim = corners(plot)
     b.level(rim, z, earth)
     for (const [i, p] of rim.entries()) {
       const q = rim[(i + 1) % 4]!

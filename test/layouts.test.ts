@@ -1101,10 +1101,10 @@ test('H3: plaza crossing a room without containing its centroid or vertices is r
   expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
 })
 
-test('H4: graded plot at height 5 m with a 0 m road crossing its front yard is rejected', () => {
+test('H4: a house at 5 m with a 0 m road across its front yard leaves the road open', async () => {
   // Building sits in rear half of plot (plot y in [10, 20], world y in [14, 24]), front yard spans world y in [4, 14].
   // Side Road at z = 0 crosses right through the front yard at world y = 8!
-  // Because the plot is graded (height = 5), rectangular clear(plot) must reject it so its terrace cannot bury Side Road.
+  // Its terrace lies under the house only, so it cannot bury Side Road.
   const house = makeBoxHouse(0, 10, 10, 20, 0.1)
   const scenery = {
     style,
@@ -1139,7 +1139,135 @@ test('H4: graded plot at height 5 m with a 0 m road crossing its front yard is r
     },
     changes: { b1: { house, inPlot: true } },
   }
-  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(checkScenery(scenery).filter((p) => p.severity === 'error')).toEqual([])
+  const { grown } = await growScenery(scenery)
+  for (const x of [22, 30, 38]) {
+    expect(standAt(grown!, [x, 8])).toBeCloseTo(WAY, 2)
+    expect(heightAt(grown!, [x, 8])).toBeLessThan(0.01)
+  }
+  expect(heightAt(grown!, [30, 19])).toBeCloseTo(5, 2)
+})
+
+test('flat hand-drawn layout keeps paved fronts and omits footprints; ungraded plot with height keeps rectangle rule', async () => {
+  const house = makeBoxHouse(0, 10, 10, 20, 0.1)
+  const baseWays = [
+    {
+      name: 'High Street',
+      is: 'street' as const,
+      wide: 4,
+      line: [
+        [-82, 0],
+        [15, 0],
+        [82, 0],
+      ] as P2[],
+    },
+    {
+      name: 'Side Road',
+      is: 'lane' as const,
+      wide: 4,
+      line: [
+        [15, 0],
+        [15, 8],
+        [45, 8],
+      ] as P2[],
+    },
+  ]
+
+  // 1. Flat ungraded plot at height 0: accepted by footprint, no `footprints`, keeps its 3 paved fronts.
+  const flatScenery = {
+    style,
+    ground: { size: 160 },
+    layout: {
+      square,
+      ways: baseWays,
+      plots: [{ id: 'b1', way: 'high-street', at: [30, 14] as P2, rotation: 0, half: [5, 10] as P2, height: 0 }],
+    },
+    changes: { b1: { house, inPlot: true } },
+  }
+  expect(checkScenery(flatScenery).filter((p) => p.severity === 'error')).toEqual([])
+  const { grown: flatGrown } = await growScenery(flatScenery)
+  expect(flatGrown?.footprints).toBeUndefined()
+  expect(flatGrown?.fronts).toHaveLength(3)
+
+  // 2. Ungraded plot with non-zero height: rectangle must be clear (no terrace is drawn on ungraded ways).
+  const raisedUngraded = {
+    ...flatScenery,
+    layout: {
+      ...flatScenery.layout,
+      plots: [{ id: 'b1', way: 'high-street', at: [30, 14] as P2, rotation: 0, half: [5, 10] as P2, height: 5 }],
+    },
+  }
+  const errors = checkScenery(raisedUngraded).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
+})
+
+test('graded footprint uses groundFloor (skipping cellars) and rejects houses with no usable ground outline', async () => {
+  const baseWays = [
+    {
+      name: 'High Street',
+      is: 'street' as const,
+      wide: 4,
+      line: [
+        [-82, 0],
+        [15, 0],
+        [82, 0],
+      ] as P2[],
+      levels: [0, 0, 0],
+    },
+    {
+      name: 'Side Road',
+      is: 'lane' as const,
+      wide: 4,
+      line: [
+        [15, 0],
+        [15, 8],
+        [45, 8],
+      ] as P2[],
+      levels: [0, 0, 0],
+    },
+  ]
+
+  // House with a smaller cellar at elevation -3.1 before its ground floor: footprint follows groundFloor, not cellar.
+  const withCellar = makeBoxHouse(0, 10, 10, 20, 0.1)
+  const cellarFloor = makeBoxHouse(3, 14, 7, 18, 0.1).floors[0]!
+  cellarFloor.id = 'cellar'
+  cellarFloor.elevation = -3.1
+  cellarFloor.rooms[0]!.id = 'rc'
+  cellarFloor.walls.forEach((w) => (w.id += 'c'))
+  withCellar.floors.unshift(cellarFloor)
+
+  const cellarScenery = {
+    style,
+    ground: { size: 160 },
+    layout: {
+      square,
+      ways: baseWays,
+      plots: [{ id: 'b1', way: 'high-street', at: [30, 14] as P2, rotation: 0, half: [5, 10] as P2, height: 5 }],
+    },
+    changes: { b1: { house: withCellar, inPlot: true } },
+  }
+  expect(checkScenery(cellarScenery).filter((p) => p.severity === 'error')).toEqual([])
+  const { grown } = await growScenery(cellarScenery)
+  // Outside the small cellar [28..32, 18..22] but inside the ground floor [25..35, 14..24] (and at outer wall face 13.85):
+  expect(heightAt(grown!, [26, 15])).toBeCloseTo(5, 2)
+  expect(heightAt(grown!, [30, 13.85])).toBeCloseTo(5, 2)
+  expect(heightAt(grown!, [30, 8])).toBeCloseTo(0, 2)
+
+  // House whose groundFloor has no rooms and no exterior walls (only an upper floor): no usable ground outline -> rejected.
+  const emptyGround = makeBoxHouse(0, 10, 10, 20, 0.1)
+  const upper = structuredClone(emptyGround.floors[0]!)
+  upper.id = 'upper'
+  upper.rooms[0]!.id = 'ru'
+  upper.walls.forEach((w) => (w.id += 'u'))
+  emptyGround.floors[0]!.rooms = []
+  emptyGround.floors[0]!.walls = []
+  emptyGround.floors.push(upper)
+
+  const emptyScenery = {
+    ...cellarScenery,
+    changes: { b1: { house: emptyGround, inPlot: true } },
+  }
+  const errors = checkScenery(emptyScenery).filter((p) => p.severity === 'error')
   expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
 })
 

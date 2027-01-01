@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
+import { Walk } from '../demo/walk.js'
+import { Builder } from '../src/build/geometry.js'
+import { MaterialLibrary } from '../src/build/materials.js'
+import { buildScenery, SceneryBuilder } from '../src/build/scenery/index.js'
+import { terraces } from '../src/build/scenery/terraces.js'
+import { pointInPolygon } from '../src/house/plan.js'
 import { roofHeight, validateHouse } from '../src/index.js'
-import { checkScenery, growScenery } from '../src/scenery/index.js'
+import { frontAt } from '../src/scenery/grades.js'
+import { landAt } from '../src/scenery/ground.js'
+import { checkScenery, growScenery, heightAt, standAt } from '../src/scenery/index.js'
+import { PAVED, WAY } from '../src/scenery/stand.js'
 import {
   buildGeoHouse,
   buildGeoScenery,
@@ -1636,5 +1645,820 @@ describe('geo core regression tests', () => {
     for (const h of res.houses) {
       expect(h.plot?.way).toBe('high-street')
     }
+  })
+
+  test('building without ground on a slope stands at its street height, while explicit ground is kept', async () => {
+    const slope = (e: number, n: number) => 0.05 * e + 0.02 * n - 4
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Slope Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-90, 0],
+            [0, 0],
+            [90, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'osm-house',
+          name: 'Hillside Cottage',
+          footprint: [
+            [35, 6],
+            [47, 6],
+            [47, 16],
+            [35, 16],
+          ],
+          height: 8,
+        },
+        {
+          id: 'lod2-house',
+          name: 'Measured Villa',
+          ground: 12,
+          footprint: [
+            [-47, 6],
+            [-35, 6],
+            [-35, 16],
+            [-47, 16],
+          ],
+          height: 8,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 180, elevationAt: slope })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.placedInScenery).toBe(2)
+
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+
+    const osmHouse = res.houses.find((h) => h.sourceId === 'osm-house')!
+    const lod2House = res.houses.find((h) => h.sourceId === 'lod2-house')!
+    const streetAtOsm = heightAt(grown!, [41, 0])
+    expect(Math.abs(osmHouse.plot!.height - streetAtOsm)).toBeLessThan(0.5)
+
+    // Explicit LoD2 ground (12) is preserved in the same shifted vertical frame as the slope.
+    const rawOsm = slope(41, 11)
+    expect(lod2House.plot!.height - osmHouse.plot!.height).toBeCloseTo(12 - rawOsm, 1)
+  })
+
+  test('vertical offset includes building elevations below road range and flattened streets keep houses at 0', () => {
+    // 1. Building sits at -5 m while roads stay in [0, 2]: both shift together into valid range.
+    const basinAt = (e: number, n: number) => (n > 5 ? -5 : 0.01 * e + 1)
+    const basinScene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Rim Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-80, 0],
+            [0, 0],
+            [80, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'low-house',
+          name: 'Basin House',
+          footprint: [
+            [15, 6],
+            [25, 6],
+            [25, 14],
+            [15, 14],
+          ],
+          height: 8,
+        },
+      ],
+    }
+    const basinRes = buildGeoScenery(basinScene, { size: 160, elevationAt: basinAt })
+    expect(checkScenery(basinRes.scenery)).toEqual([])
+    const lowPlot = basinRes.houses[0]!.plot!
+    expect(lowPlot.height).toBeGreaterThanOrEqual(0)
+    const roadLevels = (basinRes.scenery.layout as { ways: { levels?: number[] }[] }).ways[0]!.levels!
+    expect(Math.min(...roadLevels)).toBeGreaterThan(lowPlot.height + 4)
+
+    // 2. When steep conflicting junction grades flatten street elevations, houses stay at 0 rather than floating.
+    // Long Hill climbs gently (10%) from [0, 0] (0 m) to [10, 10] (10 m); Steep Shortcut connects those two
+    // junctions in 14 m (70% slope), so junction harmonization cannot satisfy both and flattens the streets.
+    const steepScene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Long Hill',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-80, 0],
+            [0, 0],
+            [0, 50],
+            [10, 50],
+            [10, 10],
+            [80, 10],
+          ],
+          levels: [0, 0, 5, 6, 10, 10],
+        },
+        {
+          name: 'Steep Shortcut',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [0, 0],
+            [10, 10],
+          ],
+          levels: [0, 10],
+        },
+      ],
+      buildings: [
+        {
+          id: 'hill-house',
+          name: 'Cliff House',
+          footprint: [
+            [40, 16],
+            [50, 16],
+            [50, 24],
+            [40, 24],
+          ],
+          height: 8,
+        },
+      ],
+    }
+    const flatRes = buildGeoScenery(steepScene, { size: 160, elevationAt: () => 12 })
+    expect(checkScenery(flatRes.scenery)).toEqual([])
+    expect(flatRes.warnings.some((w) => w.includes('Flattened street elevations'))).toBe(true)
+    expect(flatRes.houses[0]!.plot!.height).toBe(0)
+  })
+
+  test('cross-shaped building with a street through a corner of its rectangle is placed on a slope without covering or digging the street', async () => {
+    // Plus/cross centered at [30, 30], spanning x in [10, 50], y in [10, 50]; arms are 12 m wide.
+    // The SW corner [10..24, 10..24] is empty, and a sloped side road cuts right through [15, 15].
+    const cross: [number, number][] = [
+      [24, 10],
+      [36, 10],
+      [36, 24],
+      [50, 24],
+      [50, 36],
+      [36, 36],
+      [36, 50],
+      [24, 50],
+      [24, 36],
+      [10, 36],
+      [10, 24],
+      [24, 24],
+    ]
+    // Slope rises smoothly toward the north-east (6% in x, 4% in y): street at SW corner is ~2 m lower than the cross.
+    const slope = (e: number, n: number) => 0.06 * (e + 80) + 0.04 * (n + 80)
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [
+        {
+          id: 'plaza',
+          is: 'square',
+          outline: [
+            [-12, -12],
+            [0, -12],
+            [0, 0],
+            [-12, 0],
+          ],
+        },
+      ],
+      ways: [
+        {
+          name: 'South Avenue',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-90, 4],
+            [90, 4],
+          ],
+        },
+        {
+          name: 'Corner Lane',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [15, 4],
+            [15, 15],
+            [-15, 15],
+            [-90, 15],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'cathedral',
+          name: 'Cross Cathedral',
+          footprint: cross,
+          height: 18,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 180, elevationAt: slope })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.placedInScenery).toBe(1)
+
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    const plot = grown!.plots[0]!
+    expect(grown!.footprints?.[plot.id]?.length).toBeGreaterThan(0)
+
+    // Inside the cross footprint and out to the outer face of its exterior walls (y = 9.85):
+    // walk height equals the building's terrace height, and the doorway gets a supported front ramp.
+    expect(heightAt(grown!, [30, 30])).toBeCloseTo(plot.height, 2)
+    expect(heightAt(grown!, [30, 9.85])).toBeCloseTo(plot.height, 2)
+    expect(grown!.fronts?.length).toBe(1)
+    const doorX = grown!.fronts![0]!.at[0]
+    expect(standAt(grown!, [doorX, 9.85])).toBeCloseTo(plot.height + PAVED, 1)
+    expect(Math.abs(standAt(grown!, [doorX, 9.8]) - standAt(grown!, [doorX, 9.85]))).toBeLessThan(0.15)
+
+    // Demo walker can enter the empty SW corner on Corner Lane without hitting an invisible bounding-box wall.
+    const walker = new Walk(grown!)
+    walker.goTo([15, 15])
+    for (let i = 0; i < 400; i++) walker.step(0.05, { ahead: 0, aside: 0, turn: 0 })
+    expect(Math.hypot(walker.eyes[0] - 15, walker.eyes[1] - 15)).toBeLessThan(0.5)
+
+    // On Corner Lane inside the empty SW corner of the cross's bounding rectangle:
+    // street elevation is preserved (neither raised to plot.height nor dug away).
+    const cornerPt: [number, number] = [15, 15]
+    const expectedStreetZ = slope(15, 15)
+    expect(plot.height - expectedStreetZ).toBeGreaterThan(1.0)
+    expect(heightAt(grown!, cornerPt)).toBeCloseTo(expectedStreetZ, 1)
+    expect(standAt(grown!, cornerPt)).toBeCloseTo(expectedStreetZ + WAY, 1)
+    expect(landAt(grown!, cornerPt)).toBeCloseTo(expectedStreetZ - 0.05, 1)
+
+    // In 3D terraces, no terrace top-cap triangle covers the street at [15, 15].
+    const b = new Builder()
+    terraces(b, grown!, new MaterialLibrary())
+    for (const mesh of b.meshes()) {
+      const pos = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < pos.count; i += 3) {
+        const y0 = pos.getY(i)
+        const y1 = pos.getY(i + 1)
+        const y2 = pos.getY(i + 2)
+        // Check horizontal terrace triangles near plot.height (in three.js, plan [x, y, z] -> [x, z, -y]).
+        if (Math.abs(y0 - plot.height) > 0.2 || Math.abs(y1 - plot.height) > 0.2 || Math.abs(y2 - plot.height) > 0.2)
+          continue
+        const tri: [number, number][] = [
+          [pos.getX(i), -pos.getZ(i)],
+          [pos.getX(i + 1), -pos.getZ(i + 1)],
+          [pos.getX(i + 2), -pos.getZ(i + 2)],
+        ]
+        expect(pointInPolygon(cornerPt, tri)).toBe(false)
+      }
+    }
+  })
+
+  test('building whose outline touches a street is refused and named in warnings while unnamed ones are only counted', () => {
+    const slope = (e: number) => 0.03 * (e + 80)
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Main Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-90, 0],
+            [0, 0],
+            [90, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'good-house',
+          name: 'Good House',
+          footprint: [
+            [15, 6],
+            [25, 6],
+            [25, 14],
+            [15, 14],
+          ],
+          height: 8,
+        },
+        {
+          id: 'bad-named',
+          name: 'Market Gatehouse',
+          // Footprint crosses right over Main Street (y in [-3, 3]).
+          footprint: [
+            [35, -2],
+            [47, -2],
+            [47, 8],
+            [35, 8],
+          ],
+          height: 10,
+        },
+        {
+          id: 'bad-unnamed',
+          // Also sits on Main Street, but has no name -> must only be counted, not named "Building 3".
+          footprint: [
+            [-45, -2],
+            [-35, -2],
+            [-35, 8],
+            [-45, 8],
+          ],
+          height: 8,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 180, elevationAt: slope })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.placedInScenery).toBe(1)
+
+    const dropWarning = res.warnings.find((w) => w.startsWith('Did not place'))
+    expect(dropWarning).toBeDefined()
+    expect(dropWarning).toContain('2 buildings')
+    expect(dropWarning).toContain('Market Gatehouse')
+    expect(dropWarning).toContain('on a street or square')
+    expect(dropWarning).not.toContain('Building 3')
+  })
+
+  test('ordinary graded front slopes smoothly from street kerb to doorstep with no kerb-middle jump', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-82, 0],
+            [0, 0],
+            [82, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'villa',
+          name: 'Villa',
+          footprint: [
+            [15, 6],
+            [25, 6],
+            [25, 14],
+            [15, 14],
+          ],
+          height: 8,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 160, elevationAt: (_, y) => 0.1 * y })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    // Kerb transition at y = 2.4 -> 2.5 stays smooth near street height (0.06), never jumping to doorstep height (1.07).
+    expect(Math.abs(standAt(grown!, [20, 2.5]) - standAt(grown!, [20, 2.4]))).toBeLessThan(0.1)
+    expect(standAt(grown!, [20, 6])).toBeCloseTo(1 + PAVED, 1)
+
+    // Where door === (left + right) / 2, frontAt matches the original formula identically.
+    const levelFront = {
+      at: [0, 0] as [number, number],
+      rotation: 0,
+      half: [4, 2] as [number, number],
+      levels: [2, 6, 4] as [number, number, number],
+    }
+    expect(frontAt(levelFront, [0, -2])).toBeCloseTo(4, 6)
+    expect(frontAt(levelFront, [-4, -2])).toBeCloseTo(2, 6)
+    expect(frontAt(levelFront, [4, -2])).toBeCloseTo(6, 6)
+  })
+
+  test('rail viaduct check is relative to the land under a vertical shift and ground rails flatten with flattened ways', async () => {
+    // 1. A basin at -6 m shifts road/rail/villa up by +6 m so rail.levels becomes [6, 6] (> 4),
+    // but relative to the land (z = 6) it is still on the ground -> Villa on the tracks is refused as "on a railway".
+    const shiftedRailScene: GeoScene = {
+      origin: { lon: 10, lat: 50, elevation: 100 },
+      open: [],
+      ways: [
+        {
+          name: 'Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-82, 0],
+            [0, 0],
+            [82, 0],
+          ],
+        },
+      ],
+      railways: [
+        {
+          id: 'train',
+          kind: 'rail',
+          line: [
+            [-50, 10],
+            [50, 10],
+          ],
+          levels: [0, 0],
+        },
+      ],
+      buildings: [
+        {
+          id: 'villa',
+          name: 'Trackside Villa',
+          footprint: [
+            [15, 6],
+            [25, 6],
+            [25, 14],
+            [15, 14],
+          ],
+          height: 8,
+        },
+        {
+          id: 'basin',
+          name: 'Basin House',
+          footprint: [
+            [-25, -14],
+            [-15, -14],
+            [-15, -6],
+            [-25, -6],
+          ],
+          height: 8,
+        },
+      ],
+    }
+    const shiftedRes = buildGeoScenery(shiftedRailScene, {
+      size: 160,
+      elevationAt: (_, y) => (y < -5 ? -6 : 0),
+    })
+    expect(checkScenery(shiftedRes.scenery)).toEqual([])
+    expect(shiftedRes.stats.placedInScenery).toBe(1)
+    expect(shiftedRes.houses.find((h) => h.sourceId === 'villa')?.plot).toBeUndefined()
+    expect(shiftedRes.warnings.some((w) => w.includes('Trackside Villa (on a railway)'))).toBe(true)
+
+    // 2. When ways are flattened due to conflicting junction grades, ground-level tram rails lose their levels too.
+    const flatTramScene: GeoScene = {
+      origin: { lon: 10, lat: 50, elevation: 100 },
+      open: [],
+      ways: [
+        {
+          name: 'Long Hill',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-80, 0],
+            [0, 0],
+            [0, 50],
+            [10, 50],
+            [10, 10],
+            [80, 10],
+          ],
+          levels: [-5, -5, 0, 1, 5, 5],
+        },
+        {
+          name: 'Steep Shortcut',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [0, 0],
+            [10, 10],
+          ],
+          levels: [-5, 5],
+        },
+      ],
+      railways: [
+        {
+          id: 'tram',
+          kind: 'tram',
+          line: [
+            [20, 10],
+            [70, 10],
+          ],
+          levels: [5, 5],
+        },
+      ],
+      buildings: [
+        {
+          id: 'hill-house',
+          name: 'Cliff House',
+          ground: 5,
+          footprint: [
+            [40, 16],
+            [50, 16],
+            [50, 24],
+            [40, 24],
+          ],
+          height: 8,
+        },
+      ],
+    }
+    const flatRes = buildGeoScenery(flatTramScene, { size: 160, elevationAt: () => 5 })
+    expect(checkScenery(flatRes.scenery)).toEqual([])
+    expect(flatRes.origin.elevation).toBe(100)
+    expect(flatRes.houses[0]!.plot!.height).toBe(0)
+    const rails = (flatRes.scenery.layout as { rails?: { levels?: number[] }[] }).rails ?? []
+    expect(rails[0]?.levels).toBeUndefined()
+  })
+
+  test('verticalOffsetFor includes fallback street samples, picks an unclamped offset when one exists, and ungraded LoD2 stands on levelled land', async () => {
+    // 1. Optimal offset: ways at -1, rail at 59, building at -3 -> offset -1 keeps roads/rail in [0, 60] and building at -2.
+    const tightScene: GeoScene = {
+      origin: { lon: 10, lat: 50, elevation: 100 },
+      open: [],
+      ways: [
+        {
+          name: 'Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-82, 0],
+            [0, 0],
+            [82, 0],
+          ],
+          levels: [-1, -1, -1],
+        },
+      ],
+      railways: [
+        {
+          id: 'train',
+          kind: 'rail',
+          line: [
+            [-50, 50],
+            [50, 50],
+          ],
+          levels: [59, 59],
+        },
+      ],
+      buildings: [
+        {
+          id: 'villa',
+          name: 'Villa',
+          ground: -3,
+          footprint: [
+            [15, 6],
+            [25, 6],
+            [25, 14],
+            [15, 14],
+          ],
+          height: 8,
+        },
+      ],
+    }
+    const tightRes = buildGeoScenery(tightScene, { size: 160 })
+    expect(checkScenery(tightRes.scenery)).toEqual([])
+    expect(tightRes.warnings).toEqual([])
+    expect(tightRes.origin.elevation).toBe(99)
+    expect(tightRes.houses[0]!.plot!.height).toBe(-2)
+
+    // 2. Fallback street (ways: []) with sloping elevationAt includes its own samples in verticalOffsetFor.
+    const fallbackScene: GeoScene = {
+      origin: { lon: 10, lat: 50, elevation: 100 },
+      open: [],
+      ways: [],
+      buildings: [
+        {
+          id: 'west-villa',
+          name: 'West Villa',
+          footprint: [
+            [-55, 6],
+            [-45, 6],
+            [-45, 14],
+            [-55, 14],
+          ],
+          height: 8,
+        },
+      ],
+    }
+    const fbRes = buildGeoScenery(fallbackScene, { size: 160, elevationAt: (x) => 0.1 * x })
+    expect(checkScenery(fbRes.scenery)).toEqual([])
+    const { grown: fbGrown } = await growScenery(fbRes.scenery)
+    expect(Math.abs(fbRes.houses[0]!.plot!.height - heightAt(fbGrown!, [-50, 0]))).toBeLessThan(0.1)
+
+    // 3. Ungraded LoD2 building with ground: 5 stands on levelled land when clear, and warns "could not be built" / ignores buildings outside square.
+    const lod2Scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Flat Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-82, 0],
+            [0, 0],
+            [82, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'raised',
+          name: 'Raised Villa',
+          ground: 5,
+          footprint: [
+            [15, 6],
+            [25, 6],
+            [25, 14],
+            [15, 14],
+          ],
+          height: 8,
+        },
+        {
+          id: 'narrow',
+          name: 'Narrow Shed',
+          footprint: [
+            [36, 6],
+            [37, 6],
+            [37, 14],
+            [36, 14],
+          ],
+          height: 5,
+        },
+        {
+          id: 'outside',
+          name: 'Beyond Edge',
+          footprint: [
+            [90, 6],
+            [94, 6],
+            [94, 14],
+            [90, 14],
+          ],
+          height: 8,
+        },
+      ],
+    }
+    const lod2Res = buildGeoScenery(lod2Scene, { size: 160 })
+    expect(checkScenery(lod2Res.scenery)).toEqual([])
+    const { grown: lod2Grown } = await growScenery(lod2Res.scenery)
+    expect(lod2Grown!.footprints).toBeUndefined()
+    expect(heightAt(lod2Grown!, [20, 10])).toBeCloseTo(5, 1)
+    expect(lod2Res.warnings).toEqual(['Did not place 1 building: Narrow Shed (could not be built)'])
+  })
+
+  test('SceneryBuilder invalidates cached land meshes when grown.footprints changes under a rail', async () => {
+    const baseHouse = (startY: number) => ({
+      version: 1 as const,
+      name: 'Box',
+      scene: {
+        time: 'day' as const,
+        season: 'summer' as const,
+        snowfall: false,
+        ground: 'grass' as const,
+        plot: [-1, startY - 1, 11, 21] as [number, number, number, number],
+        zones: [],
+      },
+      materials: {},
+      floors: [
+        {
+          id: 'ground',
+          name: 'Ground',
+          height: 3,
+          walls: [
+            [0, startY],
+            [10, startY],
+            [10, 20],
+            [0, 20],
+          ].map((from, i, ring) => ({
+            id: `w${i + 1}`,
+            from: from as [number, number],
+            to: ring[(i + 1) % 4]! as [number, number],
+            thickness: 0.3,
+            exterior: true,
+            surface: 'plaster' as const,
+            openings: [],
+          })),
+          rooms: [
+            {
+              id: 'r1',
+              name: 'Room',
+              outline: [
+                [0, startY],
+                [10, startY],
+                [10, 20],
+                [0, 20],
+              ] as [number, number][],
+              floor: 'wood' as const,
+              walls: 'plaster' as const,
+            },
+          ],
+        },
+      ],
+      roofs: [
+        {
+          id: 'roof-1',
+          type: 'flat' as const,
+          rect: [0, startY, 10, 20] as [number, number, number, number],
+          eaves: 3.2,
+          pitch: 0,
+          overhang: 0.1,
+          surface: 'rooftiles' as const,
+          items: [],
+        },
+      ],
+      objects: [],
+    })
+
+    const makeScenery = (startY: number) => ({
+      style: 'fachwerk',
+      ground: { size: 160 },
+      trees: 0,
+      outside: 'none' as const,
+      layout: {
+        square: [
+          [-10, -8],
+          [10, -8],
+          [10, 8],
+          [-10, 8],
+        ] as [number, number][],
+        ways: [
+          {
+            name: 'High Street',
+            is: 'street' as const,
+            wide: 4,
+            line: [
+              [-82, 0],
+              [15, 0],
+              [82, 0],
+            ] as [number, number][],
+            levels: [0, 0, 0],
+          },
+          {
+            name: 'Side Road',
+            is: 'lane' as const,
+            wide: 4,
+            line: [
+              [15, 0],
+              [15, 8],
+              [45, 8],
+            ] as [number, number][],
+            levels: [0, 0, 0],
+          },
+        ],
+        rails: [
+          {
+            id: 'tram',
+            kind: 'tram' as const,
+            line: [
+              [18, 15],
+              [42, 15],
+            ] as [number, number][],
+          },
+        ],
+        plots: [
+          {
+            id: 'b1',
+            way: 'high-street',
+            at: [30, 14] as [number, number],
+            rotation: 0,
+            half: [5, 10] as [number, number],
+            height: 5,
+          },
+        ],
+      },
+      changes: { b1: { house: baseHouse(startY), inPlot: true as const } },
+    })
+
+    const lib = new MaterialLibrary()
+    const builder = new SceneryBuilder(lib)
+    const maxRailY = (group: { children: unknown[] }) => {
+      let max = -Infinity
+      for (const child of group.children as {
+        isMesh?: boolean
+        geometry?: {
+          attributes: {
+            position: {
+              count: number
+              getX: (i: number) => number
+              getY: (i: number) => number
+              getZ: (i: number) => number
+            }
+          }
+        }
+      }[]) {
+        if (!child.isMesh || !child.geometry) continue
+        const p = child.geometry.attributes.position
+        for (let i = 0; i < p.count; i++) {
+          if (Math.abs(p.getX(i) - 30) < 0.1 && Math.abs(Math.abs(-p.getZ(i) - 15) - 0.7175) < 0.05) {
+            max = Math.max(max, p.getY(i))
+          }
+        }
+      }
+      return max
+    }
+
+    const { grown: g1 } = await growScenery(makeScenery(10))
+    const { grown: g2 } = await growScenery(makeScenery(14))
+    const b1 = await builder.build(g1!)
+    const b2 = await builder.build(g2!)
+    const fresh2 = buildScenery(g2!, lib)
+    expect(maxRailY(b2.group)).toBeCloseTo(maxRailY(fresh2.group), 3)
+    expect(maxRailY(b2.group)).toBeLessThan(0.5)
+    b1.dispose()
+    b2.dispose()
+    fresh2.dispose()
   })
 })

@@ -3,7 +3,7 @@ import type { Fault } from '../../house/problem.js'
 import type { P2 } from '../../house/schema.js'
 import { corners, farFrom, meet, onPlan } from '../box.js'
 import { cm, mm } from '../dice.js'
-import { flight, gradeOf } from '../grades.js'
+import { flight, gradeOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import { isThingId, thingHalf } from '../outside/ids.js'
@@ -11,7 +11,7 @@ import type { Scenery } from '../schema.js'
 import { crossOf, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
 import { shoreToShore, entersGround, keyOf, walksFrom } from './network.js'
-import { clearFootprintOf, clearOf, houseWorldEnvelope } from './plots.js'
+import { clearFootprintOf, clearOf, plotClearance } from './plots.js'
 import type { Drawn, Streets } from './types.js'
 
 /** Metres a way may be above the plain where a bridge goes on. */
@@ -320,7 +320,7 @@ export function placedFaults(
       fault(rail, 'line', `keep "${rail.id}" within the ground`)
   }
   if (!drawing.plots) return faults
-  const gradedWays = ways.some((way) => Boolean(way.levels))
+  const graded = isGraded(ways)
   // A landmark is where its site is, which has been looked at.
   for (const [i, plot] of plots.filter((one) => !one.site).entries()) {
     const way = ways.find((one) => one.id === plot.way)
@@ -342,14 +342,12 @@ export function placedFaults(
     )
       fault(plot, 'way', `put the front of "${plot.id}" at its way or square`)
     const change = changes?.[plot.id]
-    const useFootprint =
-      !gradedWays &&
-      Math.abs(plot.height) <= 0.05 &&
-      typeof change === 'object' &&
-      Boolean(change.inPlot) &&
-      Boolean(change.house)
-    const envelope = useFootprint ? houseWorldEnvelope(plot, change.house!) : undefined
-    const isClear = envelope?.polys.length ? envelope.insidePlot && clearFootprint(plot, envelope.polys) : clear(plot)
+    const house = typeof change === 'object' && change.inPlot && change.house ? change.house : undefined
+    const { clear: isClear } = plotClearance(plot, house, {
+      graded,
+      isRectClear: clear,
+      isFootprintClear: clearFootprint,
+    })
     if (!inside(plot) || !isClear || plots.slice(0, i).some((other) => meet(plot, other)))
       fault(plot, 'at', `put "${plot.id}" on free land beside its way`)
   }
