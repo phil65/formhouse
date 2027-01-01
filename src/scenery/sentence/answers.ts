@@ -4,7 +4,14 @@ import type { Signal } from '../../sandbox/code.js'
 import { type PlaceQuestion, UNSAID } from './asked.js'
 
 /** An `AbortSignal`, where there are types of one. */
-type Stop = typeof globalThis extends { AbortSignal: { prototype: infer S } } ? S : Signal
+export type Stop = typeof globalThis extends { AbortSignal: { prototype: infer S } } ? S : Signal
+
+/** An image passed alongside text to a multimodal decision model (matches acp-web's `DecisionAsset`). */
+export interface PlaceAsset {
+  type?: 'image'
+  format: 'png' | 'jpg' | 'jpeg' | 'webp'
+  data_base64: string
+}
 
 /** What came to one question. With none of it, as when the model declines (`refusal`), there is no answer. */
 export interface PlaceAnswer {
@@ -17,11 +24,11 @@ export interface PlaceAnswer {
 }
 
 /**
- * Has a decision model answer questions about a text: `client.decide` of acp-web is one. `answers` have the names of the
- * questions; one may be missing.
+ * Has a decision model answer questions about a text (and optional images): `client.decide` of acp-web is one. `answers`
+ * have the names of the questions; one may be missing.
  */
 export type Decide = (
-  request: { state: string; questions: Record<string, PlaceQuestion> },
+  request: { state: string; questions: Record<string, PlaceQuestion>; assets?: Record<string, PlaceAsset> },
   options: { signal?: Stop },
 ) => Promise<{ answers: Readonly<Record<string, PlaceAnswer | undefined>> }>
 

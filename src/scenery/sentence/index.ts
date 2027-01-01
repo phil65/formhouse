@@ -15,7 +15,7 @@ import { Answers, type Decide, type PlaceOptions, SURE, under, valuesOf } from '
 import type { PlaceQuestion } from './asked.js'
 import { type Laid, LAID, placeQuestions, styleQuestions } from './questions.js'
 
-export type { Decide, PlaceAnswer, PlaceOptions } from './answers.js'
+export type { Decide, PlaceAnswer, PlaceAsset, PlaceOptions } from './answers.js'
 
 export interface PlaceFrom {
   /** For `growScenery`, with the look in it. */

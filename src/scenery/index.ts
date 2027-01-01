@@ -71,10 +71,41 @@ export {
   styleOptions,
   styleText,
 } from './grow.js'
-export { type Decide, type PlaceAnswer, placeFrom, type PlaceFrom, type PlaceOptions } from './sentence/index.js'
+export {
+  type Decide,
+  type PlaceAnswer,
+  type PlaceAsset,
+  placeFrom,
+  type PlaceFrom,
+  type PlaceOptions,
+} from './sentence/index.js'
 export { homeFrom, type HomeFrom } from './sentence/home.js'
 export { roomFrom, type RoomFrom } from './sentence/room.js'
 export type { ChoiceQuestion, NoulQuestion, PlaceQuestion } from './sentence/asked.js'
+export {
+  assetOf,
+  type CheckResult,
+  DEFAULT_DIAGNOSE_SAMPLES,
+  DEFAULT_MIN_DROP,
+  describeRoomGeometry,
+  type DiagnoseOptions,
+  type Diagnosis,
+  diagnoseWithDecide,
+  type MutationCandidate,
+  type RepairAttempt,
+  repairLoop,
+  type RepairLoopOptions,
+  type RepairResult,
+  repairRoom,
+  type RepairRoomOptions,
+  repairScenery,
+  type RepairSceneryOptions,
+  type RepairStep,
+  ROOM_DEFECTS,
+  type RoomDefect,
+  SCENERY_DEFECTS,
+  type SceneryDefect,
+} from './repair/index.js'
 export { STOCK } from './stock.js'
 export { findInStock, type Meta, type StockItem, type StockWish } from '../meta.js'
 export type { Dice } from '../sandbox/dice.js'
