@@ -1,4 +1,7 @@
 /** Runs the file of a room: options, and a function that gives back things with a place in words. */
+import { CodeError, fail, type Generator, generatorOf, type Help, NO_FUNCTION, type RunOptions } from 'madmanscript'
+import type { OptionValues } from 'madmanscript/options'
+import { isOurs } from '../sandbox/ours.js'
 import { checkPlace, type Place, type Places, PlaceError } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { readLook } from '../house/look.js'
@@ -6,9 +9,7 @@ import { isRecord } from '../house/shapes.js'
 import type { HouseObject, Look, P2, P3, Rect, Side, Surface } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Access } from '../house/ways.js'
-import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
-import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
-import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
+import { type Options, optionsIn } from '../sandbox/options.js'
 import { roomAreas } from './room-areas.js'
 import { roomGrid } from './room-grid.js'
 import { got } from '../sandbox/words.js'
@@ -149,6 +150,7 @@ const broken = (...faults: PropFault[]): RoomRun => ({ arrangements: [], faults 
 export async function roomProgramOf(text: string, limits: RunOptions = {}): Promise<RoomProgram | PropFault[]> {
   try {
     const generator = generatorOf(text, {
+      trusted: isOurs(text),
       timeout: ONE,
       most: LARGEST,
       helpers: HELPERS,

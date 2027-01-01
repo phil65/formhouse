@@ -1,4 +1,5 @@
 /** Furnishes a room or places a furniture suite using one shared placement engine. */
+import { chance, heard, optionFaults, type OptionValues, schemaOf, taken, valuesOf } from 'madmanscript/options'
 import { objectSize } from '../house/catalog.js'
 import { entries, find, unknownId } from '../house/find.js'
 import { readLook, type Rolled, withKind } from '../house/look.js'
@@ -41,16 +42,7 @@ import { isRecord } from '../house/shapes.js'
 import { isStairs } from '../house/stairs.js'
 import { leavesDoors, leavesFurniture } from '../house/swing.js'
 import { type Access, doorsOf, isInTheWay, Ways } from '../house/ways.js'
-import { chance } from '../sandbox/dice.js'
-import {
-  heard,
-  optionFaults,
-  type OptionsSchema,
-  type OptionValues,
-  schemaOf,
-  taken,
-  valuesOf,
-} from '../sandbox/options.js'
+import type { OptionsSchema } from '../sandbox/options.js'
 import { controlsOf } from './controls.js'
 import type { PropsOptions, Text } from './fill.js'
 import { NoTime, ONE } from './program.js'

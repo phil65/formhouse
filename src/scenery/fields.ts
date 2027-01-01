@@ -1,7 +1,7 @@
 /** The fields of a scenery and what may be in them: one table for the checks and for the JSON Schema. */
+import { MOST_OPTIONS } from 'madmanscript/options'
 import { changesFault, lookFault, MOST_OFTEN } from '../house/look.js'
 import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
-import { MOST_OPTIONS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
 import { AVENUES, STREETS } from './city/names.js'
 import { CLIMATES } from './climate.js'

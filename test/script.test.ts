@@ -732,6 +732,12 @@ test('cables in one view: the picture is as near as they allow, and the change i
   expect(store.house.objects.find((o) => o.id === 'p')!.parts).toHaveLength(1)
 })
 
+test('a host gives a program plain data and functions by name', async () => {
+  const functions = () => ({ twice: (n: unknown) => Number(n) * 2 })
+  const data = { floor: { rooms: [1, 2] } }
+  expect(await runProgram('return floor.rooms.map(twice)', functions, { data })).toEqual({ value: [2, 4], logs: [] })
+})
+
 test('programs run on a page that has no crypto.randomUUID', async () => {
   const { run } = setup()
   // What the browser leaves out on a page that comes neither by https nor from localhost.

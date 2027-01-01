@@ -1,8 +1,9 @@
 /** What a file of a host's own says about itself, by its name and text, for a list of `StockItem`s together with `STOCK`. */
+import type { RunOptions } from 'madmanscript'
+import { isOurs } from './sandbox/ours.js'
 import { readLook } from './house/look.js'
 import { isRecord } from './house/shapes.js'
 import { type Level, metaIn, type StockItem } from './meta.js'
-import type { RunOptions } from './sandbox/code.js'
 
 const LEVELS: Readonly<Record<string, Level>> = {
   '.prop.ts': 'piece',
@@ -34,16 +35,16 @@ export async function stockItem(
       if (!isRecord(value)) return { problems: readLook(value).wrong.map(({ message }) => message) }
       said = value.meta
     } else {
-      const { generatorOf } = await import('./sandbox/generator.js')
+      const { generatorOf } = await import('madmanscript')
       const helpers = await helpersOf(level)
-      const generator = generatorOf(text, { timeout: 3000, most: 10_000, helpers })
+      const generator = generatorOf(text, { trusted: isOurs(text), timeout: 3000, most: 10_000, helpers })
       said = (await generator.constants(['meta'], limits)).meta
     }
   } catch (error) {
     limits.signal?.throwIfAborted()
     if (error instanceof SyntaxError) return { problems: ['it is no JSON'] }
     // Only who has such a file loads the sandbox.
-    const { CodeError } = await import('./sandbox/code.js')
+    const { CodeError } = await import('madmanscript')
     if (error instanceof CodeError) return { problems: [error.message.split('\n')[0]!] }
     throw error
   }

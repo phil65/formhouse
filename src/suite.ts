@@ -10,8 +10,8 @@ export type { P2, P3, Rect, Side, Surface } from './house/schema.js'
 export type { Access } from './house/ways.js'
 export type { Thing, ThingFields, ZoneWall } from './props/room.js'
 export type { SuiteWhere as Where } from './props/suite.js'
-export type { Dice } from './sandbox/dice.js'
-export type { Options, OptionsOf, OptionValues } from './sandbox/options.js'
+export type { Dice, OptionsOf, OptionValues } from 'madmanscript/options'
+export type { Options } from './sandbox/options.js'
 
 /** Lists in lists are fine, and what is false or undefined is left out: `set.full > 0.5 && thing('sidetable', { … })`. */
 export type Things = Thing | readonly Things[] | false | null | undefined

@@ -2,6 +2,8 @@
  * Pieces in files of their own: runs the programs a house names and puts their parts into it. The files are read by the
  * host. What runs them is only loaded when there is one to run.
  */
+import type { RunOptions, Signal } from 'madmanscript'
+import { chance, heard, optionFaults, schemaOf, taken, valuesOf } from 'madmanscript/options'
 import { partsSize } from '../house/catalog.js'
 import { changed, changedParts, gone, withoutGone } from '../house/changes.js'
 import { type FileContent, type Files, filesOf, isNone, lookFaults, textIn, wrongInLook } from '../house/files.js'
@@ -62,9 +64,7 @@ import type {
 import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
 import type { Meta } from '../meta.js'
-import type { RunOptions, Signal } from '../sandbox/code.js'
-import { chance } from '../sandbox/dice.js'
-import { heard, optionFaults, type Options, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
+import type { Options, OptionsSchema } from '../sandbox/options.js'
 import { controlsOf } from './controls.js'
 import { modelProp } from './model.js'
 import { onto } from './onto.js'

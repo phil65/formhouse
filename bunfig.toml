@@ -1,5 +1,5 @@
 [install]
 # Supply chain: only versions published at least 12 hours ago (43200s).
 minimumReleaseAge = 43200
-# Our own, for the page in demo/: everything else waits.
-minimumReleaseAgeExcludes = ["acp-web"]
+# Our own: everything else waits.
+minimumReleaseAgeExcludes = ["acp-web", "madmanscript"]

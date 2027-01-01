@@ -1,5 +1,5 @@
 /** The programs that build a piece: running one, and running all of them again with other settings. */
-import { Host } from 'psychoscript'
+import { chance } from 'madmanscript/options'
 import { type Box, partBoxes, partsSize } from '../house/catalog.js'
 import { movedTo } from '../house/cuts.js'
 import { turnedAbout } from '../house/expand.js'
@@ -14,7 +14,6 @@ import { errorsIn, type PropFault } from '../house/props.js'
 import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
 import { axisFault } from '../sandbox/options.js'
-import { chance } from '../sandbox/dice.js'
 import { arc, arcPoints, offset } from '../props/arc.js'
 import { cutAll, wholeText } from '../props/cut-all.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
@@ -229,7 +228,7 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
 
   const kept = hooks.again ? takenBy(code) : {}
   return {
-    param: Host.fn(([given, value, options]) => {
+    param: (given: unknown, value: unknown, options: unknown) => {
       if (typeof given !== 'string' || !given.trim()) throw fail('param(name, value, options): the name is missing')
       const name = given.trim()
       const index = draft.controls.findIndex((c) => c.name === name)
@@ -255,8 +254,8 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       const control = draft.controls.find((c) => c.name === name)
       if (!control) throw fail(`There is no param "${name}" yet: give it a value`)
       return control.value
-    }),
-    setParam: Host.fn(([name, value]) => {
+    },
+    setParam: (name: unknown, value: unknown) => {
       if (hooks.again) return
       const control = draft.controls.find((c) => c.name === name)
       if (!control)
@@ -273,9 +272,9 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
         return
       }
       draft.values = { ...draft.values, [control.name]: value as Control['value'] }
-    }),
-    parts: Host.fn(() => draft.parts.map(shown)),
-    part: Host.fn(([given, fields]) => {
+    },
+    parts: () => draft.parts.map(shown),
+    part: (given: unknown, fields: unknown) => {
       if (typeof given !== 'string' || !given.trim()) throw fail('part(name, fields): the name is missing')
       if (!isBag(fields)) throw fail(`part("${given}", fields): the fields are missing`)
       const clean: Bag = { ...fields }
@@ -294,17 +293,17 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       if (index < 0) draft.parts.push(made)
       else draft.parts[index] = made
       return given
-    }),
-    remove: Host.fn(([names]) => {
+    },
+    remove: (names: unknown) => {
       const gone = new Set(pick(names))
       draft.parts = draft.parts.filter((p) => !gone.has(p.name!))
-    }),
-    clear: Host.fn(() => {
+    },
+    clear: () => {
       draft.parts = []
       draft.controls = []
       draft.cleared = true
-    }),
-    move: Host.fn(([names, by]) => {
+    },
+    move: (names: unknown, by: unknown) => {
       if (!Array.isArray(by) || by.length !== 3 || !by.every(Number.isFinite)) {
         throw fail('move(names, [right, back, up]) in metres')
       }
@@ -319,8 +318,8 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
           ...(joint && hinges.has(joint.name) && { joint: { ...joint, at: off(joint.at) } }),
         }
       })
-    }),
-    turn: Host.fn(([names, given]) => {
+    },
+    turn: (names: unknown, given: unknown) => {
       const { about, rotate, toward } = (isBag(given) ? given : {}) as { about?: P3; rotate?: P3; toward?: P3 }
       const spot = (at: unknown): at is P3 => Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)
       if (!spot(about) || spot(rotate) === spot(toward) || (toward && about.every((v, i) => v === toward[i]))) {
@@ -335,15 +334,15 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
         if (!turned) throw fail(`turn: "${p.name}" repeats along a path; turn that instead`)
         return turned
       })
-    }),
-    box: Host.fn(([names]) => {
+    },
+    box: (names: unknown) => {
       const wanted = names === undefined ? null : new Set(pick(names))
       const boxes = draft.parts.filter((p) => !wanted || wanted.has(p.name!)).flatMap(partBoxes)
       if (!boxes.length) throw fail('There are no parts yet')
       const { min, max } = around(boxes)
       return { ...edges(boxes), size: max.map((v, i) => round(v - min[i]!)) }
-    }),
-    piece: Host.fn(([fields]) => {
+    },
+    piece: (fields: unknown) => {
       if (!isBag(fields)) throw fail(`piece({${SAID.join(', ')}}): the fields are missing`)
       const { name, lift, power, outdoor, note, open, ...rest } = fields
       const [odd] = Object.keys(rest)
@@ -356,8 +355,8 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       if (typeof name === 'string' && name.trim()) draft.name = name.trim()
       if (lift === null || typeof lift === 'number') draft.lift = lift
       Object.assign(draft, Object.fromEntries(more), outdoor !== undefined && { outdoor })
-    }),
-    mine: Host.fn(([ref]) => {
+    },
+    mine: (ref: unknown) => {
       if (ref === undefined) {
         const before = Object.values(kept)
         const now = (furniture?.list() ?? []).filter(({ id }) => !before.some((one) => one.id === id))
@@ -371,11 +370,11 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       const parts = forBench(found).parts ?? []
       if (hooks.taken) hooks.taken[wanted] = { id, name, type, parts }
       return parts.map(shown)
-    }),
-    arc: Host.fn(([fields]) => arc(fields)),
-    arcPoints: Host.fn(([fields]) => arcPoints(fields)),
-    offset: Host.fn(([points, by]) => offset(points, by)),
-    cutAll: Host.fn(([names, cuts]) => {
+    },
+    arc,
+    arcPoints,
+    offset,
+    cutAll: (names: unknown, cuts: unknown) => {
       const wanted = new Set(pick(names))
       const given = draft.parts.filter((p) => wanted.has(p.name!))
       const { parts, whole } = cutAll(given, cuts)
@@ -386,34 +385,28 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       if (twice) throw fail(`cutAll: there is a "${twice.name}" already, and one of the copies would be called so, too`)
       draft.parts = next
       return parts.flat().map((p) => p.name)
-    }),
-    problems: Host.fn(() => designProblems(draft.parts, typeof draft.lift === 'number')),
-    look: Host.fn(([wanted, of]) => {
+    },
+    problems: () => designProblems(draft.parts, typeof draft.lift === 'number'),
+    look: (wanted: unknown, of: unknown) => {
       const angles = (wanted === undefined ? ['angle', 'front', 'left', 'back'] : [wanted].flat()).map(angleOf)
       hooks.look?.(angles.slice(0, 4), of === undefined ? undefined : pick(of))
-    }),
-    show: Host.fn(([wanted, of]) => hooks.show?.(angleOf(wanted), of === undefined ? undefined : pick(of))),
+    },
+    show: (wanted: unknown, of: unknown) => hooks.show?.(angleOf(wanted), of === undefined ? undefined : pick(of)),
   }
 }
 
 /** Its dice fall the same every time the same program runs: a piece is built again with every slider that is moved. */
 function steadyMath(code: string) {
   let thrown = 0
-  const own = Object.getOwnPropertyNames(Math).map((key): [string, unknown] => {
-    const value = Math[key as keyof typeof Math] as unknown
-    return [
-      key,
-      typeof value === 'function' ? Host.fn((args) => (value as (...n: unknown[]) => unknown)(...args)) : value,
-    ]
-  })
-  return { ...Object.fromEntries(own), random: Host.fn(() => chance(code, thrown++)) }
+  const own = Object.getOwnPropertyNames(Math).map((key) => [key, Math[key as keyof Math]] as const)
+  return { ...Object.fromEntries(own), random: () => chance(code, thrown++) }
 }
 
 /** Runs one program on the draft, which it changes; throws where the program stops. */
 export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks = {}) {
-  const globals = () => ({ ...toolsFor(draft, code, furniture, hooks), Math: steadyMath(code) })
+  const functions = () => ({ ...toolsFor(draft, code, furniture, hooks), Math: steadyMath(code) })
   // Its piece goes along in a file to other people, who run it again with every slider they move.
-  return runProgram(code, globals, {
+  return runProgram(code, functions, {
     foreign: true,
     typescript: true,
     timeout: Math.min(hooks.timeout ?? TIMEOUT, TIMEOUT),

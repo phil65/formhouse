@@ -1,4 +1,5 @@
 /** One house from a few lines that name a style: `{ from: 'timber', seed: 7 }`. The same as on a plot of a village, by itself. */
+import { heard, optionFaults, schemaOf as optionsSchemaOf, valuesOf } from 'madmanscript/options'
 import { checkHouse } from '../house/check.js'
 import { closest } from '../house/find.js'
 import { overlaid, rolled } from '../house/look.js'
@@ -10,14 +11,7 @@ import { isRecord, SHAPES } from '../house/shapes.js'
 import { mixed } from '../house/validate.js'
 import { reader, type Text } from '../props/fill.js'
 import type { Meta } from '../meta.js'
-import {
-  heard,
-  optionFaults,
-  type Options,
-  type OptionsSchema,
-  schemaOf as optionsSchemaOf,
-  valuesOf,
-} from '../sandbox/options.js'
+import type { Options, OptionsSchema } from '../sandbox/options.js'
 import { Turns } from '../steps.js'
 import { fieldFaults, settingFaults, styleIn, termsOf } from './check.js'
 import { HOUSE, PLOT, STYLES, WISHES } from './fields.js'

@@ -22,8 +22,8 @@ export type {
 } from './props/room.js'
 export type { Areas, Strips } from './props/room-areas.js'
 export type { Cell, Spacing } from './props/room-grid.js'
-export type { Dice } from './sandbox/dice.js'
-export type { Options, OptionsOf, OptionValues } from './sandbox/options.js'
+export type { Dice, OptionsOf, OptionValues } from 'madmanscript/options'
+export type { Options } from './sandbox/options.js'
 
 /** Lists in lists are fine, and what is false or undefined is left out: `set.full > 0.5 && thing('plant', { … })`. */
 export type Things = Thing | SuiteCall | readonly Things[] | false | null | undefined

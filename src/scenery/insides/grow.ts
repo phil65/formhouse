@@ -1,4 +1,5 @@
 /** Whole houses of a place, to go into: rooms, stairs, doors and furniture, as plain data. Made for those one asks for. */
+import type { Signal } from 'madmanscript'
 import { changedHouse, keptBelow } from '../../house/changes.js'
 import { checkHouse } from '../../house/check.js'
 import { wrongInLook } from '../../house/files.js'
@@ -8,7 +9,6 @@ import { errorsIn, propFaults } from '../../house/props.js'
 import { isFurnished, thingsOf, withRooms } from '../../house/rooms.js'
 import type { Changes, House, Look, Room } from '../../house/schema.js'
 import { reader, type ReadProp, runHouse, type Text } from '../../props/fill.js'
-import type { Signal } from '../../sandbox/code.js'
 import { Turns } from '../../steps.js'
 import { lastOf, toldOf } from '../districts.js'
 import { withParts } from '../finish.js'

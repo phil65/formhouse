@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { type Meta, metaIn } from '../src/meta'
-import { generatorOf } from '../src/sandbox/generator'
+import { generatorOf } from 'madmanscript'
 
 const HEAD = '/** Written by `bun scripts/styles.ts` from styles/. */\n'
 

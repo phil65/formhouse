@@ -1,6 +1,6 @@
+import { fail } from 'madmanscript'
 import type { Place } from '../house/place.js'
 import type { Rect } from '../house/schema.js'
-import { fail } from '../sandbox/code.js'
 
 export interface Spacing {
   width: number

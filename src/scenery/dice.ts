@@ -2,8 +2,8 @@
  * The dice of a place, and sizes that are the same in every engine: `Math.sin` and its like differ in the last digits, so
  * what comes from them is rounded before anything is decided by it.
  */
+import { chance } from 'madmanscript/options'
 import type { P2 } from '../house/schema.js'
-import { chance } from '../sandbox/dice.js'
 
 export { chance }
 

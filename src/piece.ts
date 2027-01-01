@@ -7,8 +7,8 @@ import type { BoxBounds, Put, PutFields } from './props/program.js'
 
 export type { Cut, Joint, P2, P3, Part } from './house/schema.js'
 export type { BoxBounds, Put, PutFields, Where } from './props/program.js'
-export type { Dice } from './sandbox/dice.js'
-export type { Options, OptionsOf } from './sandbox/options.js'
+export type { Dice, OptionsOf } from 'madmanscript/options'
+export type { Options } from './sandbox/options.js'
 
 /** Everything of a part but its name. */
 export type PartFields = Omit<Part, 'name'>

@@ -57,19 +57,14 @@ try {
     `import pkg from '${own}' with { type: 'json' }`,
     `assert.equal(pkg.version, '${version}')`,
   ])
-  // Its types need neither a page nor three.js; psychoscript's own know the fetch of a page or of Node.
+  // Its types need neither a page nor three.js.
   const types = (file, lib) => {
     const options = `--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib ${lib}`
     run('bun', 'check', '--no-script', '--no-pretty', ...options.split(' '), file)
   }
   // Each under a name of its own: a piece and a room both have their `Where`.
   await writeFile(join(folder, 'plain.ts'), plain.map((entry, i) => `export * as entry${i} from '${entry}'\n`).join(''))
-  try {
-    types('plain.ts', 'esnext')
-  } catch ({ stdout }) {
-    const own = stdout.split('\n').filter((line) => !line.startsWith('node_modules/psychoscript/'))
-    assert.deepEqual(own.filter(Boolean), [])
-  }
+  types('plain.ts', 'esnext')
   for (const [i, code] of (await examples()).entries()) {
     await writeFile(join(folder, `example-${i}.js`), code)
     run('node', `example-${i}.js`)
@@ -79,7 +74,7 @@ try {
   run('bun', 'add', `three@${peerDependencies.three}`, `@types/three@${devDependencies['@types/three']}`)
   await check('all.js', load(entries))
 
-  // The types, with the examples for a page (psychoscript's own need more than es2023).
+  // The types, with the examples for a page.
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   const pages = [...readme.matchAll(/^```ts\n(.*?)^```$/gms)].map(([, page]) => page)
   assert.equal(pages.length, 9)

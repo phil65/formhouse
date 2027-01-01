@@ -1,7 +1,7 @@
 /** A grown scenery as three.js objects. */
+import type { Signal } from 'madmanscript'
 import * as THREE from 'three'
 import { Kept, type Round } from '../../kept.js'
-import type { Signal } from '../../sandbox/code.js'
 import { chance } from '../../scenery/dice.js'
 import type { Grown, GrownHouse } from '../../scenery/schema.js'
 import { atOnce, type Steps, Turns } from '../../steps.js'

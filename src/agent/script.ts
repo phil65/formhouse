@@ -1,4 +1,4 @@
-import { Host, type Runtime } from 'psychoscript'
+import { type Functions, lazy, prepared, type Run } from 'madmanscript'
 import { objectSize, partsSize } from '../house/catalog.js'
 import { blockedWays } from '../house/blocked.js'
 import { applyOps, brief, fieldChange } from '../house/edit.js'
@@ -107,7 +107,6 @@ import {
 import type { Places } from '../house/place.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
-import type { Run } from '../sandbox/code.js'
 import {
   type Bag,
   type Content,
@@ -580,7 +579,7 @@ interface Snapshot {
  * makes it from nothing each time, and a door that goes around a cupboard that goes around a door comes to no end.
  */
 export interface Running extends PropsOptions {
-  run: (globals: Runtime.Globals) => Promise<Run>
+  run: (functions: Functions) => Promise<Run>
 }
 
 /** One tool instead of many: a program reads, changes and looks at the house in a single call. */
@@ -838,25 +837,22 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       /** For a function that may make a build: `asked` says which one, and with what. */
       const building = (
         asked: (args: readonly unknown[]) => [string, BuildFields | undefined] | undefined,
-        run: (args: readonly unknown[]) => unknown,
+        run: (id: unknown, fields: unknown) => unknown,
       ) =>
-        // prettier-ignore
-        Host.observe(Host.fn(run), {
-          async before({ args, signal }) {
-            const [id, fields] = asked(args) ?? []
-            if (id === undefined) return
-            // A break before each: without one a loop of what is known goes on past the time limit.
-            await new Promise<void>((go) => setTimeout(go, 0))
-            const key = keyOf(id, fields)
-            const [made, read] = [inThis(built), inThis(hands)]
-            if (fields ? made.has(key) : read.has(key)) return
-            try {
-              if (fields) made.set(key, await rebuild(written, id, fields, { signal }))
-              else read.set(key, await changesByHand(written, id, { signal }))
-            } catch (error) {
-              throw error instanceof BuildError ? fail(error.message) : error
-            }
-          },
+        prepared(run, async ({ args, signal }) => {
+          const [id, fields] = asked(args) ?? []
+          if (id === undefined) return
+          // A break before each: without one a loop of what is known goes on past the time limit.
+          await new Promise<void>((go) => setTimeout(go, 0))
+          const key = keyOf(id, fields)
+          const [made, read] = [inThis(built), inThis(hands)]
+          if (fields ? made.has(key) : read.has(key)) return
+          try {
+            if (fields) made.set(key, await rebuild(written, id, fields, { signal }))
+            else read.set(key, await changesByHand(written, id, { signal }))
+          } catch (error) {
+            throw error instanceof BuildError ? fail(error.message) : error
+          }
         })
       const takeBuild = ([id, fields]: [string, BuildFields]) => {
         const {
@@ -1139,20 +1135,20 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const lists = Object.fromEntries(
         Object.entries(LISTS).map(([name, kind]) => [
           name,
-          Host.getter(() => entries(draft).flatMap((e) => (e.kind === kind ? [thing(draft, e)] : []))),
+          lazy(() => entries(draft).flatMap((e) => (e.kind === kind ? [thing(draft, e)] : []))),
         ]),
       )
-      const globals = () => ({
+      const functions = () => ({
         house: {
           ...lists,
-          films: Host.getter(() => structuredClone(written.films ?? [])),
-          get: Host.fn(([id]) => {
+          films: lazy(() => structuredClone(written.films ?? [])),
+          get: (id: unknown) => {
             const build = buildOf(id)
             return build
               ? { ...aboutBuild(written, build), code: written.sources![build.from]! }
               : thing(draft, must(id))
-          }),
-          text: Host.fn(([part]) =>
+          },
+          text: (part: unknown) =>
             guard(() =>
               part === 'furniture'
                 ? [...furnitureLines(furniture?.list() ?? []), ...patternLines(options.patterns?.list() ?? [])].join(
@@ -1163,7 +1159,6 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                     part === undefined || part === null ? undefined : String(isBag(part) ? part.id : part),
                   ),
             ),
-          ),
         },
         ...(!running && {
           build: building(
@@ -1173,7 +1168,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const build = buildOf(id)
               return build && [build.id, undefined]
             },
-            ([id, fields]) => {
+            (id: unknown, fields: unknown) => {
               if (id === undefined) return (written.builds ?? []).map((one) => one.id)
               if (fields === undefined) return readBuild(id)
               return guard(() => takeBuild([String(id), buildFields(fields) ?? {}]))
@@ -1182,8 +1177,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
         set: building(
           (args) => (isForBuild(args) ? [buildOf(args[0])!.id, buildFields(args[1])!] : undefined),
-          ([ids, fields]) => {
-            // prettier-ignore
+          (ids: unknown, fields: unknown) => {
             if (isForBuild([ids, fields])) return void takeBuild([buildOf(ids)!.id, buildFields(fields)!])
             if (!isBag(fields)) throw fail('set(id, fields): the fields to change are missing')
             const { at, ...rest } = fields
@@ -1199,7 +1193,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             )
           },
         ),
-        add: Host.fn(([type, fields, to]) => {
+        add: (type: unknown, fields: unknown, to: unknown) => {
           if (typeof type !== 'string') throw fail('add(type, fields, to): the type is missing')
           try {
             return edit([asOp(type, fields, to)])[0]
@@ -1208,9 +1202,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             if (!topic || !(error instanceof Error)) throw error
             throw fail(`${error.message}; guide("${topic}") has the rules`)
           }
-        }),
+        },
         ...(props && {
-          prop: Host.fn(([ref]) =>
+          prop: (ref: unknown) =>
             guard(() => {
               const there = find(draft, String(ref))
               const { from, ...how }: NamedProp = there ? (there.item as HouseObject) : { from: String(ref) }
@@ -1224,33 +1218,29 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const { parts, controls, name, lift } = found
               return { name, size: partsSize(parts).map(round), lift, controls: settable(controls) }
             }),
-          ),
-          suiteInfo: Host.observe(
-            Host.fn(([name, opts]) =>
+          suiteInfo: prepared(
+            (name: unknown, opts: unknown) =>
               guard(() => {
                 if (typeof name !== 'string' || !name.trim())
                   throw new Error('suiteInfo(name, options?): the suite name is missing')
                 return suiteInfoCache.get(keyOf(name, opts))!
               }),
-            ),
-            {
-              async before({ args: [name, opts], signal }) {
-                await new Promise<void>((go) => setTimeout(go, 0))
-                if (typeof name !== 'string' || !name.trim())
-                  throw fail('suiteInfo(name, options?): the suite name is missing')
-                const key = keyOf(name, opts)
-                if (suiteInfoCache.has(key)) return
-                try {
-                  const info = await suiteInfo(name, isBag(opts) ? opts : {}, {}, { read, signal })
-                  suiteInfoCache.set(key, info)
-                } catch (error) {
-                  throw error instanceof Error ? fail(`suiteInfo: ${error.message}`) : error
-                }
-              },
+            async ({ args: [name, opts], signal }) => {
+              await new Promise<void>((go) => setTimeout(go, 0))
+              if (typeof name !== 'string' || !name.trim())
+                throw fail('suiteInfo(name, options?): the suite name is missing')
+              const key = keyOf(name, opts)
+              if (suiteInfoCache.has(key)) return
+              try {
+                const info = await suiteInfo(name, isBag(opts) ? opts : {}, {}, { read, signal })
+                suiteInfoCache.set(key, info)
+              } catch (error) {
+                throw error instanceof Error ? fail(`suiteInfo: ${error.message}`) : error
+              }
             },
           ),
-          addSuite: Host.observe(
-            Host.fn(([name, req]) =>
+          addSuite: prepared(
+            (name: unknown, req: unknown) =>
               guard(() => {
                 if (typeof name !== 'string' || !name.trim())
                   throw new Error('addSuite(name, placeOrOptions): the suite name is missing')
@@ -1265,35 +1255,32 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 for (const id of placed.ids) changed.add(id)
                 return { ids: placed.ids, dropped: placed.dropped }
               }),
-            ),
-            {
-              async before({ args: [name, req], signal }) {
-                await new Promise<void>((go) => setTimeout(go, 0))
-                if (typeof name !== 'string' || !name.trim())
-                  throw fail('addSuite(name, placeOrOptions): the suite name is missing')
-                let map = suitePlaceCache.get(draft)
-                if (!map) suitePlaceCache.set(draft, (map = new Map()))
-                const key = keyOf(name, req)
-                if (map.has(key)) return
-                const currentOf = pieceProps?.env === propEnv(written) ? pieceProps.of : ran
-                try {
-                  // Pass `filledHouse: draft` so `*.house.ts` keeps rooms empty while interactive `run` sees furnished rooms.
-                  const placed = await placeSuite(
-                    written,
-                    name,
-                    req as SuiteRequest | Places,
-                    {},
-                    { read, signal, filledHouse: draft, ...(currentOf && { before: { of: currentOf } }) },
-                  )
-                  map.set(key, placed)
-                } catch (error) {
-                  throw error instanceof Error ? fail(`addSuite: ${error.message}`) : error
-                }
-              },
+            async ({ args: [name, req], signal }) => {
+              await new Promise<void>((go) => setTimeout(go, 0))
+              if (typeof name !== 'string' || !name.trim())
+                throw fail('addSuite(name, placeOrOptions): the suite name is missing')
+              let map = suitePlaceCache.get(draft)
+              if (!map) suitePlaceCache.set(draft, (map = new Map()))
+              const key = keyOf(name, req)
+              if (map.has(key)) return
+              const currentOf = pieceProps?.env === propEnv(written) ? pieceProps.of : ran
+              try {
+                // Pass `filledHouse: draft` so `*.house.ts` keeps rooms empty while interactive `run` sees furnished rooms.
+                const placed = await placeSuite(
+                  written,
+                  name,
+                  req as SuiteRequest | Places,
+                  {},
+                  { read, signal, filledHouse: draft, ...(currentOf && { before: { of: currentOf } }) },
+                )
+                map.set(key, placed)
+              } catch (error) {
+                throw error instanceof Error ? fail(`addSuite: ${error.message}`) : error
+              }
             },
           ),
         }),
-        mark: Host.fn(() => {
+        mark: () => {
           marks.push({
             written,
             draft,
@@ -1313,8 +1300,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             seeded: new Set(seeded),
           })
           return marks.length
-        }),
-        back: Host.fn(([point]) => {
+        },
+        back: (point: unknown) => {
           if (typeof point !== 'number' || !Number.isInteger(point) || point < 1 || point > marks.length)
             throw fail('back(mark): pass the mark that mark() returned')
           const saved = marks[point - 1]!
@@ -1340,14 +1327,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const entry of saved.keptAt) keptAt.set(...entry)
           seeded.clear()
           for (const id of saved.seeded) seeded.add(id)
-        }),
-        freeFloor: Host.fn(([room]) => guard(() => measureRoom(room, freeFloor))),
-        emptySpot: Host.fn(([room]) => guard(() => measureRoom(room, emptySpot))),
+        },
+        freeFloor: (room: unknown) => guard(() => measureRoom(room, freeFloor)),
+        emptySpot: (room: unknown) => guard(() => measureRoom(room, emptySpot)),
         // The rooms are furnished before the call returns: the program waits for it.
         ...(options.props &&
           !running && {
-            furnish: Host.observe(
-              Host.fn(([arg]) => {
+            furnish: prepared(
+              (arg: unknown) => {
                 const targets = furnishTargets(arg)
                 if (!targets.length && !written.objects.some(({ from }) => from !== undefined)) return []
                 const needed = [...targets, ...plugDeps(targets)]
@@ -1382,51 +1369,48 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                   const made = roomOf(written, room)
                   return made ? thingsOf(written, room, made).things.map((one) => one.id) : []
                 })
-              }),
-              {
-                async before({ args: [arg], signal }) {
-                  // A break before each: without one a cached loop goes on past the time limit.
-                  await new Promise<void>((go) => setTimeout(go, 0))
-                  const targets = furnishTargets(arg)
-                  if (!targets.length && !written.objects.some(({ from }) => from !== undefined)) return
-                  const needed = [...targets, ...plugDeps(targets)]
-                  const key = furnishKey(needed)
-                  if (furnishCache.has(key)) return
-                  const targeted = targetedHouse(needed)
-                  try {
-                    const of = await propRunner(targeted, read!, { signal })([], furnishOf ?? ran, targeted)
-                    furnishOf = of
-                    const rooms = new Map<string, { key: string; made: Furnished }>()
-                    for (const { floor, room } of needed) {
-                      const made = of.room?.(targeted, room)
-                      if (made) rooms.set(room.id, { key: roomKey(written, floor, room), made })
-                    }
-                    furnishCache.set(key, { env: propEnv(written), of, rooms })
-                  } catch (error) {
-                    throw error instanceof Error ? fail(`furnish: ${error.message}`) : error
+              },
+              async ({ args: [arg], signal }) => {
+                // A break before each: without one a cached loop goes on past the time limit.
+                await new Promise<void>((go) => setTimeout(go, 0))
+                const targets = furnishTargets(arg)
+                if (!targets.length && !written.objects.some(({ from }) => from !== undefined)) return
+                const needed = [...targets, ...plugDeps(targets)]
+                const key = furnishKey(needed)
+                if (furnishCache.has(key)) return
+                const targeted = targetedHouse(needed)
+                try {
+                  const of = await propRunner(targeted, read!, { signal })([], furnishOf ?? ran, targeted)
+                  furnishOf = of
+                  const rooms = new Map<string, { key: string; made: Furnished }>()
+                  for (const { floor, room } of needed) {
+                    const made = of.room?.(targeted, room)
+                    if (made) rooms.set(room.id, { key: roomKey(written, floor, room), made })
                   }
-                },
+                  furnishCache.set(key, { env: propEnv(written), of, rooms })
+                } catch (error) {
+                  throw error instanceof Error ? fail(`furnish: ${error.message}`) : error
+                }
               },
             ),
           }),
-        power: Host.fn(([part]) =>
+        power: (part: unknown) =>
           guard(() => {
             if (part === undefined || part === null) return powerText(draft)
             return powerText(draft, must(part, 'circuit', 'room').id)
           }),
-        ),
-        arc: Host.fn(([fields]) => arc(fields)),
-        arcPoints: Host.fn(([fields]) => arcPoints(fields)),
-        offset: Host.fn(([points, by]) => offset(points, by)),
-        cutAll: Host.fn(([parts, cuts]) => {
+        arc,
+        arcPoints,
+        offset,
+        cutAll: (parts: unknown, cuts: unknown) => {
           const { parts: now, whole } = cutAll(parts, cuts)
           const text = wholeText(whole)
           if (text) hints.add(`${text}.`)
           return now.flat()
-        }),
-        quantities: Host.fn(() => guard(() => quantities(draft))),
-        underlay: Host.fn(() => UNDERLAY_GUIDE),
-        move: Host.fn(([id, stations, options]) =>
+        },
+        quantities: () => guard(() => quantities(draft)),
+        underlay: () => UNDERLAY_GUIDE,
+        move: (id: unknown, stations: unknown, options: unknown) =>
           guard(() => {
             if (id === undefined) return movesGuide(examples)
             const thing = must(id, 'object').id
@@ -1443,9 +1427,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             if (tries.length > MAX_TRIES) tries.shift()
             return report(draft, tried, tried.motion.tracks.length - 1)
           }),
-        ),
-        guide: Host.fn(([name]) => guard(() => guideText(name, examples))),
-        film: Host.fn(([shots, options]) =>
+        guide: (name: unknown) => guard(() => guideText(name, examples)),
+        film: (shots: unknown, options: unknown) =>
           guard(() => {
             if (shots === undefined) return filmGuide(examples)
             const show = (tried: FilmTry, text: string) => {
@@ -1508,12 +1491,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             show(tried, told.text)
             return told
           }),
-        ),
-        remove: Host.fn(([ids]) => {
+        remove: (ids: unknown) => {
           const list = idsOf(ids)
           if (list.length) edit(list.map((id) => ({ op: 'remove', id })))
-        }),
-        pattern: Host.fn(([name, fields]) =>
+        },
+        pattern: (name: unknown, fields: unknown) =>
           guard(() => {
             if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]*$/i.test(name)) {
               throw new Error('pattern(name, {svg, size}): the name is letters, digits and "-"')
@@ -1573,9 +1555,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             change(next)
             patterned.add(name)
           }),
-        ),
-        edit: Host.fn(([ops]) => edit(ops)),
-        moveWall: Host.fn(([ids, metres, options]) => {
+        edit,
+        moveWall: (ids: unknown, metres: unknown, options: unknown) => {
           const { ops, notes } = guard(() => {
             // What a room furnishes itself with goes to its new walls by itself.
             const own = new Set(written.objects.map(({ id }) => id))
@@ -1585,9 +1566,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const done = edit(ops)
           for (const text of notes) hints.add(`moveWall: ${text}.`)
           return done
-        }),
-        growPlan: Host.observe(
-          Host.fn(([fields = {}]) =>
+        },
+        growPlan: prepared(
+          (fields: unknown = {}) =>
             guard(() => {
               const { house, problems } = planned.get(keyOf(fields))!
               if (!house) throw new Error(`growPlan: ${problems[0]!.message}. See guide("rooms")`)
@@ -1599,25 +1580,21 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               change(next)
               return next.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
             }),
-          ),
-          {
-            async before({ args: [fields = {}] }) {
-              // A break before each: without one a loop of these goes on past the time limit, and the page stands still.
-              await new Promise<void>((go) => setTimeout(go, 0))
-              const key = keyOf(fields)
-              if (planned.has(key)) return
-              guard(() => planned.set(key, growPlan(fields as PlanWishes)))
-            },
+          async ({ args: [fields = {}] }) => {
+            // A break before each: without one a loop of these goes on past the time limit, and the page stands still.
+            await new Promise<void>((go) => setTimeout(go, 0))
+            const key = keyOf(fields)
+            if (planned.has(key)) return
+            guard(() => planned.set(key, growPlan(fields as PlanWishes)))
           },
         ),
-        planRooms: Host.fn(([fields]) => guard(() => planRooms(fields as PlanWishes))),
-        planLayout: Host.fn(([fields]) => guard(() => planLayout(fields as PlanWishes))),
-        checkLayout: Host.fn(([layout]) => guard(() => checkLayout(layout as PlanLayout))),
-        scorePlan: Host.fn(([layout, rooms, options]) =>
+        planRooms: (fields: unknown) => guard(() => planRooms(fields as PlanWishes)),
+        planLayout: (fields: unknown) => guard(() => planLayout(fields as PlanWishes)),
+        checkLayout: (layout: unknown) => guard(() => checkLayout(layout as PlanLayout)),
+        scorePlan: (layout: unknown, rooms: unknown, options: unknown) =>
           guard(() => scorePlan(layout as PlanLayout, rooms as PlanAssignment, options as PlanOptions | undefined)),
-        ),
-        drawPlan: Host.observe(
-          Host.fn(([layout, rooms, options]) =>
+        drawPlan: prepared(
+          (layout: unknown, rooms: unknown, options: unknown) =>
             guard(() => {
               const found = drawnPlans.get(keyOf(layout, rooms, options))!
               if (!found.house) throw new Error(`drawPlan: ${found.problems[0]!.message}. See guide("rooms")`)
@@ -1630,20 +1607,17 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const messages = found.problems.map(({ message }) => message)
               return { rooms: next.floors.flatMap((floor) => floor.rooms.map((room) => room.id)), problems: messages }
             }),
-          ),
-          {
-            async before({ args: [layout, rooms, options] }) {
-              const key = guard(() => keyOf(layout, rooms, options))
-              if (drawnPlans.has(key)) return
-              await new Promise<void>((go) => setTimeout(go, 0))
-              drawnPlans.set(
-                key,
-                drawPlan(layout as PlanLayout, rooms as PlanAssignment, options as PlanOptions | undefined),
-              )
-            },
+          async ({ args: [layout, rooms, options] }) => {
+            const key = guard(() => keyOf(layout, rooms, options))
+            if (drawnPlans.has(key)) return
+            await new Promise<void>((go) => setTimeout(go, 0))
+            drawnPlans.set(
+              key,
+              drawPlan(layout as PlanLayout, rooms as PlanAssignment, options as PlanOptions | undefined),
+            )
           },
         ),
-        shell: Host.fn(([fields]) =>
+        shell: (fields: unknown) =>
           guard(() => {
             const house = shellHouse(written.name, fields)
             const [wrong] = validateHouse(house)
@@ -1655,10 +1629,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             change(house)
             return house.floors[0]!.rooms[0]!.id
           }),
-        ),
         // The planning comes before the call, in short steps: the program waits for it, and the page can draw.
-        growRooms: Host.observe(
-          Host.fn(([raw]) =>
+        growRooms: prepared(
+          (raw: unknown) =>
             guard(() => {
               const fields = raw === undefined ? {} : raw
               if (!isBag(fields))
@@ -1673,50 +1646,43 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               change(house)
               return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
             }),
-          ),
-          {
-            async before({ args: [raw], signal }) {
-              // A break before each: without one a cached loop goes on past the time limit.
-              await new Promise<void>((go) => setTimeout(go, 0))
-              const fields = raw === undefined ? {} : raw
-              if (!isBag(fields))
-                throw fail('growRooms: give fields such as {bedrooms: 2, seed: 1}. See guide("rooms")')
-              const key = keyOf(written, fields)
-              if (grown.has(key)) return
-              try {
-                const result = await new Turns(signal).run(growRooms(written, fields))
-                // Compute changed IDs against the exact `written` used to plan so cached replays don't mark untouched items.
-                const old = new Map(entries(written).map(({ id, item }) => [id, item as object]))
-                const diff: string[] = []
-                for (const { id, kind, item } of entries(result.house)) {
-                  if (old.get(id) !== item && kind !== 'house' && kind !== 'floor') diff.push(id)
-                  old.delete(id)
-                }
-                for (const id of old.keys()) diff.push(id)
-                grown.set(key, { ...result, changed: diff })
-              } catch (error) {
-                throw error instanceof Error ? fail(`growRooms: ${error.message}. See guide("rooms")`) : error
+          async ({ args: [raw], signal }) => {
+            // A break before each: without one a cached loop goes on past the time limit.
+            await new Promise<void>((go) => setTimeout(go, 0))
+            const fields = raw === undefined ? {} : raw
+            if (!isBag(fields)) throw fail('growRooms: give fields such as {bedrooms: 2, seed: 1}. See guide("rooms")')
+            const key = keyOf(written, fields)
+            if (grown.has(key)) return
+            try {
+              const result = await new Turns(signal).run(growRooms(written, fields))
+              // Compute changed IDs against the exact `written` used to plan so cached replays don't mark untouched items.
+              const old = new Map(entries(written).map(({ id, item }) => [id, item as object]))
+              const diff: string[] = []
+              for (const { id, kind, item } of entries(result.house)) {
+                if (old.get(id) !== item && kind !== 'house' && kind !== 'floor') diff.push(id)
+                old.delete(id)
               }
-            },
+              for (const id of old.keys()) diff.push(id)
+              grown.set(key, { ...result, changed: diff })
+            } catch (error) {
+              throw error instanceof Error ? fail(`growRooms: ${error.message}. See guide("rooms")`) : error
+            }
           },
         ),
-        addStorey: Host.fn(([fields]) =>
+        addStorey: (fields: unknown) =>
           inSteps('addStorey', () => {
             // What a room furnishes itself with goes around the stairs by itself.
             const own = new Set(written.objects.map(({ id }) => id))
             return addStorey(draft, (fields ?? {}) as NewStorey, (id) => own.has(id))
           }),
-        ),
-        addRoom: Host.fn(([fields]) => inSteps('addRoom', () => addRoom(draft, fields as NewRoom))),
-        split: Host.fn(([room, fields]) =>
+        addRoom: (fields: unknown) => inSteps('addRoom', () => addRoom(draft, fields as NewRoom)),
+        split: (room: unknown, fields: unknown) =>
           inSteps('split', () => splitRoom(draft, must(room, 'room').id, fields as Division)),
-        ),
-        join: Host.fn(([room, other, fields]) =>
+        join: (room: unknown, other: unknown, fields: unknown) =>
           inSteps('join', () =>
             joinRooms(draft, must(room, 'room').id, must(other, 'room').id, isBag(fields) ? fields : {}),
           ),
-        ),
-        check: Host.fn(([what, fields]) =>
+        check: (what: unknown, fields: unknown) =>
           guard(() => {
             const tried = (op: Bag) => apply([op]).warnings
             const asNew = () => tried(asOp(what, fields, undefined))
@@ -1741,8 +1707,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             }
             return wrong
           }),
-        ),
-        problems: Host.fn(([what]) => {
+        problems: (what: unknown) => {
           // A thing from `house` has a kind, too: that of the thing.
           const asked = isBag(what) && Object.keys(what).every((key) => key === 'id' || key === 'kind')
           const { id, kind } = asked ? what : { id: what, kind: undefined }
@@ -1772,28 +1737,28 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           // the house is another one since then, by the person's hand or by "undo".
           if (written !== before || last?.after !== before) return texts(warnings([...changed]))
           return texts([...last.files, ...warnings(last.ids, last.before, last.oldRoomWarnings, last.planProblems)])
-        }),
-        look: Host.fn(([value]) => {
+        },
+        look: (value: unknown) => {
           if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
           pictures.push(target(value))
-        }),
-        show: Host.fn(([value]) => {
+        },
+        show: (value: unknown) => {
           const given = target(value)
           if (given.at) throw fail('show: at is for look; a film of one key takes the person to such a place')
           const { from, ...now } = attempt(() => view.current()) ?? {}
           // A plan is seen from above: another way of looking leads out of that.
           const side = given.mode && from === 'above' ? undefined : from
           shown = given.view || given.eyes ? given : { ...now, ...(side && { from: side }), ...given }
-        }),
-        select: Host.fn(([ids]) => {
+        },
+        select: (ids: unknown) => {
           if (!view.select) throw fail('select: there is nothing to select in here; leave it out')
           selected = [...new Set(idsOf(ids, ...SELECTABLE))]
-        }),
+        },
       })
       const run = () =>
         running
-          ? running.run(globals())
-          : runProgram(String(code ?? ''), globals, { foreign: options.foreign, timeout })
+          ? running.run(functions())
+          : runProgram(String(code ?? ''), functions, { foreign: options.foreign, timeout })
       const allFurnished = (house: WrittenHouse): boolean => {
         const env = propEnv(house)
         // Pieces must be evaluated in the current surroundings (floor heights, looks).

@@ -1,6 +1,6 @@
 {
   "name": "formhouse",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "description": "Houses as data: rooms, roofs, stairs, furniture and cables, checked, built in three.js and changed by agents",
   "license": "MIT",
   "repository": {
@@ -93,7 +93,7 @@
     "test:all": "bun test && bun run test:node && bun run test:pack"
   },
   "dependencies": {
-    "psychoscript": "^0.22.0"
+    "madmanscript": "^0.3.0"
   },
   "peerDependencies": {
     "three": ">=0.187.0"
