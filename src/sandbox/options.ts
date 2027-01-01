@@ -5,6 +5,15 @@
 import { boolean, closest, integer, isRecord, number, test, type Test } from './values.js'
 import { got, joined } from './words.js'
 
+export const AXES = ['width', 'depth', 'height'] as const
+
+export function axisFault(axis: unknown, numeric: boolean, other?: string): string | undefined {
+  if (axis === undefined) return
+  if (!numeric) return 'only a number in metres can have an axis'
+  if (!AXES.some((one) => axis === one)) return `axis must be "width", "depth" or "height", got ${got(axis)}`
+  if (other !== undefined) return `"${other}" already has axis "${axis}". Give each measure only once`
+}
+
 interface About {
   title?: string
   /** One line for whoever sets it. */
@@ -17,6 +26,8 @@ export type Option = About &
   (
     | {
         type: 'number' | 'integer'
+        /** The outer measure in metres. In piece files the same name implies it. */
+        axis?: (typeof AXES)[number]
         minimum: number
         maximum: number
         /** Every value is a multiple of it, the two ends as well. */
@@ -70,8 +81,8 @@ const LIKE = "{ type: 'integer', minimum: 1, maximum: 4, default: 2 }"
 const LIKE_EITHER = "anyOf: [{ enum: ['mixed', 'white'] }, { format: 'color' }]"
 const ABOUT = ['type', 'default', 'title', 'description', 'look']
 const FIELDS: Record<string, string[]> = {
-  number: ['minimum', 'maximum', 'multipleOf'],
-  integer: ['minimum', 'maximum', 'multipleOf'],
+  number: ['minimum', 'maximum', 'multipleOf', 'axis'],
+  integer: ['minimum', 'maximum', 'multipleOf', 'axis'],
   string: ['enum', 'format', 'anyOf'],
   boolean: [],
 }
@@ -170,11 +181,14 @@ function wrongChoices(choices: unknown, least: number): string | undefined {
 const isName = (name: unknown) => typeof name === 'string' && /^[a-z]\w*$/i.test(name) && name.length <= LONGEST.name
 
 /** The first thing that is wrong with an option as it is declared. */
-function wrongOption(option: unknown): string | undefined {
+function wrongOption(option: unknown, axes: Map<unknown, string>, name: string): string | undefined {
   if (!isRecord(option)) return `must be like ${LIKE}, got ${got(option)}`
   const { type } = option
   const own = typeof type === 'string' && Object.hasOwn(FIELDS, type) ? FIELDS[type]! : undefined
   if (!own) return `type must be "number", "integer", "string" or "boolean", got ${got(type)}`
+  const problem = axisFault(option.axis, type === 'number' || type === 'integer', axes.get(option.axis))
+  if (problem) return problem
+  if (option.axis !== undefined) axes.set(option.axis, name)
   const known = [...ABOUT, ...own]
   const key = Object.keys(option).find((name) => !known.includes(name))
   if (key !== undefined) {
@@ -206,9 +220,10 @@ export function optionsIn(value: unknown): { options: Options; wrong: { message:
   const names = Object.keys(value)
   if (names.length > MOST_OPTIONS)
     return none(`options has ${names.length}, but at most ${MOST_OPTIONS} are of use: keep those that change most`)
+  const axes = new Map<unknown, string>()
   const wrong = names.flatMap((name) => {
     const message = isName(name)
-      ? wrongOption(value[name])
+      ? wrongOption(value[name], axes, name)
       : `an option's name must be a word like floors or roofColor, of up to ${LONGEST.name} letters`
     return message ? [{ message: `option ${got(name)}: ${message}`, name }] : []
   })

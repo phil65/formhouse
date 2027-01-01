@@ -399,7 +399,7 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '
 
 /** Of a piece in a file of its own. */
 export const PROPS =
-  'Piece file: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}). Set options together, only differences. No parts or surface. Equal seeds give equal pieces. A kind without an ending uses a file or the look. A finished 3D model has from: "sofa.glb", and options turn (90, 180, 270: its front is on another side) and scale (0.01: its file is in centimetres). For all pieces (cubes, closet, kitchenrun, wallunit and more) see guide("rooms"). ' +
+  'Piece file: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}). Set options together, only differences. No parts or surface. Equal seeds give equal pieces. A kind without an ending uses a file or the look. width, depth and height are the outer size in metres. A finished 3D model has from: "sofa.glb", and options turn (90, 180, 270: its front is on another side) and scale (0.01: its file is in centimetres). For all pieces (cubes, closet, kitchenrun, wallunit and more) see guide("rooms"). ' +
   `Furnish a room: set("living", {from: "living", seed: 3}), another seed for another arrangement. Rooms: ${Object.keys(STANDARD_ROOMS).join(', ')}. Set or remove its things ("living.sofa") as usual. ` +
   `Suites: addSuite("dining", {room: "living", center: true, options: {seats: 6}}) places a group as ordinary objects (suiteInfo(name, options?) for size); suites: ${Object.keys(STANDARD_SUITES).join(', ')}.`
 

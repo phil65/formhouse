@@ -1,3 +1,4 @@
+import { axisFault } from '../sandbox/options.js'
 import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
@@ -13,7 +14,7 @@ import { area, wallLength } from './plan.js'
 import type { Fault } from './problem.js'
 import { jointFault, oddJoint } from './joints.js'
 import { isOutlet, isPlug } from './lines.js'
-import type { House, HouseObject, Opening, P2, Part, Repeat } from './schema.js'
+import type { Control, House, HouseObject, Opening, P2, Part, Repeat } from './schema.js'
 import { isPutIn } from './put-in.js'
 import { isRecord, isSetting, MOST_CUTS, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
 
@@ -305,6 +306,7 @@ function checkRelations(house: House, say: Say) {
   const builds = new Set<string>()
   for (const build of house.builds ?? []) {
     const where = `build "${build.id}"`
+    checkAxes(build.controls, (message, control) => say(where, message, control, 'axis'))
     const other = seen.get(build.id)
     if (other) say(where, `the id is already in use (${other})`, build, 'id')
     if (builds.has(build.id)) say(where, 'the id is already in use by another build', build, 'id')
@@ -549,6 +551,17 @@ function checkRelations(house: House, say: Say) {
   }
 }
 
+function checkAxes(controls: Control[], say: (message: string, control: Control) => void) {
+  const axes = new Map<string, string>()
+  for (const control of controls) {
+    const { name, kind, value, axis } = control
+    if (axis === undefined) continue
+    const wrong = axisFault(axis, kind === 'number' && Number.isFinite(value), axes.get(axis))
+    if (wrong) say(`control "${name}": ${wrong}`, control)
+    else axes.set(axis, name)
+  }
+}
+
 /** What is damaged in the recipes of designed pieces. They look right, but don't change as they should. */
 export function recipeFaults(house: House): Fault[] {
   const out: Fault[] = []
@@ -565,6 +578,7 @@ export function recipeFaults(house: House): Fault[] {
     const base: unknown = recipe.base ?? []
     const [wrong] = Array.isArray(base) && !base.length ? [] : validateObject({ type: 'custom', parts: base })
     if (wrong) say(`base must be the parts it began with; ${wrong}`, recipe, 'base')
+    checkAxes(recipe.controls, (message, control) => say(message, control, 'axis'))
     for (const control of recipe.controls) {
       const { name, kind, value, options } = control
       const what = `control "${name}"`

@@ -1,4 +1,5 @@
 /** The fields of everything in a house file and what may be in them, as a check with words and as a JSON Schema. */
+import { AXES } from '../sandbox/options.js'
 import { boolean, integer, isRecord, type JsonSchema, number, test, type Test } from '../sandbox/values.js'
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
@@ -149,6 +150,10 @@ function isTooDeep(value: unknown): boolean {
   }
   return false
 }
+const controlsSchema = {
+  type: 'array',
+  items: { type: 'object', properties: { name: { type: 'string' }, axis: { enum: AXES } }, required: ['name'] },
+}
 const isControls = (v: unknown) =>
   Array.isArray(v) &&
   v.length <= 100 &&
@@ -168,7 +173,7 @@ const sources = test({ type: 'object', additionalProperties: { type: 'string' } 
 const recipe = test(
   settings({
     steps: { type: 'array', items: { type: 'string' } },
-    controls: { type: 'array', items: settings({ name: { type: 'string' } }) },
+    controls: controlsSchema,
     values: { type: 'object' },
   }),
   (v) =>
@@ -375,7 +380,7 @@ export const SHAPES = {
     floor: optional(text),
     seed: optional(seed),
     options: optional(options),
-    controls: test({ type: 'array', items: settings({ name: { type: 'string' } }) }, (v) =>
+    controls: test(controlsSchema, (v) =>
       isControls(v) ? undefined : 'a list of what can be set, as rebuild() writes it',
     ),
     things: listOf(text, 0, 1000, 'the names of what the program made'),

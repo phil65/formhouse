@@ -13,6 +13,7 @@ import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
 import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
+import { axisFault } from '../sandbox/options.js'
 import { chance } from '../sandbox/dice.js'
 import { arc, arcPoints, offset } from '../props/arc.js'
 import { cutAll, wholeText } from '../props/cut-all.js'
@@ -142,7 +143,7 @@ function controlOf(name: string, value: unknown, options: Bag): Control {
     throw fail(`param("${name}"): needs numbers min < max with the value between`)
   if (step !== undefined && !(Number.isFinite(step) && step > 0))
     throw fail(`param("${name}"): step must be a number above 0`)
-  const whole = Number.isInteger(value) && Number.isInteger(min) && Number.isInteger(max)
+  const whole = options.axis === undefined && Number.isInteger(value) && Number.isInteger(min) && Number.isInteger(max)
   return {
     name,
     kind: 'number',
@@ -233,7 +234,14 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       const name = given.trim()
       const index = draft.controls.findIndex((c) => c.name === name)
       if (value !== undefined) {
-        const made = declared(name, value, isBag(options) ? options : {}, draft.controls[index]?.initial)
+        const fields = isBag(options) ? options : {}
+        const made = declared(name, value, fields, draft.controls[index]?.initial)
+        if (fields.axis !== undefined) {
+          const other = draft.controls.find((c) => c.name !== name && c.axis === fields.axis)
+          const wrong = axisFault(fields.axis, made.kind === 'number', other?.name)
+          if (wrong) throw fail(`param("${name}"): ${wrong}`)
+          made.axis = fields.axis as Control['axis']
+        }
         const control = { ...made, initial: made.value, value: settled(made, draft.values[name]) }
         const all = made.kind === 'choice' ? textsOf((options as Bag).options as unknown[]) : []
         const left = all.filter((text) => !made.options!.includes(text))

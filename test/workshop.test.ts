@@ -338,6 +338,16 @@ const TABLE = `
   for (let i = 0; i < n; i++) part("shelf " + (i + 1), {shape: "box", size: [W - 0.05, 0.55, 0.02], at: [0, 0, 0.15 + i * 0.18], surface: oak})
   if (param("Schublade", false)) part("drawer", {shape: "box", size: [0.4, 0.5, 0.1], at: [0, 0, 0.6], surface: oak})`
 
+test('a measure belongs to one slider, including when a later program adds another', async () => {
+  const { run } = setup()
+  await expect(run('param("Paint", true, {axis: "height"})')).rejects.toThrow('only a number')
+  await expect(run('param("Width", 1, {axis: "x"})')).rejects.toThrow('axis must be')
+  const width = 'param("Breite", 1, {min: 0.5, max: 2, axis: "width"})'
+  await run(`${width}; ${STOOL}`)
+  await run(width)
+  await expect(run('param("Länge", 1, {axis: "width"})')).rejects.toThrow('"Breite" already has axis "width"')
+})
+
 test('a piece can be adjusted without the helper', async () => {
   const { store, run } = setup()
   const { text } = await run(TABLE)

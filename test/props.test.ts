@@ -760,7 +760,7 @@ describe('named and copied', () => {
     const { text, options, fixed } = await fileOf(inline)
     expect([options, fixed]).toEqual([{ width: 0.8 }, undefined])
     expect((await propOptions(text)).schema!.properties).toEqual({
-      width: { type: 'number', minimum: 0.3, maximum: 0.9, multipleOf: 0.01, default: 0.5 },
+      width: { type: 'number', axis: 'width', minimum: 0.3, maximum: 0.9, multipleOf: 0.01, default: 0.5 },
     })
     const files = { 'stool.prop.ts': text }
     const { house, problems } = await fillProps(furnished({ id: 'a', from: 'stool.prop.ts', options }), files)
@@ -1113,7 +1113,9 @@ test('the options of a file are read without making the piece', async () => {
   expect(await propOptions(text)).toEqual({
     schema: {
       type: 'object',
-      properties: { width: { type: 'number', minimum: 1, maximum: 2, default: 1, description: 'Metres' } },
+      properties: {
+        width: { type: 'number', axis: 'width', minimum: 1, maximum: 2, default: 1, description: 'Metres' },
+      },
       additionalProperties: false,
     },
     problems: [],
@@ -1178,7 +1180,7 @@ describe('the tools of an agent', () => {
     const told = JSON.parse(text.split('\n').find((line) => line.startsWith('{'))!)
     expect(told.size).toEqual([0.8, 0.9, 0.5])
     expect(told.now).toEqual([1.4, 0.9, 0.5])
-    expect(told.controls[0]).toEqual({ name: 'width', kind: 'number', value: 0.8, min: 0.6, max: 1.4 })
+    expect(told.controls[0]).toEqual({ name: 'width', kind: 'number', axis: 'width', value: 0.8, min: 0.6, max: 1.4 })
     expect(told.parts).toBeUndefined()
     expect(reads.toSorted()).toEqual(['chair.prop.ts', 'table.prop.ts'])
     const [seat, table, candles] = store.house.objects

@@ -15,7 +15,7 @@ and sceneries, and what comes next: [programs](programs.md).
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
 export const options = {
-  width: { type: 'number', minimum: 0.6, maximum: 1.4, multipleOf: 0.05, default: 0.8, description: 'With its arms' },
+  width: { type: 'number', minimum: 0.6, maximum: 1.4, multipleOf: 0.05, default: 0.8, axis: 'width' },
   fabric: { type: 'string', format: 'color', default: '#7a8f6a' },
   pillow: { type: 'boolean', default: true },
 } as const
@@ -76,8 +76,9 @@ Three things that cost a detour otherwise:
 - **An outline that is the same on both sides** is one half and that half back again. With `half` from the bottom right up to the middle:
   `[...half, ...half.toReversed().map(([x, z]): [number, number] => [-x, z])]`. A point at x 0 would be there twice: leave it out of the second half
   (`half.slice(0, -1).toReversed()`). Don't take `mirror` for that: it makes two boards with a joint between them.
-- **`width`, `depth` and `height`** give the whole piece's outer size in metres as measured by `checkProp`, including overhangs, handles and anything it puts on itself.
-  Use a name such as `rimHeight` for the size of one part. Check the smallest, usual and largest settings with each shape.
+- **`width`, `depth` and `height`** give the whole piece's outer size in metres as `checkProp` measures it, including overhangs, handles and anything it puts on itself.
+  They are what a piece is resized by. An option with another name can be it, too, with `axis: 'width'`, one for each direction. Use a name such as `rimHeight` for the size of one part.
+  Check the smallest, usual and largest settings with each shape. Let the program decide how many seats or boards fit, and keep the legs the same thickness.
 
 An option called `wood`, `fabric` or `accent` also follows the [look](programs.md#looks) of the house, where nobody has set it.
 
@@ -165,12 +166,15 @@ Plans, views and films get the filled house and need to know nothing about props
 and power work as for every custom piece.
 
 **What is filled in never gets into the file.** The filled house is a `FilledHouse`: `applyOps`, `HouseStore` and `packHouse` take none, by
-type and when they run, and `checkHouse` refuses it, too. Whoever writes one by hand gets a file with `from` and `parts`, which is an error. So two functions take the house as
+type and when they run, and `checkHouse` refuses it, too. Whoever writes one by hand gets a file with `from` and `parts`, which is an error. These functions take the house as
 it was written, and `of` beside it:
 
 - `checkHouse(house, { files, props: of })` checks it with all parts, and its paths are those in the file.
 - `applyOps(house, ops, findPiece, { props: of })` places things by their real size. `editWithProps(house, ops, read)` does the same and
   runs props the ops name for the first time; one that is broken is refused there.
+- `resizeObject(house, id, { width: 1.2 }, { read, before })` changes any of `width`, `depth` and `height`. It returns an edit with
+  `of` and the resulting `size`. Marked options stop at their limits. Other directions use `size`. For a drag, measure from the same
+  starting house each time and pass the previous result as `before`. Accept the result with `store.commit(result.house, label, merge, house)`.
 
 A prop that is missing or stops is an error at the object that names it, with the line in the prop's file:
 `object "chair-1": the file "armchair.prop.ts", line 3, stopped: ...`. Warnings are for who writes the file (`checkProp`), not for the house. In the picture a plain box of 0.5 m stands there, as for a house
