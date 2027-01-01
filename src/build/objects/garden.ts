@@ -1,5 +1,7 @@
 /** Trees and plants outside, through the seasons. */
 import * as THREE from 'three'
+import { chance } from '../../scenery/dice.js'
+import { slots } from '../scenery/branches.js'
 import { surfaceColor } from '../materials.js'
 import { blend, type Builder, type Kit, leaf, shade, shine, SNOW, spread, type V3 } from './kit.js'
 
@@ -180,9 +182,8 @@ function limbs(k: Kit, centre: THREE.Vector3, radius: THREE.Vector3, trunk: numb
   }
   const count = levels > 1 ? 12 : 8
 
-  for (let i = 0; i < count; i++) {
-    const t = i / (count - 1)
-    const turn = i * 2.4 + k.random(-0.2, 0.2)
+  for (const { t, angle } of slots(count, (i) => chance(k.object.id, 'limbs', i))) {
+    const turn = THREE.MathUtils.degToRad(angle + k.random(-0.15, 0.15) * (360 / count))
     const start = trunkAt(base + radius.y * (0.05 + 1.35 * t))
     const rise = -0.25 + t * 1.05
     const flat = Math.sqrt(Math.max(0.05, 1 - rise * rise)) * 0.92

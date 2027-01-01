@@ -570,3 +570,13 @@ test('a large flower bed stays bounded in geometry', () => {
   expect(winter.finite).toBe(true)
   expect(winter.triangles).toBeLessThan(200_000)
 })
+
+test('garden bark wraps a whole number of times around a trunk', () => {
+  const group = buildObject(object('conifer', { size: [3, 3, 8] }), lib, base)
+  const trunk = group.children.find(
+    (child) => child instanceof THREE.Mesh && child.material === lib.get('bark'),
+  ) as THREE.Mesh
+  const uv = trunk.geometry.attributes.uv!
+  expect(Math.max(...Array.from({ length: uv.count }, (_, i) => uv.getX(i)))).toBeCloseTo(1.4)
+  expect(Math.max(...Array.from({ length: uv.count }, (_, i) => uv.getY(i)))).toBeCloseTo(2.4)
+})

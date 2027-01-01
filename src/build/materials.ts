@@ -632,6 +632,20 @@ export class MaterialLibrary implements Materials {
     return material
   }
 
+  bark(): THREE.Material {
+    return this.#cached('@bark', () => {
+      const recipe = RECIPES.bark!
+      return new THREE.MeshStandardMaterial({
+        ...paintTextures(recipe),
+        // Divide out the bark recipe's mean linear RGB so the species supplies the color.
+        color: new THREE.Color(1.74, 1.82, 1.95),
+        vertexColors: true,
+        roughness: recipe.roughness,
+        side: THREE.DoubleSide,
+      })
+    })
+  }
+
   leaves(): { material: THREE.Material; depth: THREE.Material } {
     return { material: this.#cached('@leaves', leafMaterial), depth: this.#cached('@leaves-depth', leafDepthMaterial) }
   }

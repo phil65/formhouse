@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary } from '../src/build/index.js'
 import { paintLeaves } from '../src/build/leaves.js'
-import { Branches } from '../src/build/scenery/branches.js'
+import { chance } from '../src/scenery/dice.js'
+import { Branches, slots } from '../src/build/scenery/branches.js'
 import { fronds } from '../src/build/scenery/shoots.js'
+import { buildTrees } from '../src/build/scenery/trees.js'
 import type { Materials } from '../src/build/types.js'
 import {
   checkScenery,
@@ -29,6 +31,7 @@ const grow = async (scenery: Scenery): Promise<Grown> => {
   return grown
 }
 const lib = new MaterialLibrary()
+const plain: Materials = { get: (s) => lib.get(s), glass: (lit) => lib.glass(lit), glow: (c, i) => lib.glow(c, i) }
 const instanced = (grown: Grown, materials: Materials = lib) =>
   buildScenery(grown, materials).group.children.filter((one) => one instanceof THREE.InstancedMesh)
 const crownsOf = (grown: Grown) => instanced(grown).filter(({ material }) => material === lib.leaves().material)
@@ -70,6 +73,7 @@ describe('leafy trees', () => {
         trunk: 0.25,
         radius: 2.5,
         wood,
+        timber: wood,
         leaves: new THREE.Color('#2d5a27'),
         bark: new THREE.Color('#6b4e38'),
         roll: () => 0.5,
@@ -125,7 +129,6 @@ describe('leafy trees', () => {
   })
 
   test('are simple ones for a host that has no leaves, and bare in snow', async () => {
-    const plain: Materials = { get: (s) => lib.get(s), glass: (lit) => lib.glass(lit), glow: (c, i) => lib.glow(c, i) }
     const trianglesOf = (grown: Grown) => instanced(grown, plain).map(({ geometry }) => geometry.attributes.position!.count) // prettier-ignore
     expect(trianglesOf(leafy)).toEqual(trianglesOf(simple))
     const snowy = file({ count: 30, kind: 'leafy', season: 'autumn' }, { ground: { size: 160, kind: 'snow' } })
@@ -160,4 +163,65 @@ describe('leafy trees', () => {
     for (const count of filled) expect(count / (side / 2) ** 2).toBeGreaterThan(0.3)
     expect(rim).toBe(0)
   })
+})
+
+test('shoots cover each height band and sector once, with a seeded order', () => {
+  const spread = (seed: number) => slots(8, (i) => chance(seed, i))
+  const bands = [0, 1, 2, 3, 4, 5, 6, 7]
+  const sectors = (seed: number) => spread(seed).map(({ angle }) => Math.floor(angle / 45))
+  expect(spread(3).map(({ t }) => Math.floor(t * 8))).toEqual(bands)
+  expect(sectors(3).sort()).toEqual(bands)
+  expect(sectors(3)).not.toEqual(sectors(4))
+  expect(spread(3)).toEqual(spread(3))
+})
+
+test('bark meets itself on a taper and keeps its scale along a bend', () => {
+  const wood = new Branches(true)
+  const color = new THREE.Color('#65503d')
+  const root = new THREE.Vector3()
+  const fork = new THREE.Vector3(0, 3, 0)
+  const tip = new THREE.Vector3(3, 7, 0)
+  wood.stem(
+    [
+      [root, 0.34],
+      [fork, 0.19],
+      [tip, 0.04],
+    ],
+    color,
+    6,
+  )
+  wood.limb(fork, tip, 0.05, 0.02, color, 5)
+  const { position, normal, uv } = wood.mesh(lib.bark()).geometry.attributes
+  expect(uv!.count).toBe(position!.count)
+  for (const [first, last, width, length] of [
+    [0, 6, 2.1, 0],
+    [7, 13, 2.1, 3],
+    [14, 20, 2.1, 8],
+    [21, 26, 0.7, 0],
+    [27, 32, 0.7, 5],
+  ] as const) {
+    for (const data of [position!, normal!]) {
+      expect(new THREE.Vector3().fromBufferAttribute(data, first)).toEqual(
+        new THREE.Vector3().fromBufferAttribute(data, last),
+      )
+    }
+    expect(uv!.getX(first)).toBe(0)
+    expect(uv!.getX(last)).toBeCloseTo(width)
+    expect(uv!.getY(last)).toBeCloseTo(length)
+  }
+})
+
+test('leafy trees keep only distant trunks in the untextured instances', () => {
+  const tree = { ...leafy.trees[0]!, kind: 'round' as const }
+  const place = { ...leafy, trees: [tree, { ...tree, at: [100, 100] as [number, number] }] }
+  const meshes = buildTrees(place, lib, tree.at)
+  const trunks = meshes.find((mesh) => mesh.material === lib.get('@paint')) as THREE.InstancedMesh
+  expect(trunks.count).toBe(1)
+  const host = { ...plain, leaves: () => lib.leaves() }
+  const painted = buildTrees(place, host, tree.at).find(
+    (mesh) => mesh.material === lib.get('@paint'),
+  ) as THREE.InstancedMesh
+  expect(painted.count).toBe(2)
+  expect(meshes.filter((mesh) => mesh.material === lib.bark())).toHaveLength(1)
+  expect(buildTrees(place, lib, false).some((mesh) => mesh.material === lib.bark())).toBe(false)
 })
