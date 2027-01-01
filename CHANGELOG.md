@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.39.0] - 2027-01-01
+
 - Real-world 3D neighborhood fidelity in [`formhouse/geo`](docs/geo.md), `formhouse/scenery`, and `formhouse/three`:
   - **Multi-part buildings & semantic facades** (`src/geo/house.ts`): `building.parts` now generate stepped upper floors and walls (towers, penthouses, adjoining wings) with roof-clearance-aware openings, multi-front corner facades, use-specific openings (commercial shopfronts, garages, churches, schools/offices, industrial clerestories), and exact orthogonal L/T/U/courtyard roof decomposition.
   - **3D rail tracks & explicit OSM street trees**: drawn layouts gain `layout.rails` (`RailTrack[]`) and `layout.trees` (`PlacedTree[]`), rendered in Three.js with raised ballast/sleepers/rails/overhead catenary masts (`rail`) or flush street-running rails (`tram`), and populated from Overpass `natural=tree` nodes (`GeoScene.treePoints`) and `GeoRailway` tracks.
