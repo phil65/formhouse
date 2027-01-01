@@ -75,6 +75,27 @@ export { type Decide, type PlaceAnswer, placeFrom, type PlaceFrom, type PlaceOpt
 export { homeFrom, type HomeFrom } from './sentence/home.js'
 export { roomFrom, type RoomFrom } from './sentence/room.js'
 export type { ChoiceQuestion, NoulQuestion, PlaceQuestion } from './sentence/asked.js'
+export {
+  type CompiledPlanPriors,
+  type CompiledUsePriors,
+  compilePlanPriors,
+  type CompilePriorsOptions,
+  compileUsePriors,
+  type ContextUsePrior,
+  isUsePriors,
+  ORIENTATION_SIDES,
+  type OrientationSide,
+  type PlanPriors,
+  planPriorsQuestions,
+  PLOT_CONTEXTS,
+  type PlotContext,
+  plotContext,
+  type RoomAdjacencyPrior,
+  type RoomLightPrior,
+  type UsePriors,
+  usePriorsQuestions,
+} from './priors/index.js'
+export { USE_NAMES, type UseName, USES, usesAt, type UsesSaid } from './uses.js'
 export { STOCK } from './stock.js'
 export { findInStock, type Meta, type StockItem, type StockWish } from '../meta.js'
 export type { Dice } from '../sandbox/dice.js'

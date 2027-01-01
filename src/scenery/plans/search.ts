@@ -1,6 +1,7 @@
 /** Compare divisions cheaply. Only the finalists need walls, furniture programs or a walk on a grid. */
 import type { Rect } from '../../house/schema.js'
 import { chance, cm } from '../dice.js'
+import type { KindName } from '../homes/kinds.js'
 import { BATH, DINING, KITCHEN, LIVING, STUDY } from '../insides/purpose.js'
 import { type Bay, type Border, HALL, type Layout, layoutOf, outside } from './borders.js'
 import { divideFloor, shellOf, type Shell } from './divide.js'
@@ -11,6 +12,8 @@ export interface Arrangement {
   order: Need[]
   doors: Border[]
   cost: number
+  /** Single-floor portion of compiled adjacency priors, swapped out for the house-wide term in `compare`. */
+  priorAdj?: number
 }
 export interface Choice {
   shell: Shell
@@ -58,6 +61,24 @@ function roomParts(brief: Brief, shell: Shell, n: Need, bay: Bay, hasHallDoor = 
     if (!faces.includes(brief.garden)) light += p === LIVING ? (brief.wishes.garden ? 18 : 4) : 1
     if (!faces.includes(brief.sun)) light += brief.wishes.sun ? 5 : 1
   }
+  const priors = brief.wishes.priors
+  if (priors) {
+    const kind = p.id as KindName
+    const emphasis = priors.sizeEmphasis?.[kind]
+    if (emphasis !== undefined && emphasis !== 1 && !brief.wishes.sizes?.[n.id]) {
+      const clamped = Math.max(0.6, Math.min(1.5, emphasis))
+      const aimed = target * clamped
+      if (clamped > 1 && size < aimed) sizes += (clamped - 1) * 8 * ((aimed - size) / target) ** 2
+      else if (clamped < 1 && size > aimed) sizes += (1 - clamped) * 8 * ((size - aimed) / target) ** 2
+    }
+    for (const pref of priors.orientation ?? []) {
+      if (pref.kind !== kind || !pref.weight) continue
+      const targetSide = pref.side === 'garden' ? brief.garden : pref.side === 'sun' ? brief.sun : 0
+      const delta = (Math.abs(pref.weight) / 100) * 12
+      if (pref.weight > 0 && !faces.includes(targetSide)) light += delta
+      else if (pref.weight < 0 && faces.includes(targetSide)) light += delta
+    }
+  }
   return { sizes, shape, light, ways, dark, narrow }
 }
 
@@ -67,6 +88,7 @@ interface FloorScore {
   light: number
   ways: number
   neighbours: number
+  priorAdj: number
   stack: number
   dark: string[]
   narrow: string[]
@@ -89,6 +111,7 @@ function floorParts(
     light = 0,
     ways = 0,
     neighbours = 0,
+    priorAdj = 0,
     stack = 0
   const dark: string[] = []
   const narrow: string[] = []
@@ -131,13 +154,68 @@ function floorParts(
         if (i >= 0 && j >= 0 && (key === 'near' ? !adjacent(i, j) : layout.borders.some((s) => joins(s, i, j))))
           neighbours += 65
       }
+    for (const {
+      pair: [ka, kb],
+      weight,
+    } of brief.wishes.priors?.adjacency ?? []) {
+      if (!weight) continue
+      const as = order.flatMap((n, i) => (n.purpose.id === ka ? [i] : []))
+      const bs = order.flatMap((n, i) => (n.purpose.id === kb ? [i] : []))
+      if (!as.length || !bs.length) continue
+      const penalty = (Math.abs(weight) / 100) * 30
+      if (weight > 0) {
+        if (!as.some((i) => bs.some((j) => i !== j && adjacent(i, j)))) priorAdj += penalty
+      } else if (as.some((i) => bs.some((j) => i !== j && layout.borders.some((s) => joins(s, i, j))))) {
+        priorAdj += penalty
+      }
+    }
+    neighbours += priorAdj
   }
   for (const s of doors) {
     if (s.before < 0 || s.after < 0) continue
     ways += distance(bays[s.before]!.box, bays[s.after]!.box) * 0.28
     if (!order[s.before]!.day || !order[s.after]!.day) ways += 2
   }
-  return { sizes, shape, light, ways, neighbours, stack, dark, narrow }
+  return { sizes, shape, light, ways, neighbours, priorAdj, stack, dark, narrow }
+}
+
+/** House-wide evaluation of compiled `priors.adjacency`, shared by complete search ranking and `scoreChoice`. */
+function houseAdjacencyPriorCost(brief: Brief, floors: readonly { layout: Layout; order: Need[] }[]): number {
+  const list = brief.wishes.priors?.adjacency
+  if (!list?.length) return 0
+  const adjacent = (level: number, i: number, j: number) => floors[level]!.layout.links.some((s) => joins(s, i, j))
+  let neighbours = 0
+  for (const {
+    pair: [ka, kb],
+    weight,
+  } of list) {
+    if (!weight) continue
+    const as = floors.flatMap((fl, level) =>
+      fl.order.flatMap((n, index) => (n.purpose.id === ka ? [{ level, index }] : [])),
+    )
+    const bs = floors.flatMap((fl, level) =>
+      fl.order.flatMap((n, index) => (n.purpose.id === kb ? [{ level, index }] : [])),
+    )
+    if (!as.length || !bs.length) continue
+    const penalty = (Math.abs(weight) / 100) * 30
+    if (weight > 0) {
+      const touches = as.some((a) =>
+        bs.some((b) => a.level === b.level && a.index !== b.index && adjacent(a.level, a.index, b.index)),
+      )
+      if (!touches) neighbours += penalty
+    } else {
+      const shares = as.some((a) =>
+        bs.some(
+          (b) =>
+            a.level === b.level &&
+            a.index !== b.index &&
+            floors[a.level]!.layout.borders.some((s) => joins(s, a.index, b.index)),
+        ),
+      )
+      if (shares) neighbours += penalty
+    }
+  }
+  return neighbours
 }
 
 /** Shared house-wide costs: circulation share, target area deviation, and stacked walls across storeys. */
@@ -221,7 +299,7 @@ function judge(brief: Brief, shell: Shell, layout: Layout, order: Need[], below?
   const cost = invalid
     ? Infinity
     : (doors ? 0 : 10000) + part.sizes + part.shape + part.light + part.ways + part.neighbours + part.stack
-  return { layout, order, doors: doors ?? [], cost }
+  return { layout, order, doors: doors ?? [], cost, priorAdj: part.priorAdj }
 }
 
 function arrange(brief: Brief, shell: Shell, layout: Layout, list: Need[], below?: Arrangement) {
@@ -243,12 +321,13 @@ function arrange(brief: Brief, shell: Shell, layout: Layout, list: Need[], below
 
 /** How much inner wall has another under it, and how much of the house is hall and landing. */
 function compare(brief: Brief, shell: Shell, floors: Arrangement[]): Choice {
-  const own = floors.reduce((sum, { cost }) => sum + cost, 0)
+  const own = floors.reduce((sum, { cost, priorAdj = 0 }) => sum + cost - priorAdj, 0)
+  const priorAdj = houseAdjacencyPriorCost(brief, floors)
   const whole = houseParts(
     brief,
     floors.map(({ layout }) => layout),
   )
-  return { shell, floors, cost: own + whole.sizes + whole.ways + whole.stack }
+  return { shell, floors, cost: own + priorAdj + whole.sizes + whole.ways + whole.stack }
 }
 
 /** Slide one partition. Every room ending on it has to follow. Outer walls and the stairwell stay. */
@@ -378,6 +457,7 @@ export function scoreChoice(
       )
         neighbours += 65
     }
+  neighbours += houseAdjacencyPriorCost(brief, floors)
 
   const whole = houseParts(
     brief,
