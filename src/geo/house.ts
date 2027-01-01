@@ -1,9 +1,10 @@
 /** Convert a normalized GeoBuilding into a validated formhouse House with OBB alignment, roofs and heuristic facades. */
 import { floorElevation, hasFloorAbove, wallJunctions, wallPoint } from '../house/plan.js'
 import { roofAt } from '../house/roof.js'
-import type { Floor, House, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
+import type { Floor, House, HouseObject, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
 import { PLINTH, SLAB } from '../house/schema.js'
-import * as fronts from './fronts/index.js'
+import { faceWall, frontOf } from './facade.js'
+import { byWall } from './fronts/tenants.js'
 import {
   classifyBuildingUse,
   closestOnSegment,
@@ -908,6 +909,7 @@ function makeRoof(
 function resolveStoreys(
   building: Pick<GeoBuilding, 'height' | 'eaves' | 'floors' | 'roof'>,
   defaultStoreyHeight: number,
+  defaultStoreys = 2,
 ): { count: number; storeyHeight: number; eaves: number } {
   const roofType = building.roof?.type
   const isFlat = roofType === 'flat'
@@ -929,7 +931,7 @@ function resolveStoreys(
   if (count === undefined && eaves !== undefined) {
     count = Math.max(1, Math.round(eaves / defaultStoreyHeight))
   }
-  count = clamp(count ?? 2, 1, 18)
+  count = clamp(count ?? defaultStoreys, 1, 18)
 
   let storeyHeight: number
   if (eaves !== undefined) {
@@ -1275,7 +1277,8 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   if (cleanedLocal.length < 3) return skip('fewer than three corners after rounding')
   const mainRect = pointsBounds(cleanedLocal)
 
-  const initialStoreys = resolveStoreys(building, storeyDefault)
+  const front = frontOf(building.use)
+  const initialStoreys = resolveStoreys(building, storeyDefault, front.defaultStoreys)
   const resolvedParts = resolveParts(
     building,
     rotation,
@@ -1345,40 +1348,35 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   }
 
   const { count: baseFloorCount, storeyHeight, eaves: baseEaves } = baseStoreys
-  const front = fronts[classifyBuildingUse(building.use)]
-  const makeWallOpenings = (
-    id: string,
-    length: number,
-    storey: number,
-    height: number,
-    isFront: boolean,
-    isStreet: boolean,
-  ) =>
-    length < 1.8 || height < 1.5
-      ? []
-      : front.make({ id, length, storey, height, isFront, isStreet, name: building.name, seed: index }).openings
   const addOpenings = options.openings !== false
-
+  const tenants = byWall(building.tenants, edgeWorld, streetFacing)
+  const objects: HouseObject[] = []
+  const facade = { building, front, objects }
   const floors: Floor[] = []
   for (let f = 0; f < baseFloorCount; f++) {
     const floorId = f === 0 ? 'ground' : `floor-${f}`
     const walls: Wall[] = cleanedLocal.map((from, i) => {
       const to = cleanedLocal[(i + 1) % cleanedLocal.length]!
       const wallId = `${floorId}-w${i + 1}`
-      const len = dist(from, to)
-      const openings =
-        addOpenings && !shared[i]
-          ? makeWallOpenings(wallId, len, f, storeyHeight, i === primaryEdge, streetFacing.has(i))
-          : []
-      return {
+      const wall: Wall = {
         id: wallId,
         from,
         to,
         thickness: wallThickness,
         exterior: true,
         surface: wallSurface,
-        openings,
+        openings: [],
       }
+      if (addOpenings && !shared[i])
+        faceWall(wall, facade, {
+          storey: f,
+          height: storeyHeight,
+          lift: roundCm(PLINTH + f * (storeyHeight + SLAB)),
+          isFront: i === primaryEdge,
+          isStreet: streetFacing.has(i),
+          places: f === 0 ? tenants.get(i) : undefined,
+        })
+      return wall
     })
     floors.push({
       id: floorId,
@@ -1475,19 +1473,24 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
               const segLen = dist(segFrom, segTo)
               if (segLen < 0.12) continue
               const wallId = segments.length === 1 ? `${partPrefix}-w${i + 1}` : `${partPrefix}-w${i + 1}-${segIdx + 1}`
-              const openings =
-                addOpenings && seg.exterior && !partShared[i] && partClearance >= 1.1
-                  ? makeWallOpenings(wallId, segLen, floorIndex, partClearance, false, partFacings.streetFacing.has(i))
-                  : []
-              walls.push({
+              const wall: Wall = {
                 id: wallId,
                 from: segFrom,
                 to: segTo,
                 thickness: wallThickness,
                 exterior: seg.exterior,
                 surface: partInfo.wallSurface,
-                openings,
-              })
+                openings: [],
+              }
+              if (addOpenings && seg.exterior && !partShared[i])
+                faceWall(wall, facade, {
+                  storey: floorIndex,
+                  height: partClearance,
+                  lift: floorBottom,
+                  isFront: false,
+                  isStreet: partFacings.streetFacing.has(i),
+                })
+              walls.push(wall)
             }
           }
 
@@ -1575,7 +1578,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     materials: {},
     floors,
     roofs,
-    objects: [],
+    objects,
   }
 
   clampOpeningsToRoofs(house)

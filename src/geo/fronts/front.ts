@@ -1,7 +1,7 @@
 import type { Opening, Part } from '../../house/schema.js'
 import { clamp, roundCm } from '../project.js'
 
-/** One stretch of a wall. From its left end as seen from outside, x runs right, y into the house and z up from this floor. */
+/** One stretch of a wall. Openings start at the left. Parts start at the centre of the outside face, x right, y in and z up. */
 export interface Stretch {
   id: string
   length: number
@@ -15,6 +15,8 @@ export interface Stretch {
 
 export interface Front {
   is: readonly string[]
+  shop?: boolean
+  defaultStoreys?: number
   make(at: Stretch): { openings: Opening[]; parts?: Part[] }
 }
 
