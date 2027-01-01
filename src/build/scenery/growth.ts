@@ -7,7 +7,7 @@ import type { Grown, Tree } from '../../scenery/schema.js'
 import { HABITS, type Growth } from '../../scenery/species.js'
 import { PAINT } from '../materials.js'
 import type { Materials } from '../types.js'
-import { Branches, type Point, out, up } from './branches.js'
+import { Branches, type Point, out, slots, up } from './branches.js'
 import { undergrowth, canes, fronds, ribs, whorls } from './shoots.js'
 
 export interface Plant {
@@ -69,10 +69,9 @@ function tuft({ wood, sprays, leaves, roll }: Plant, p: Point, r: number, h: num
 function hanging(plant: Plant, p: Point, r: number, drop: number, id: number) {
   const { wood, leaves, roll, root, close } = plant
   const n = close ? 15 : 5
-  for (let i = 0; i < n; i++) {
-    const a = i * 137.5
+  for (const [i, { t, angle: a }] of slots(n, (j) => roll(id, 160 + j)).entries()) {
     const top = out(p, a, r * 0.73)
-    const length = Math.min(top.y - root.y - 0.18, drop) * (0.45 + roll(id, 120 + i) * 0.55)
+    const length = Math.min(top.y - root.y - 0.18, drop) * (0.45 + t * 0.55)
     const end = out(top, a, r * 0.16, -length)
     const width = r * (close ? 0.084 : 0.21)
     const side = a + roll(id, 140 + i) * 90
@@ -153,10 +152,9 @@ function spreading(plant: Plant, habit: Growth & { form: 'fork' }) {
     tuft(plant, tip, wide, wide * habit.loft, id)
     if (habit.trail) hanging(plant, tip, wide, (height * habit.trail) / habit.height, id)
   }
-  const count = 8
-  for (let i = 0; i < count; i++) {
-    const t = i / count
-    const a = angle + i * 137.5 + roll(4, i) * 35
+  for (const [i, slot] of slots(8, (j) => roll(4, j)).entries()) {
+    const t = slot.t
+    const a = angle + slot.angle
     const from = fork.clone().lerp(leader, t * (0.44 + 0.49 * s))
     const length = (radius - r) * (1 - t * t * 0.61) * (0.86 + 0.27 * roll(5, i))
     const lift = Math.min(depth * (1 - t * 0.9), (length * s) / c)

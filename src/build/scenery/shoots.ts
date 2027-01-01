@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { towards } from '../../scenery/dice.js'
 import { BRUSH, type Brush, type Growth } from '../../scenery/species.js'
-import { type Branches, out, type Point, up } from './branches.js'
+import { type Branches, out, type Point, slots, up } from './branches.js'
 import type { Plant } from './growth.js'
 
 /** A folded spray with a ridge down the middle. */
@@ -27,10 +27,10 @@ export function whorls(plant: Plant, habit: Growth & { form: 'whorl' }) {
   for (let i = 0; i < habit.tiers; i++) {
     const t = i / habit.tiers
     const width = radius * (1 - t) * (1 + 4 * t * (habit.middle - 0.5))
-    const bough = root.clone().add(up(start + i * step))
-    const many = 7
-    for (let k = 0; k < many; k++) {
-      const a = angle + i * 113 + (k * 360) / many + roll(i, k) * 13
+    const turn = angle + roll(i, 30) * 360
+    for (const [k, slot] of slots(7, (j) => roll(i, 31 + j)).entries()) {
+      const bough = root.clone().add(up(start + (i + (slot.t - 0.5) * 0.45) * step))
+      const a = turn + slot.angle
       const length = width * (0.78 + 0.31 * roll(i, k + 10))
       const rise = Math.min(height + root.y - bough.y, (length * s) / c)
       const end = out(bough, a, length, rise)
@@ -96,10 +96,10 @@ export function fronds(plant: Plant) {
     const r = trunk * (1 - 0.45 * t)
     wood.limb(stem(i ? t : -0.04), stem((i + 1) / n), r, r * (close ? 1.12 : 0.94), bark, close ? 9 : 6, true)
   }
-  for (let i = 0; i < 17; i++) {
-    const a = angle + i * 137.5
+  for (const [i, slot] of slots(17, (j) => roll(20, j)).entries()) {
+    const a = angle + slot.angle
     const long = radius * (0.78 + roll(i) * 0.27)
-    const rise = (height - start) * (0.35 + (1.6 * i) / 17)
+    const rise = (height - start) * (0.35 + 1.6 * slot.t)
     const at = (t: number) => out(stem(1), a, long * t, 2 * rise * t - (rise + long * 0.6) * t * t * t)
     const cuts = close ? 11 : 4
     for (let j = 0; j < cuts; j++) {

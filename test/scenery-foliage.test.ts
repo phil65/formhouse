@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary } from '../src/build/index.js'
 import { paintLeaves } from '../src/build/leaves.js'
-import { Branches } from '../src/build/scenery/branches.js'
+import { chance } from '../src/scenery/dice.js'
+import { Branches, slots } from '../src/build/scenery/branches.js'
 import { fronds } from '../src/build/scenery/shoots.js'
 import type { Materials } from '../src/build/types.js'
 import {
@@ -160,4 +161,14 @@ describe('leafy trees', () => {
     for (const count of filled) expect(count / (side / 2) ** 2).toBeGreaterThan(0.3)
     expect(rim).toBe(0)
   })
+})
+
+test('shoots cover each height band and sector once, with a seeded order', () => {
+  const spread = (seed: number) => slots(8, (i) => chance(seed, i))
+  const bands = [0, 1, 2, 3, 4, 5, 6, 7]
+  const sectors = (seed: number) => spread(seed).map(({ angle }) => Math.floor(angle / 45))
+  expect(spread(3).map(({ t }) => Math.floor(t * 8))).toEqual(bands)
+  expect(sectors(3).sort()).toEqual(bands)
+  expect(sectors(3)).not.toEqual(sectors(4))
+  expect(spread(3)).toEqual(spread(3))
 })

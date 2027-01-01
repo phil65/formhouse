@@ -10,6 +10,19 @@ export function out(p: Point, angle: number, radius: number, rise = 0) {
   return new THREE.Vector3(p.x + c * radius, p.y + rise, p.z + s * radius)
 }
 
+/** One shoot per height band and per sector, in unrelated orders. */
+export function slots(count: number, roll: (i: number) => number) {
+  const sectors = Array.from({ length: count }, (_, i) => i)
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(roll(i) * (i + 1))
+    ;[sectors[i], sectors[j]] = [sectors[j]!, sectors[i]!]
+  }
+  return sectors.map((sector, i) => ({
+    t: (i + roll(count + i)) / count,
+    angle: ((sector + 0.25 + 0.5 * roll(2 * count + i)) * 360) / count,
+  }))
+}
+
 export class Branches {
   readonly positions: number[] = []
   readonly colors: number[] = []
