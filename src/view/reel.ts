@@ -355,7 +355,24 @@ export class Reel {
     const { seconds, house, sunAt } = this.rehearsal
     let starry = hasStars(house.scene, sunAt(seconds))
     // Every look anything has during the film is built now; the sky's light only once at the start.
-    for (let time = 0; time <= seconds; time += 0.25) {
+    const keys = new Set([0, seconds])
+    for (const channels of this.rehearsal.changing.values())
+      for (const property of ['season', 'on', 'color', 'hour', 'month'] as const)
+        for (const { steps } of channels.get(property) ?? [])
+          for (const { arrives, leaves } of steps) {
+            keys.add(clamp(arrives, 0, seconds))
+            keys.add(clamp(leaves, 0, seconds))
+          }
+    // Between keys even two short changes can overlap. Keep sampling the moving sun as well.
+    const times = new Set<number>()
+    let last = 0
+    for (const time of [...keys].sort((a, b) => a - b)) {
+      times.add((last + time) / 2)
+      times.add(time)
+      last = time
+    }
+    for (let time = 0; time < seconds; time += 0.25) times.add(time)
+    for (const time of times) {
       this.#setLight(time, time === 0)
       this.#setPieces(time)
       for (const piece of this.#dynamic) this.#buildBetween(piece, time)
@@ -365,8 +382,8 @@ export class Reel {
     // Surfaces nobody has seen yet would be painted bit by bit.
     finishPainting()
     const fades = (id?: string) => id !== undefined && this.rehearsal.changing.get(id)?.has('opacity')
-    const changing = this.#dynamic.flatMap(({ id, ceilingOf, looks }) =>
-      looks.size > 1 || fades(id) || fades(ceilingOf) ? [...looks.values()] : [],
+    const changing = this.#dynamic.flatMap(({ id, ceilingOf, door, looks }) =>
+      looks.size > 1 || door || fades(id) || fades(ceilingOf) ? [...looks.values()] : [],
     )
     // Only a picture has the card really get everything ready; of that a dot is enough.
     const { renderer } = this.lender

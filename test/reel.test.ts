@@ -785,3 +785,28 @@ test('prepare builds every look, also of two changes that overtake each other be
   expect(looks()).toEqual(ready)
   film.dispose()
 }, 30_000)
+
+for (const [what, keys] of [
+  ['living-lamp', [{ on: false }, { on: true, seconds: 0.1 }, { on: false, seconds: 0.1 }]],
+  ['front-door', [{ open: 0 }, { open: 1, seconds: 1, ease: 'linear' }]],
+] as const) {
+  test(`prepare draws the materials needed at 0.1 s for ${what} and what hangs on it`, () => {
+    const { reel, state } = stage()
+    const film = reel([[{ focus: 'house' }, { seconds: 1 }]], { things: [{ what, keys }] })
+    const ready = new Set<THREE.Material>()
+    let preparing = true
+    let fresh = 0
+    state.render = (scene) => {
+      scene.traverseVisible((node) => {
+        if (!(node instanceof THREE.Mesh)) return
+        if (preparing) ready.add(node.material)
+        else if (!ready.has(node.material)) fresh++
+      })
+    }
+    film.prepare()
+    preparing = false
+    film.draw(0.1, FRAME)
+    expect(fresh).toBe(0)
+    film.dispose()
+  }, 30_000)
+}
