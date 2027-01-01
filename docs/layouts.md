@@ -47,8 +47,8 @@ layout:
 - `houses` is 0 to 200. Laid-out towns default to 90, drawings to all open plots up to 100. If there are too few
   plots you get what fits and a warning. A small ground or a style with large houses can make a big difference.
 - To keep a plan, replace the `layout` field in the same scenery with `freezeLayout(grown)`. It includes the plots and
-  the canals and streets before natural water cuts them, so the same water can form the same bridges and jetties again. Remove `plots`
-  to have the place find new plots after moving a street. This works for the `layout` field only.
+  the canals and streets before natural water cuts them, so the same water can form the same bridges and jetties again.
+  To find new ordinary plots after moving a street, remove `plots` only from a drawing without free houses. This works for the `layout` field only.
   `freezeScenery` keeps the houses themselves.
 
 ## The data
@@ -102,6 +102,35 @@ The first way in the list has first choice at a corner, or the lower way on a hi
 open places and sites, and the full rectangle against other plots. Plots face the local direction of the way. Near the
 market, Fachwerk houses fill the width with short eaves. Further out, gaps, plot widths and setbacks grow.
 For each front the shorter walk via either end of its segment counts, starting anywhere on the market.
+
+## Free plots
+
+When the position of a finished house is known, put it in `changes` under the plot id with `inPlot: true`.
+For example, these are the two entries for a hall in an existing drawing. Replace the abbreviated house
+with the finished one.
+
+```yaml
+layout:
+  plots:
+    - { id: hall, free: true, at: [24, 8], rotation: 30, half: [8, 5], height: 2 }
+changes:
+  hall: { inPlot: true, house: { ... } }
+```
+
+The local point `[8, 5]` of the house goes at `[24, 8]` on the map. Give the rotation in degrees and the
+height in metres. The two halves may each reach 200 m. Leave `way` out. Free houses stand independently
+of `layout.houses` and appear in order of distance from the middle, then id. A drawing can mix them with
+ordinary plots. Keep the whole ordinary garden, sites and bridge decks clear of the free house.
+
+Ground rooms, the full thickness of outside walls and shell parts touching the ground determine the
+occupied ground. A court stays open. The ground must fit strictly inside the square. A centre line through
+a house or two houses overlapping by more than half a metre gives a warning. A street, stair, open place
+or quay ends at the outline and resumes on the other side. There is no terrace or door ramp. On sloping
+ground expect exposed masonry below the downhill wall and higher ground against the uphill wall.
+
+`grown.regions` gives the pieces and exposed edges. On this ground `heightAt`, `landAt` and `standAt`
+return the plot height. The smallest occupied region wins where two overlap. `freezeLayout` keeps `free`.
+Setting `changes: { hall: none }` removes the house and frees its ground.
 
 ## The old town
 
@@ -183,7 +212,7 @@ layout:
 
 - Give up to 32 canals, each with its own id, a centre line of 2 to 80 points (320 altogether) and a width of
   2 to 60 m. Keep the banks from folding over at a bend. Canals may meet or cross. Where they join, the water
-  is open. Leave the market, other open places, sites and plots on dry land.
+  is open. Leave the market, other open places, sites and ordinary plots on dry land. A free house can reach into a bank.
 - `until: sea` or `until: river` continues the last reach straight into that water once its course is known.
   Include it in `water` and leave room for it beyond the end of the line. `freezeLayout` keeps the original line.
 - Cross straight, with land for the bridge at either end and at most 95 m over water. Here Broad gets

@@ -1,19 +1,21 @@
 # Surveyed buildings stand where they are
 
-Design, 2027-01-01, second version after reviews by Gemini 4 Neon and GPT-6.3 Astra. Not built yet. Background: #218 with its two comments,
-#213, #217, #215; #230 (slopes) and the shells of `src/geo/shell.ts` come before this.
+Built 2027-01-01 after reviews by Gemini 4 Neon and GPT-6.3 Astra.
+See [drawing a free plot](layouts.md#free-plots) and [geographic imports](geo.md#where-the-buildings-stand).
+The background is in #218, #213, #217, #215, #230 and the shells of `src/geo/shell.ts`.
 
-## The problem
+## Before free plots
 
-`buildGeoScenery` places 513 of the 1289 buildings that touch the 16 evaluation places (40 %). It says: 381 on a street or square, 209 no
-street beside it, 162 overlaps another, 11 could not be built, 8 on a railway, 5 beyond the edge.
+`buildGeoScenery` placed 513 of the 1289 buildings touching the 16 evaluation places (40 %). It rejected
+381 on a street or square, 209 without a street beside them, 162 overlapping another plot, 11 that could
+not be built, 8 on a railway and 5 beyond the edge.
 
-The map itself has few conflicts. Of 1289 outlines, the source's ways leave 1053 (82 %) alone, 140 have an edge under them by less than a quarter of
-the way's width, 52 more than that, 44 a centre line through them. After our own preparation of the ways 37 have a centre line through them,
-**21 of these only that of the `Square Link` we add ourselves**.
+The source ways left 1053 outlines (82 %) alone. Their edges extended under 140 buildings by less than a quarter
+of the way's width and under another 52 by more. Centre lines crossed 44 outlines. After street preparation 37
+outlines had centre lines through them. For 21 of these the only line was the `Square Link` the importer added.
 
-We lose buildings because a `Plot` is a parcel of a made-up town: a rectangle, free of everything, with its front at a street. The three
-gates are serial, so loosening one moves the loss to the next. With all three open 1275 buildings (98.9 %) have their ground inside the place.
+A plot was a rectangular parcel with its front at a street. Requiring a clear rectangle, a street in reach
+and separation from other parcels ruled out most buildings. Removing any one check left the others in the way.
 
 ## The decision
 
@@ -29,13 +31,14 @@ changes:
   bldg-dom: { name: Kölner Dom, inPlot: true, house: { ... } }
 ```
 
-- `free` needs a finished house with `inPlot`; else it is a fault. The outline is not written down a second time.
+- `free` requires a finished house with `inPlot`. The house gives the outline.
 - `half` belongs to the coordinates of the house and stays what it is. Bounds for quick tests are worked out apart from it. Up to 200.
-- No `way` on a free plot: a fault in the first version. An address for display can come later, under another name.
-- Free houses always stand. They don't count in `houses` and take none from the ordinary ones, as landmarks do. The importer asks for 0 ordinary
-  houses. Limit: `MOST_CHANGES` (300) for all changes; if a map has more, those nearest to the middle, the others are reported.
+- No `way` on a free plot. Giving one is a fault. An address for display can come later, under another name.
+- Free houses with a valid change always stand. They take none of the ordinary `houses` count. The importer
+  asks for 0 ordinary houses. When a map exceeds `MOST_CHANGES` (300), it keeps the houses nearest the middle
+  and reports the others.
 - `changes: { id: 'none' }` takes the house away and its ground with it.
-- Also for a house set by hand in a drawn layout.
+- The same rules apply to a house placed by hand in a drawing.
 
 ## The occupied ground
 
@@ -45,9 +48,9 @@ One function gives it for the checker, growing, drawing, walking and everything 
 - The region is the union of ground rooms, outside walls and, for shells, the parts that stand on the ground. A part that hangs in the air is not in
   it. Separate pieces and courts stay open.
 - It has the outer edges (the pieces of edge with nothing of the region beyond them) and convex pieces for cutting. No overlapping walls and caps inside.
-- It is read from the house **after** the changes by hand that alter its shape, once, before checking and growing. A turned or moved shell so
-  has the right ground at once, and freezing changes nothing.
-- No usable ground: a fault; the importer reports the building.
+- Checking and growing share the regions of a layout. They follow the house **after** any changes by hand
+  that alter its shape, including moving or turning a shell. Freezing preserves the result.
+- A house without usable ground is a fault. The importer reports the building.
 
 ### Cutting instead of digging
 
@@ -76,12 +79,12 @@ plinth is above that on level ground.
 | street in reach, edge of a way, open place, canal or rail | nothing |
 | centre line of a way, rail or canal through the region | warning with both ids |
 | another free plot | warning when they go into each other by more than 0.5 m, measured as depth |
-| an ordinary plot with its garden, a site, a landing of a bridge | error at the ordinary one, whatever the order in the file |
+| an ordinary plot with its garden, a site, any part of a bridge deck | error at the ordinary one, whatever the order in the file |
 | sea, lake, river | error if somebody set both; made-up water gives way before (below) |
 | edge of the ground | error |
 | ids of things outside (`isThingId`) | error, as for ways |
 
-`placedFaults` makes every fault fatal today. Faults get a `code`, `id`, `other` and a severity; warnings let a place grow.
+Placement faults carry a `code`, the affected `id`, the `other` id for a conflict and a severity. Warnings let a place grow.
 
 ## Who reads a plot
 
@@ -92,7 +95,7 @@ point or box with the occupied ground, which is the rectangle for an ordinary pl
 | --- | --- |
 | `layouts/network.ts` `walksFrom`, `inWalkingOrder`, `order.ts` | its own order, by distance from the middle, then id; it forces no way to be laid |
 | `outside/gardens.ts`, `greens.ts`, `frontsOf`, door ramps | nothing of it |
-| `outside/around.ts`, `site.ts`, `things.ts`, parked cars, `trees.ts`, `planting.ts`, `land.ts`, `meadow.ts`, `lawn.ts` | keep clear of the ground. A shell has no walls or rooms: today lamps and grass would stand in the cathedral |
+| `outside/around.ts`, `site.ts`, `things.ts`, parked cars, `trees.ts`, `planting.ts`, `land.ts`, `meadow.ts`, `lawn.ts` | keep clear of the ground. The ground also covers shells with no walls or rooms |
 | lamps and avenue trees of a way, its width as drawn (`things.ts` `lastHouse`, `streets.ts` `pathsOf`) | a way with a width or kind from the file keeps both, houses at it or not |
 | `plots.ts` `factsOf`, `plotAt`, `bends.ts` | the ground, not the rectangle; `plotAt`: inside first, then the nearest |
 | `topology.ts`, `describe.ts`, `measure.ts` | counted as a house by itself, in no street's row and not at the square |
@@ -103,16 +106,21 @@ point or box with the occupied ground, which is the rectangle for an ordinary pl
 
 ## The importer
 
-- `attachPlotToStreet` and what serves only it go: insets, front yards, trimmed entrance paths, tests without rails.
-- **The square a map hasn't got** is put at a way, on a spot clear of buildings, so that it needs no `Square Link`. If there is none, the spot with
-  the least of them. Made-up streets through the place only when there is no way at all, clear of buildings as far as possible.
+- The importer no longer calls `attachPlotToStreet`, insets the plot, adds a front yard, trims an entrance path
+  or retries without rails.
+- A missing square goes beside a way, preferably clear of buildings, so that it needs no `Square Link`.
+  Otherwise the importer chooses the spot with the fewest conflicts. Only a map without a usable way gets
+  a made-up street, clear of buildings as far as possible.
 - **Open places with buildings on them stay.** Their paving is cut out like the rest.
-- **Made-up water** (`sea`, `river`, `lake` words) knows the free ground before it chooses its place (`basinOf`, `core`). If it finds none it is left out with
+- For **made-up water** (`sea`, `river`, `lake`), `basinOf` rejects candidates that would cover a free house
+  or put a bridge through it. If none fits, the importer leaves it out with
   `water: 'none'` and a warning.
-- A canal is dropped only if a road at the crossing itself is too high, and that is reported.
-- Flattened ways: buildings with a `ground` of their own keep it relative to each other, and it is reported.
+- A high road rules out a canal only at the crossing itself. A canal still needs simple banks clear of open places and room
+  for a straight bridge with dry landings. An invalid crossing can cost the side paths that end in the water if every other way stays
+  connected. Otherwise it costs the canal. The importer warns with the ids. A house on a surviving bridge deck is reported as unplaced.
+- On flattened ways buildings with a `ground` of their own keep it relative to each other within the height limits. The importer reports this.
 - The loop that repairs reads codes and ids, looks again after each change, and returns what is left.
-- Widths stay as they are, guessed or not.
+- A conflict with a building never changes a way's width.
 - Every source building has one outcome: placed, absorbed into another (shells), or not placed with its reason. `GeoImportResult.buildings` has them;
   the stats and the warning are made from it. Ids are given out before sorting and leaving out.
 
@@ -133,7 +141,7 @@ point or box with the occupied ground, which is the rectangle for an ordinary pl
 - **Digging the land for each house** (as for ordinary plots): trenches uphill, and neighbours of unequal height spoil each other's ground.
 - **Narrowing ways**: one width for a whole street makes it as thin as its tightest spot.
 
-## When it is done
+## Acceptance criteria
 
 1. At least 95 % of all 1289 buildings grow as themselves at their source positions, without stand-ins. At every place at least 95 % of the buildings
    that could be converted and have their ground inside the square must stand. Count by source id after growing. A building touches when its outline
@@ -145,13 +153,48 @@ point or box with the occupied ground, which is the rectangle for an ordinary pl
 6. Import, grow, draw, triangles and memory for Amsterdam and Tokyo before and after. More than in proportion to the houses: stop and look.
 7. Pictures of Cologne, Rothenburg, Tokyo, Venice and Hallstatt.
 
-## Steps, one commit each
+## Measurements
 
-1. Faults with codes and severities; one outcome for each building; the evaluation counts as above. What is placed doesn't change.
-2. `free` in the format, its checks, the occupied ground and its edges, changes by hand before it. Small hand-drawn places: mixed plots in both orders,
-   a court, a shell, unequal neighbours, freezing and back.
-3. The ground: cutting, masonry, heights, walking. Hand-drawn places: a sloping road through a lower room, a corner at a canal, a square, row houses
-   on a hill. Pictures of each. **Then a look from outside before going on**: if cutting doesn't hold, the design is wrong here.
-4. The other readers.
-5. The importer; what it doesn't need any more goes; evaluation, pictures, costs, milestone.
-6. `docs/geo.md`, `docs/layouts.md`; this page says what was built.
+The cached 16 places grew 1275 of 1289 source buildings (98.9 %) on both runs. Every eligible building stood at every
+place. Eleven failed the unchanged conversion limits and three extended beyond the edge. The evaluation records
+each source id and reason. One source inside the cathedral counts with its host. The old importer grew 513 on
+flat land and 549 on the slope. All 16 graded imports kept varying way levels.
+
+| Across the 16 places | Flat before → after | Sloped before → after |
+| --- | ---: | ---: |
+| Ways including synthetic ones | 374 → 400 | 374 → 410 |
+| Canals | 9 → 12 | 6 → 8 |
+| Open places | 85 → 86 | 85 → 86 |
+| Trees after growth | 1429 → 1627 | 1469 → 1654 |
+| Of those, explicit map trees | 268 → 251 | 268 → 251 |
+
+The totals hide local losses. In flat Hallstatt some paths end in a canal without room for a bridge.
+San Francisco kept ten ways but its measured drivable length fell from 94 % to 86 % of the source length.
+The old count included 58.1 m of invented link and the 47.2 m of Southard Place it connected. The new
+square anchors two footpaths instead.
+
+In Munich-Bogenhausen 31 formerly accepted tree points conflict with the ground of the new houses.
+One tree in Tübingen also conflicts with a building. One in San Francisco is too close to a way.
+More trees fit in Cologne-Südstadt and Barcelona.
+
+A separate check intersected 917060 flat and 939616 graded surface triangles with the occupied ground from the floor
+up to 2.5 m above it, allowing 0.025 mm inward for rounding. None entered. Both ends of every exposed edge had
+masonry from plot height to below the lowest land or canal bed. The five comparisons without free plots
+(village, city, drawing, canal, graded drawing) matched `a6918fe` in grown data and vertex and index arrays.
+
+On this machine, median times in three alternating flat runs were as follows. Drawing measures building
+the three.js scene. Peak resident memory was measured separately in fresh processes.
+
+| Place | Import (ms) | Grow (ms) | Draw (ms) | Triangles | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Amsterdam | 1003 → 1139 | 716 → 1233 | 2146 → 3188 | 370206 → 352123 | 478 → 497 |
+| Tokyo-Yanaka | 398 → 621 | 135 → 433 | 448 → 1535 | 181067 → 248877 | 298 → 367 |
+
+Machine load varied. In both places the combined time grew less than the number of houses, though growth
+alone scaled worse in both, as did drawing in Tokyo. Profiles showed the cost of constructing the regions,
+checking pairs of houses and cutting the ground. Adjacent pieces are joined where their union is convex.
+The cutter looks up nearby pieces in a grid.
+
+The cuts remove paving through a house. They cannot open a blocked lane. Uphill walls can meet high ground
+and downhill doors can stand well above it. The light street view uses panes and doors on multi-roof houses
+with plain interiors. It leaves the finished house intact. The demo frames the roofs and spires at their actual heights.
