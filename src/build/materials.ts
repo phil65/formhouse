@@ -18,8 +18,9 @@ import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTe
 import type { Field, Land, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
 
-/** Reserved surfaces: white, colored per vertex. Many colors in one mesh, matt or glossy. */
+/** Bark for the trees of a place, colored per vertex. */
 export const TREE_BARK = '@bark'
+/** Reserved surfaces: white, colored per vertex. Many colors in one mesh, matt or glossy. */
 export const PAINT = '@paint'
 export const GLOSS = '@gloss'
 
@@ -659,20 +660,7 @@ export class MaterialLibrary implements Materials {
         // Thin leaves are double-sided; casting from the back keeps shadow acne off the front.
         shadowSide: THREE.BackSide,
       })
-      if (surface === GLOSS) return this.#mirrorSky(material)
-      // Leaves share the draw with solid paint. Only their canopy normals survive a back view.
-      material.onBeforeCompile = (shader) => {
-        shader.vertexShader =
-          'attribute float foliage; varying float keepNormal;\n' +
-          shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nkeepNormal = foliage;')
-        shader.fragmentShader =
-          'varying float keepNormal;\n' +
-          shader.fragmentShader.replace(
-            '#include <normal_fragment_begin>',
-            '#include <normal_fragment_begin>\nif (keepNormal > 0.5) normal = nonPerturbedNormal = normalize(vNormal);',
-          )
-      }
-      return material
+      return surface === GLOSS ? this.#mirrorSky(material) : material
     }
     const { name, tint } = splitSurface(surface)
     const photo = this.#photos.get(name)

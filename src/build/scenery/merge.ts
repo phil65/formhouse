@@ -18,7 +18,6 @@ interface Points {
   color?: Float32Array
   /** What is in a window, with its light. */
   pane?: Float32Array
-  foliage?: Uint8Array
 }
 
 /** Those meshes of a thing that become one mesh, in the thing's own coordinates. */
@@ -70,7 +69,7 @@ export function meshesIn(group: THREE.Object3D): THREE.Mesh[] {
 export function bytesOf(one: Thing | THREE.Group): number {
   const [pieces, meshes] = one instanceof THREE.Group ? [[], meshesIn(one)] : [one.pieces, one.copies]
   const lists = [
-    ...pieces.flatMap((piece) => [...SIZES.map(([name]) => piece[name]), piece.foliage]),
+    ...pieces.flatMap((piece) => SIZES.map(([name]) => piece[name])),
     ...meshes.flatMap((mesh) => {
       const { attributes, index } = mesh.geometry
       const copies = mesh instanceof THREE.InstancedMesh ? [mesh.instanceMatrix, mesh.instanceColor] : []
@@ -103,7 +102,6 @@ export function* thingOf(group: THREE.Object3D, lib: Materials): Steps<Thing> {
   const pieces: Piece[] = []
   for (const [key, { material, casts, isWindow, meshes, count }] of wanted) {
     const points = pointsFor(count, material, isWindow)
-    if (meshes.some((mesh) => mesh.geometry.hasAttribute('foliage'))) points.foliage = new Uint8Array(count)
     let at = 0
     for (const mesh of meshes) {
       at = write(mesh, points, at)
@@ -134,7 +132,7 @@ const timesOf = (mesh: THREE.Mesh) => (mesh instanceof THREE.InstancedMesh ? mes
 function write(mesh: THREE.Mesh, to: Points, at: number): number {
   const own = mesh.material as THREE.MeshStandardMaterial
   const painted = isPaint(own)
-  const { position, normal, uv, color, pane, foliage } = mesh.geometry.attributes
+  const { position, normal, uv, color, pane } = mesh.geometry.attributes
   const index = mesh.geometry.index
   const { count } = index ?? position!
   // Written out, without a list or an object for each point: a village has millions of them.
@@ -171,7 +169,6 @@ function write(mesh: THREE.Mesh, to: Points, at: number): number {
         to.uv[at * 2] = places[k * 2]!
         to.uv[at * 2 + 1] = places[k * 2 + 1]!
       }
-      if (to.foliage && foliage) to.foliage[at] = foliage.getX(k)
       if (to.pane && pane) for (let n = 0; n < 4; n++) to.pane[at * 4 + n] = pane.array[k * 4 + n]!
       if (!to.color || !(painted || color)) continue
       to.color[at * 3] = painted ? own.color.r : color!.getX(k)
@@ -223,7 +220,7 @@ interface Put {
 }
 
 /** Pieces of one material where they stand, as one shape. */
-function* shapeOf(pieces: readonly Put[], foliage: boolean): Steps<THREE.BufferGeometry> {
+function* shapeOf(pieces: readonly Put[]): Steps<THREE.BufferGeometry> {
   const { piece: first } = pieces[0]!
   const geometry = new THREE.BufferGeometry()
   for (const [name, size] of SIZES) {
@@ -240,16 +237,6 @@ function* shapeOf(pieces: readonly Put[], foliage: boolean): Steps<THREE.BufferG
       yield
     }
     geometry.setAttribute(name, new THREE.BufferAttribute(all, size, name === 'normal'))
-  }
-  // All blocks in one batch need the same attributes.
-  if (foliage) {
-    const flags = new Uint8Array(geometry.attributes.position!.count)
-    let offset = 0
-    for (const { piece } of pieces) {
-      if (piece.foliage) flags.set(piece.foliage, offset)
-      offset += piece.position.length / 3
-    }
-    geometry.setAttribute('foliage', new THREE.BufferAttribute(flags, 1))
   }
   // From the boxes of the pieces: else the first picture looks at every single point for it.
   geometry.boundingBox = new THREE.Box3()
@@ -283,8 +270,7 @@ export function* joined(things: readonly Placed[]): Steps<THREE.Mesh[]> {
     const { material, casts } = all[0]![0]!.piece
     const corners = all.flat().reduce((sum, { piece }) => sum + piece.position.length / 3, 0)
     const mesh = new THREE.BatchedMesh(all.length, corners, 0, material)
-    const foliage = all.some((block) => block.some(({ piece }) => piece.foliage))
-    for (const block of all) mesh.addInstance(mesh.addGeometry(yield* shapeOf(block, foliage)))
+    for (const block of all) mesh.addInstance(mesh.addGeometry(yield* shapeOf(block)))
     // Panes behind each other would change their order while the camera moves.
     mesh.sortObjects = !material.transparent
     mesh.computeBoundingSphere()

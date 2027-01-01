@@ -158,22 +158,6 @@ test('two hundred trees stay within the cost of leafy trees', async () => {
   }
 })
 
-test('only folded leaves keep their outward normals on the back of a painted tree', () => {
-  const tree = { ...village.trees[0]!, species: 'spruce' as const }
-  const [mesh] = buildTrees({ ...village, trees: [tree] }, lib, false)
-  const { foliage, normal } = mesh!.geometry.attributes
-  expect(foliage!.getX(0)).toBe(0)
-  expect(foliage!.getX(foliage!.count - 1)).toBe(1)
-  expect(normal!.getY(foliage!.count - 1)).toBeGreaterThan(0)
-  const shader = { ...THREE.ShaderLib.standard } as unknown as THREE.WebGLProgramParametersWithUniforms
-  const material = mesh!.material as THREE.Material
-  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer)
-  expect(shader.vertexShader).toContain('keepNormal = foliage')
-  expect(shader.fragmentShader).toContain(
-    '#include <normal_fragment_begin>\nif (keepNormal > 0.5) normal = nonPerturbedNormal = normalize(vNormal)',
-  )
-})
-
 test('nearby trees share one bark mesh and distant wood stays untextured', () => {
   const trees = (['oak', 'birch', 'spruce'] as const).map((species) => ({ ...village.trees[0]!, species }))
   const place = { ...village, trees }

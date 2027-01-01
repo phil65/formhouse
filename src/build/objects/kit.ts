@@ -70,11 +70,6 @@ class Heap {
 
   finish(): THREE.Object3D[] {
     const meshes = [...this.#groups].map(([material, { kind, parts }]) => {
-      if (parts.some((part) => part.hasAttribute('foliage'))) {
-        for (const part of parts)
-          if (!part.hasAttribute('foliage'))
-            part.setAttribute('foliage', new THREE.Uint8BufferAttribute(part.attributes.position!.count, 1))
-      }
       const geometry = parts.length === 1 ? parts[0]! : mergeGeometries(parts)
       if (parts.length > 1) for (const part of parts) part.dispose()
       const mesh = new THREE.Mesh(geometry, material)
@@ -326,7 +321,6 @@ export class Kit {
       const wanted =
         name === 'position' ||
         name === 'normal' ||
-        name === 'foliage' ||
         (name === 'color' && kind === 'paint') ||
         (name === 'uv' && kind === 'textured')
       if (!wanted) part.deleteAttribute(name)

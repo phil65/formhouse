@@ -38,7 +38,6 @@ export class Branches {
   readonly colors: number[] = []
   readonly faces: number[] = []
   readonly normals: number[] = []
-  readonly blades: [number, Point][] = []
   readonly corners: number[] = []
   readonly uv: number[] = []
 
@@ -159,14 +158,6 @@ export class Branches {
           normal.setXYZ(a, left.x, left.y, left.z)
           normal.setXYZ(b, left.x, left.y, left.z)
         }
-      }
-      if (this.blades.length) {
-        const foliage = new Uint8Array(this.positions.length / 3)
-        for (const [first, n] of this.blades) {
-          foliage.fill(1, first, first + 5)
-          for (let i = first; i < first + 5; i++) geometry.attributes.normal!.setXYZ(i, n.x, n.y, n.z)
-        }
-        geometry.setAttribute('foliage', new THREE.BufferAttribute(foliage, 1))
       }
     }
     const mesh = new THREE.Mesh(geometry, material)
