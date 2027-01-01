@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { regionAt } from '../src/scenery/regions.js'
 import type { House, P2 } from '../src/house/schema.js'
 import { area, pointInPolygon } from '../src/house/plan.js'
 import { aheadOf, corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
@@ -13,6 +14,9 @@ import {
   depthAt,
   heightAt,
   freezeLayout,
+  freezeScenery,
+  type Plot,
+  type Scenery,
   growScenery,
   measureLayout,
   SCENERY_SCHEMA,
@@ -1539,4 +1543,187 @@ test('M11: out-of-bounds secondary open place is rejected by checkScenery', () =
   }
   const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
   expect(errors.some((p) => JSON.stringify(p.path) === JSON.stringify(['layout', 'open', 1, 'outline']))).toBe(true)
+})
+
+const freePlot = (id: string, at: P2, height = 0): Plot => ({ id, at, half: [5, 5], height, rotation: 0, free: true })
+const boxChange = () => ({ inPlot: true as const, house: makeBoxHouse(0.15, 0.15, 9.85, 9.85, 0) })
+function drawnFree(...plots: Plot[]): Scenery {
+  return {
+    style,
+    trees: 0,
+    outside: 'none',
+    layout: {
+      square,
+      ways: [
+        {
+          name: 'Broad',
+          line: [
+            [-172, 0],
+            [172, 0],
+          ],
+        },
+      ],
+      plots,
+      houses: 0,
+    },
+    changes: Object.fromEntries(plots.filter((p) => p.free).map((p) => [p.id, boxChange()])),
+  }
+}
+
+test('free plots need a finished house in plot coordinates and an id of their own', async () => {
+  const plot = freePlot('hall', [30, 0])
+  const s = drawnFree(plot)
+  expect(checkScenery({ ...s, changes: {} })[0]).toMatchObject({ code: 'free-house', id: 'hall', severity: 'error' })
+  expect(checkScenery({ ...s, changes: { hall: { house: boxChange().house } } })[0]?.code).toBe('free-house')
+  expect(checkScenery(drawnFree({ ...plot, way: 'broad' }))[0]?.field).toBe('way')
+  expect(checkScenery(drawnFree({ ...plot, id: 'broad-lamp-1' }))[0]?.field).toBe('id')
+  expect(checkScenery(drawnFree({ ...plot, at: [168, 0] }))[0]?.code).toBe('bounds')
+  const gone = await growScenery({ ...s, changes: { hall: 'none' } })
+  expect(gone.problems).toEqual([])
+  expect(gone.grown?.houses).toEqual([])
+  expect(gone.grown?.regions).toBeUndefined()
+})
+
+test('the ordinary plot keeps its garden and its place in the count in either order', async () => {
+  const ordinary: Plot = { id: 'home', at: [35, 13], half: [8, 9], rotation: 0, height: 0, way: 'broad' }
+  const free = freePlot('hall', [40, 24])
+  for (const plots of [
+    [ordinary, free],
+    [free, ordinary],
+  ]) {
+    const s = drawnFree(...plots)
+    expect(checkScenery(s)).toContainEqual(
+      expect.objectContaining({
+        severity: 'error',
+        id: 'home',
+        other: 'hall',
+        path: ['layout', 'plots', plots.indexOf(ordinary), 'at'],
+      }),
+    )
+    const apart = drawnFree(...plots.map((p) => (p === free ? { ...p, at: [40, 30] as P2 } : p)))
+    const layout = apart.layout as { houses: number }
+    layout.houses = 1
+    const { grown, problems } = await growScenery(apart)
+    expect(problems).toEqual([])
+    expect(grown?.houses.map((h) => h.id)).toEqual(['home', 'hall'])
+    expect(grown?.layout?.houses).toBe(1)
+  }
+})
+
+test('a court stays open and has no masonry on the seams', async () => {
+  const s = drawnFree(freePlot('court', [25, 25]))
+  const house = s.changes!.court!
+  if (house === 'none') throw Error()
+  const floor = house.house!.floors[0]!
+  floor.walls = []
+  floor.rooms = [
+    [0, 0, 10, 2],
+    [0, 8, 10, 10],
+    [0, 1, 2, 9],
+    [8, 1, 10, 9],
+  ].map(([x, y, u, v], i) => ({
+    ...floor.rooms[0]!,
+    id: 'room-' + i,
+    outline: [
+      [x!, y!],
+      [u!, y!],
+      [u!, v!],
+      [x!, v!],
+    ] as P2[],
+  }))
+  const { grown, problems } = await growScenery(s)
+  expect(problems).toEqual([])
+  const regions = grown!.regions!
+  expect(regionAt(regions, [25, 25])).toBeUndefined()
+  expect(regionAt(regions, [21, 25])?.area).toBeCloseTo(64)
+  expect(regions[0]!.edges.reduce((n, edge) => n + lengthOf(edge), 0)).toBeCloseTo(64)
+})
+
+test('a moved shell takes only what stands on the ground, also after freezing', async () => {
+  const plot = freePlot('hall', [31, 10])
+  plot.half = [120, 5]
+  const s = drawnFree(plot)
+  const house = boxChange().house
+  house.roofs = []
+  house.floors[0]!.walls = []
+  house.floors[0]!.rooms = []
+  house.objects = [
+    {
+      id: 'body',
+      type: 'custom',
+      solid: false,
+      position: [120, 5],
+      rotation: 0,
+      parts: [
+        { shape: 'box', size: [6, 2, 4], at: [0, 0, 0], surface: 'brick' },
+        { shape: 'box', size: [9, 9, 2], at: [0, 0, 4], surface: 'brick' },
+      ],
+    },
+  ]
+  s.changes = { hall: { house, inPlot: true, changes: { body: { position: [120, -5], rotation: 90 } } } }
+  const { grown, problems } = await growScenery(s)
+  expect(problems).toMatchObject([{ code: 'free-crossing', severity: 'warning', id: 'hall', other: 'broad' }])
+  expect(grown!.regions![0]!.bounds).toEqual([30, -3, 32, 3])
+  expect(grown!.houses[0]!.house.objects[0]!.rotation).toBe(90)
+  const again = await growScenery({ ...freezeScenery(s, grown!), layout: freezeLayout(grown!) })
+  expect(again.grown?.regions).toEqual(grown!.regions)
+  expect(again.grown?.houses).toEqual(grown!.houses)
+  expect(again.grown?.plots[0]?.free).toBe(true)
+  house.objects[0]!.lift = 0.5
+  expect(checkScenery(s)[0]?.code).toBe('free-ground')
+})
+
+test('unequal neighbours can share a wall and warn only beyond half a metre', async () => {
+  for (const depth of [0, 0.5, 0.51]) {
+    const s = drawnFree(freePlot('east', [40 - depth, 20], 5), freePlot('west', [30, 20], 1))
+    const { grown, problems } = await growScenery(s)
+    expect(problems.map((p) => p.code)).toEqual(depth > 0.5 ? ['free-overlap'] : [])
+    expect(grown?.houses.map((h) => h.height)).toEqual([1, 5])
+    expect(grown?.regions?.map((r) => r.area)).toEqual([100, 100])
+  }
+})
+
+test('centre lines warn, a reserved site and a bridge landing give errors', () => {
+  const s = drawnFree(freePlot('hall', [40, 30]))
+  const layout = {
+    square,
+    ways: [
+      {
+        name: 'Broad',
+        line: [
+          [-172, 0],
+          [172, 0],
+        ],
+      },
+    ],
+    plots: [freePlot('hall', [40, 30])],
+    rails: [
+      {
+        id: 'rail',
+        line: [
+          [10, 30],
+          [60, 30],
+        ],
+      },
+    ],
+    canals: [
+      {
+        id: 'cut',
+        wide: 8,
+        line: [
+          [40, -50],
+          [40, 50],
+        ],
+      },
+    ],
+  }
+  const warnings = checkScenery({ ...s, layout }).filter((p) => p.code === 'free-crossing')
+  expect(warnings.map((p) => p.other)).toEqual(['rail', 'cut'])
+  const site = { id: 'keep', is: 'quay', at: [40, 30], half: [2, 2], rotation: 0 }
+  expect(checkScenery({ ...s, layout: { ...layout, sites: [site] } })).toContainEqual(
+    expect.objectContaining({ id: 'keep', other: 'hall', severity: 'error' }),
+  )
+  expect(checkScenery({ ...s, layout: { ...layout, plots: [freePlot('hall', [47, 0])] } })).toContainEqual(
+    expect.objectContaining({ code: 'bridge-space', other: 'hall', severity: 'error' }),
+  )
 })

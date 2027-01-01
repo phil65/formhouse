@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A drawn plot with `free: true` takes the ground of its finished house and needs no street. Crossings and deep overlaps between free houses give warnings.
+
 - `GeoImportResult.buildings` says where each source building went, including those absorbed into a shell and the reason for each omission. Placement problems carry codes and the ids of the things involved.
 
 - **Breaking:** `width`, `depth` and `height` of the pieces are their outer size in metres. Eight options that meant something else have another name: `shelterWidth` and `shelterDepth` (`busstop`), `topHeight` (`coffeetable`), `eavesHeight` (`gazebo`), `clearWidth` (`goal`), `rimHeight` (`hoop`), `baseHeight` (`plinth`), `bodyHeight` (`vase`). Some defaults and ranges changed with it, so that the pieces look as before, and round tables and rugs are oval when their width and depth differ.

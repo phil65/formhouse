@@ -95,6 +95,7 @@ export type {
   Outside,
   OutsideThing,
   Plot,
+  Region,
   PlotChange,
   Scenery,
   StyledHouse,

@@ -1,9 +1,11 @@
 import { area, pointInPolygon } from '../../house/plan.js'
 import type { Fault } from '../../house/problem.js'
 import type { P2 } from '../../house/schema.js'
+import { occupies } from '../regions.js'
+import { freeFaults } from './free.js'
 import { corners, farFrom, meet, onPlan } from '../box.js'
 import { cm, mm } from '../dice.js'
-import { flight, gradeOf, isGraded } from '../grades.js'
+import { farFromPolys, flight, gradeOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import { isThingId, thingHalf } from '../outside/ids.js'
@@ -109,6 +111,14 @@ export function drawingFaults(drawing: Drawn): Fault[] {
     if (way.line.some((p, i) => i && p.every((v, k) => mm(v) === mm(way.line[i - 1]![k]!))))
       fault(way, 'line', 'leave out repeated points')
   }
+  for (const plot of plots) {
+    if (!plot.free && plot.half.some((v) => v > 100))
+      fault(plot, 'half', 'use at most 100 metres for each half of an ordinary plot')
+    if (!plot.free) continue
+    if (plot.way !== undefined) fault(plot, 'way', 'leave way out on a free plot')
+    if (isThingId(plot.id, wayRefs, drawing.frontage === 'garden'))
+      fault(plot, 'id', `"${plot.id}" is reserved for outside objects, choose another id`)
+  }
   for (const thing of things) {
     if (
       isThingId(thing.id, wayRefs, drawing.frontage === 'garden') ||
@@ -136,12 +146,14 @@ export function drawingFaults(drawing: Drawn): Fault[] {
 /** Checks which need the actual crossings and the water. */
 export function placedFaults(
   drawing: Drawn,
-  { streets, sites: all = [], ways, plots, used, size, water, paving }: Layout,
+  layout: Layout,
   { outside, changes }: Pick<Scenery, 'outside' | 'changes'>,
 ): Fault[] {
+  const { streets, sites: all = [], ways, plots, used, size, water, paving, free } = layout
+  const regions = free?.regions ?? []
   // Also the sites with a landmark: those have to lie as right as the others.
   const here = { ...streets!, sites: all, ways: ways as Streets['ways'] }
-  const faults: Fault[] = []
+  const faults = freeFaults(drawing, layout)
   const fault = (
     code: string,
     item: unknown,
@@ -287,7 +299,9 @@ export function placedFaults(
   const sites = here.sites ?? []
   const vacant = clearOf({ ...here, sites: [] })
   for (const [i, site] of sites.entries()) {
-    if (!inside(site) || !vacant(site) || sites.slice(0, i).some((other) => meet(site, other)))
+    const conflict = regions.find((r) => occupies(r, site))
+    if (conflict) fault('site-space', site, 'at', `keep "${site.id}" clear of "${conflict.id}"`, { other: conflict.id })
+    else if (!inside(site) || !vacant(site) || sites.slice(0, i).some((other) => meet(site, other)))
       fault('site-space', site, 'at', `put "${site.id}" on free land`)
   }
   for (const { id } of plots.filter(({ site }) => site))
@@ -319,7 +333,10 @@ export function placedFaults(
     const inGround = corners(box).every((p) => Math.max(...p.map(Math.abs)) < size / 2)
     const dry = !water?.isNear(box, 0.2)
     const offRoad = !ways.some((way) => samplePts.some((p) => nearestOn(way.line, p).far < way.wide / 2 - 0.05))
-    const clearOfBuilt = !activePlots.some((plot) => meet(box, plot)) && !sites.some((site) => meet(box, site))
+    const clearOfBuilt =
+      !activePlots.some((plot) => !plot.free && meet(box, plot)) &&
+      !regions.some((r) => occupies(r, box)) &&
+      !sites.some((site) => meet(box, site))
     const clearOfThings = !thingBoxes.slice(0, i).some((other) => meet(box, other))
     if (!inGround || !dry || !offRoad || !clearOfBuilt || !clearOfThings)
       fault('thing-space', thing, 'at', `put "${thing.id}" on free dry land inside the ground`)
@@ -333,7 +350,8 @@ export function placedFaults(
     const offRoad = ways.every((w) => nearestOn(w.line, at).far >= w.wide / 2 + 0.35)
     const offRail = rails.every((r) => r.kind === 'tram' || nearestOn(r.line, at).far >= (r.gauge ?? 1.435) / 2 + 1.0)
     const clearOfBuilt =
-      !used.some((plot) => farFrom(plot, at) < 0.4) &&
+      !used.some((plot) => !plot.free && farFrom(plot, at) < 0.4) &&
+      !regions.some((r) => farFromPolys(r.pieces, at, 0.4) < 0.4) &&
       !sites.some((site) => farFrom(site, at) < 0.4) &&
       !thingBoxes.some((box) => farFrom(box, at) < 0.3)
     const unique = treePts.every((prev) => lengthOf([prev, at]) >= 0.5)
@@ -351,7 +369,8 @@ export function placedFaults(
   if (!drawing.plots) return faults
   const graded = isGraded(ways)
   // A landmark is where its site is, which has been looked at.
-  for (const [i, plot] of plots.filter((one) => !one.site).entries()) {
+  const ordinary = plots.filter((one) => !one.site && !one.free)
+  for (const [i, plot] of ordinary.entries()) {
     const item = drawing.plots.find((p) => p.id === plot.id)!
     const way = ways.find((one) => one.id === plot.way)
     const openPlace =
@@ -379,7 +398,12 @@ export function placedFaults(
       isRectClear: clear,
       isFootprintClear: clearFootprint,
     })
-    if (!inside(plot) || !isClear || plots.slice(0, i).some((other) => meet(plot, other)))
+    const conflict = regions.find((r) => occupies(r, plot))
+    if (conflict)
+      fault('plot-space', item, 'at', `keep "${plot.id}" and its garden clear of "${conflict.id}"`, {
+        other: conflict.id,
+      })
+    else if (!inside(plot) || !isClear || ordinary.slice(0, i).some((other) => meet(plot, other)))
       fault('plot-space', item, 'at', `put "${plot.id}" on free land beside its way`)
   }
   return faults

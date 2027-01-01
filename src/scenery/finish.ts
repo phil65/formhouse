@@ -43,9 +43,12 @@ export interface Standing {
 }
 
 /** Why the house can't stand there. */
-const wrongWith = ({ facts, inPlot }: Pick<Standing, 'facts' | 'inPlot'>, house: House): string | undefined =>
+const wrongWith = (
+  { facts, inPlot, plot }: Pick<Standing, 'facts' | 'inPlot' | 'plot'>,
+  house: House,
+): string | undefined =>
   checkHouse(house, { placement: false }).find(({ severity }) => severity === 'error')?.message ??
-  (inPlot ? misfit(house, facts) : wallless(house))
+  (inPlot && !plot.free ? misfit(house, facts) : wallless(house))
 
 /** The house with what somebody has changed about it; what can't be done or does nothing is told. */
 export async function withChanges(
@@ -166,7 +169,7 @@ export async function withPieces(
       ...house,
       objects: house.objects.flatMap((object) => (around.has(object) ? withParts(object, of) : [object])),
     }
-    const why = inPlot ? misfit(whole, facts) : undefined
+    const why = inPlot && !plot.free ? misfit(whole, facts) : undefined
     const mine = !why ? [] : named.filter(isChanged).map(({ id }) => id)
     if (mine.length) {
       const without = (id: string) => ({ ...whole, objects: whole.objects.filter((object) => object.id !== id) })

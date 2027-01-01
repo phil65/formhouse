@@ -276,7 +276,7 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
 function roomFaults(scenery: Scenery, { used, wanted, size, ways, water, short }: Layout): Fault[] {
   const { village, city, ground } = scenery
   if (city && short) return cityRoomFaults(scenery, short, size)
-  const count = used.filter((plot) => !plot.site).length
+  const count = used.filter((plot) => !plot.site && !plot.free).length
   if (count >= wanted) return []
   const instead = joined([
     'fewer houses',

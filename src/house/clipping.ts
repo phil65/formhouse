@@ -69,7 +69,7 @@ export function edges(polygon: P2[], inset: (a: P2, b: P2) => number = () => 0):
   const points = counterClockwise(polygon)
   return points.flatMap((a, i) => {
     const b = points[(i + 1) % points.length]!
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
     if (l < EPS) return []
     const by = inset(a, b)
     return [(p: P2) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l - by]

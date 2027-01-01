@@ -319,9 +319,9 @@ export const isShellHouse = (house: House): boolean => shellObjects(house).lengt
 
 /**
  * House-local 2D polygons of a shell house's structural parts (using the true inscribed ellipse for round shapes).
- * When `groundOnly` is true, returns only parts touching ground level (falling back to the lowest parts).
+ * When `groundOnly` is true, returns only parts near ground level (falling back to the lowest parts). 'contact' requires actual contact.
  */
-export function shellPartPolys(house: House, groundOnly = false): P2[][] {
+export function shellPartPolys(house: House, groundOnly: boolean | 'contact' = false): P2[][] {
   const objects = shellObjects(house)
   if (!objects.length) return []
   const items: { poly: P2[]; minZ: number }[] = []
@@ -404,6 +404,7 @@ export function shellPartPolys(house: House, groundOnly = false): P2[][] {
   }
   if (!items.length) return []
   if (!groundOnly) return items.map((item) => item.poly)
+  if (groundOnly === 'contact') return items.filter((item) => item.minZ <= 0.001).map((item) => item.poly)
   const ground = items.filter((item) => item.minZ <= 1.0)
   if (ground.length) return ground.map((item) => item.poly)
   const lowest = Math.min(...items.map((item) => item.minZ))

@@ -200,7 +200,7 @@ function footprintsOf(
   const houses: Record<string, House> = {}
   let any = false
   for (const plot of layout.plots) {
-    if (plot.site) continue
+    if (plot.site || plot.free) continue
     const change = scenery.changes[plot.id]
     const house = typeof change === 'object' && change.inPlot && change.house ? change.house : undefined
     const { footprint } = plotClearance(plot, house, { graded: true, isRectClear, isFootprintClear })
@@ -248,6 +248,7 @@ function* grownFrom(
     ...(city && { city }),
     plots,
     ...(footprints && { footprints }),
+    ...(layout.free?.regions.length && { regions: layout.free.regions }),
     ...(next && { next: next.id }),
     houses,
     trees: [],
@@ -513,7 +514,7 @@ async function tasksOf(
       ...heard(options, rolled(overlaid(looks), seed).values),
       ...set,
     })
-    const change = told.find((one) => one.id === id)?.change
+    const change = layout.free?.prepared.get(id) ?? told.find((one) => one.id === id)?.change
     const wishes = lastOf(told, 'wishes')
     const facts = factsOf(plot, layout)
     const own = lastOf(told, 'use')
