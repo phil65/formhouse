@@ -1,13 +1,13 @@
 /** A style somebody has written: a program that makes one house a plot. It runs in a sandbox, plot after plot. */
-import { CodeError, type Generator, generatorOf, type Signal } from 'madmanscript'
+import { CodeError, type Generator, type Signal } from 'madmanscript'
 import { chance, type OptionValues } from 'madmanscript/options'
-import { isOurs } from '../sandbox/ours.js'
 import { checkHouse } from '../house/check.js'
 import { isRecord } from '../house/shapes.js'
 import type { House } from '../house/schema.js'
 import { Kept } from '../kept.js'
 import { type Meta, metaIn } from '../meta.js'
-import { type Options, optionsIn } from '../sandbox/options.js'
+import { codeError, firstOf, readProgram } from '../sandbox/load.js'
+import type { Options } from '../sandbox/options.js'
 import { got, joined } from '../sandbox/words.js'
 import type { Turns } from '../steps.js'
 import { misfit } from './fit.js'
@@ -16,7 +16,7 @@ import { type GroundKind, proposalFault } from './kinds.js'
 import { ALL } from './limits.js'
 import { type OutsideSaid, outsideProposalFault } from './outside/words.js'
 import { plainHouse } from './plain.js'
-import { Reasons, StyleError, type StyleProblem } from './reasons.js'
+import { Reasons, StyleError, type StyleProblem, whole } from './reasons.js'
 import { type WaterSaid, waterProposalFault } from './water/words.js'
 import type { Wishes } from './schema.js'
 import { DEEP, HEARD, type Heard, ROOM, type Room, type StylePlot, WIDE } from './style.js'
@@ -68,15 +68,16 @@ interface Answer {
   late?: true
 }
 
-const whole = (message: string, line?: number): StyleProblem => ({
-  severity: 'error',
-  message,
-  ...(line !== undefined && { line }),
-  plots: [],
-})
+export function aboutStyle(generator: Generator, value: unknown) {
+  const { meta, wrong } = metaIn(value, 'style')
+  const aside = wrong.map(({ message, field }) => whole(message, generator.lineOf('meta', field), 'warning'))
+  return { meta, aside }
+}
 
-/** The first line says it; the others show the code around it. */
-const said = ({ message }: CodeError) => message.split('\n')[0]!
+export function readError(problem: unknown, work: Work, late: string): StyleError {
+  const error = codeError(problem, work)
+  return new StyleError([whole(error.kind === 'endless' ? late : firstOf(error), error.line)])
+}
 
 const isIn = (n: unknown, [low, high]: readonly [number, number]) => typeof n === 'number' && n >= low && n <= high
 
@@ -130,15 +131,12 @@ export class Program {
   static async read(text: string, work: Work = {}): Promise<Program> {
     const timeout = Math.min(ONE, work.timeout ?? ALL)
     try {
-      const generator = generatorOf(text, { trusted: isOurs(text), timeout, most: LARGEST })
-      work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
       const names = ['room', 'options', 'ground', 'water', 'outside', 'hears', 'meta']
-      const found = await generator.constants(names, limits)
+      const { generator, found, readOptions } = await readProgram(text, { timeout, most: LARGEST }, limits, names)
       const room = roomIn(found.room)
-      const { options, wrong } = optionsIn(found.options)
-      if (wrong.length)
-        throw new StyleError(wrong.map(({ message, name }) => whole(message, generator.lineOf('options', name))))
+      const { options, wrong } = readOptions()
+      if (wrong.length) throw new StyleError(wrong.map(({ message, line }) => whole(message, line)))
       for (const [name, fault] of [
         ['ground', proposalFault(found.ground)],
         ['water', waterProposalFault(found.water)],
@@ -152,16 +150,10 @@ export class Program {
         outside?: OutsideSaid
         hears?: Heard[]
       }
-      const about = metaIn(found.meta, 'style')
-      const aside = about.wrong.map(({ message, field }): StyleProblem => {
-        return { ...whole(message, generator.lineOf('meta', field)), severity: 'warning' }
-      })
-      return new Program(generator, room, options, ground, water, outside, hears ?? [], about.meta, aside)
+      const { meta, aside } = aboutStyle(generator, found.meta)
+      return new Program(generator, room, options, ground, water, outside, hears ?? [], meta, aside)
     } catch (error) {
-      work.signal?.throwIfAborted()
-      if (!(error instanceof CodeError)) throw error
-      const why = error.kind === 'endless' ? 'it comes to no end before any house is made' : said(error)
-      throw new StyleError([whole(why, error.line)])
+      throw readError(error, work, 'it comes to no end before any house is made')
     }
   }
 
@@ -229,7 +221,7 @@ export class Program {
     } catch (wrong) {
       signal?.throwIfAborted()
       if (!(wrong instanceof CodeError)) return error('what it gives back is no house: a house is plain data')
-      if (wrong.kind !== 'endless') return error(said(wrong), wrong.line)
+      if (wrong.kind !== 'endless') return error(firstOf(wrong), wrong.line)
       if (timeout < ONE) return undefined
       const endless = `one house takes more than ${ONE / 1000} s: a loop without an end, or far too much in it`
       return { ...error(endless, wrong.line), late: true }

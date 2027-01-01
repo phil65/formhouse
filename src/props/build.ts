@@ -1,7 +1,6 @@
 /** Runs the program of a build, and puts what it makes into the house in the place of what it made before. */
-import { CodeError, fail, generatorOf, type Help, NO_FUNCTION, type RunOptions, type Signal } from 'madmanscript'
+import { fail, type Help, NO_FUNCTION, type RunOptions, type Signal } from 'madmanscript'
 import { chance, optionFaults, type OptionValues, taken } from 'madmanscript/options'
-import { isOurs } from '../sandbox/ours.js'
 import {
   BuildError,
   buildIn,
@@ -20,7 +19,7 @@ import type { Build, Changes, Control, House, HouseObject, P2 } from '../house/s
 import { isRecord } from '../house/shapes.js'
 import { validateHouse, validateObject } from '../house/validate.js'
 import { named } from '../house/workshop.js'
-import { optionsIn } from '../sandbox/options.js'
+import { codeError, firstOf, readProgram } from '../sandbox/load.js'
 import { got } from '../sandbox/words.js'
 import { arc, arcPoints, offset } from './arc.js'
 import { cutAll, wholeText } from './cut-all.js'
@@ -94,17 +93,16 @@ async function run(
 ): Promise<Run> {
   const limits: RunOptions = { signal, timeout: Math.min(timeout, ONE) }
   try {
-    const generator = generatorOf(text, {
-      trusted: isOurs(text),
+    const settings = {
       timeout: ONE,
       most: LARGEST,
       helpers: ['thing', 'arc', 'arcPoints', 'offset', 'cutAll'],
       yielding: ['arcPoints', 'offset', 'cutAll'],
       refuse: REFUSE,
-    })
-    const found = await generator.constants(['options'], limits)
-    const { options, wrong } = optionsIn(found.options)
-    if (wrong.length) throw at(wrong[0]!.message, generator.lineOf('options', wrong[0]!.name))
+    }
+    const { generator, readOptions } = await readProgram(text, settings, limits, ['options'])
+    const { options, wrong } = readOptions()
+    if (wrong.length) throw at(wrong[0]!.message, wrong[0]!.line)
     const [fault] = optionFaults(options, meant)
     if (fault) throw new BuildError(`build "${id}" ${fault.message}`)
     const own = taken(options, set)
@@ -143,12 +141,11 @@ async function run(
           ]
         : aside,
     }
-  } catch (error) {
-    signal?.throwIfAborted()
-    if (!(error instanceof CodeError)) throw error
+  } catch (problem) {
+    const error = codeError(problem, limits)
     if (error.kind === 'endless') throw new BuildError(`the program comes to no end: it may take ${ONE / 1000} s`)
     if (error.message === NO_FUNCTION) throw new BuildError(`the program can't run: ${NO_BUILD}`)
-    throw at(error.message.split('\n')[0]!, error.line)
+    throw at(firstOf(error), error.line)
   }
 }
 const at = (message: string, line?: number) =>

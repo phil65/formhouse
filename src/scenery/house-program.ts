@@ -3,9 +3,8 @@
  * functions an agent has (`growPlan`, `addRoom`, `split`, `add`, `set` …) from a small empty house. The same options and seed always give
  * the same house.
  */
-import { CodeError, type Functions, type Generator, generatorOf } from 'madmanscript'
+import { CodeError, type Functions, type Generator } from 'madmanscript'
 import { chance, type OptionValues } from 'madmanscript/options'
-import { isOurs } from '../sandbox/ours.js'
 import { runTool } from '../agent/script.js'
 import { NO_VIEW } from '../agent/no-view.js'
 import { HOUSE_TIMEOUT } from '../agent/program.js'
@@ -13,11 +12,12 @@ import { blankHouse } from '../house/blank.js'
 import type { House, Look } from '../house/schema.js'
 import { HouseStore } from '../house/store.js'
 import { MATERIAL_NAMES } from '../house/surface.js'
-import { type Meta, metaIn } from '../meta.js'
+import type { Meta } from '../meta.js'
 import type { ReadProp } from '../props/fill.js'
-import { type Options, optionsIn } from '../sandbox/options.js'
-import { plainText, type Work } from './program.js'
-import { StyleError, type StyleProblem } from './reasons.js'
+import { firstOf, readProgram } from '../sandbox/load.js'
+import type { Options } from '../sandbox/options.js'
+import { aboutStyle, plainText, readError, type Work } from './program.js'
+import { StyleError, type StyleProblem, whole } from './reasons.js'
 
 /** What of the tool's functions is there: nobody looks on, so there is nothing to look at or to show. */
 export const HOUSE_FUNCTIONS = [
@@ -60,15 +60,6 @@ export const HOUSE_FUNCTIONS = [
 /** Bytes of its options and what it says about itself; the house doesn't go this way. */
 const LARGEST = 100_000
 
-const problem = (message: string, line?: number, severity: StyleProblem['severity'] = 'error'): StyleProblem => ({
-  severity,
-  message,
-  ...(line !== undefined && { line }),
-  plots: [],
-})
-/** The first line says it; the others show the code around it. */
-const firstOf = ({ message }: Error) => message.split('\n')[0]!
-
 /** `tiny-home.house.ts` is a "Tiny home" until it says otherwise. */
 function nameOf(file: string): string {
   const words = file
@@ -99,31 +90,16 @@ export class HouseProgram {
 
   /** Throws a `StyleError` when it can't run. */
   static async read(text: string, { timeout = HOUSE_TIMEOUT, signal }: Work = {}): Promise<HouseProgram> {
-    const most = Math.min(timeout, HOUSE_TIMEOUT)
+    const limits = { timeout: Math.min(timeout, HOUSE_TIMEOUT), signal }
     try {
-      const generator = generatorOf(text, {
-        trusted: isOurs(text),
-        timeout: most,
-        most: LARGEST,
-        during: HOUSE_FUNCTIONS,
-      })
-      signal?.throwIfAborted()
-      const found = await generator.constants(['options', 'meta'], { timeout: most, signal })
-      const { options, wrong } = optionsIn(found.options)
-      if (wrong.length)
-        throw new StyleError(wrong.map(({ message, name }) => problem(message, generator.lineOf('options', name))))
-      // It has the same words for itself as a style.
-      const about = metaIn(found.meta, 'style')
-      const aside = about.wrong.map(({ message, field }) =>
-        problem(message, generator.lineOf('meta', field), 'warning'),
-      )
-      return new HouseProgram(generator, options, about.meta, aside)
+      const settings = { timeout: limits.timeout, most: LARGEST, during: HOUSE_FUNCTIONS }
+      const { generator, found, readOptions } = await readProgram(text, settings, limits)
+      const { options, wrong } = readOptions()
+      if (wrong.length) throw new StyleError(wrong.map(({ message, line }) => whole(message, line)))
+      const { meta, aside } = aboutStyle(generator, found.meta)
+      return new HouseProgram(generator, options, meta, aside)
     } catch (error) {
-      signal?.throwIfAborted()
-      if (!(error instanceof CodeError)) throw error
-      throw new StyleError([
-        problem(error.kind === 'endless' ? 'it comes to no end before it builds anything' : firstOf(error), error.line),
-      ])
+      throw readError(error, limits, 'it comes to no end before it builds anything')
     }
   }
 
@@ -136,7 +112,7 @@ export class HouseProgram {
     // Its pieces are as large while it runs as they are in the end
     const store = new HouseStore({ original: look ? { ...blank, look } : blank })
     const until = performance.now() + timeout
-    const late = () => new StyleError([problem(`it isn't done after ${Math.round(timeout / 1000)} s`)])
+    const late = () => new StyleError([whole(`it isn't done after ${Math.round(timeout / 1000)} s`)])
     const run = async (functions: Functions) => {
       signal?.throwIfAborted()
       const left = Math.min(HOUSE_TIMEOUT, until - performance.now())
@@ -152,8 +128,8 @@ export class HouseProgram {
       signal?.throwIfAborted()
       if (error instanceof StyleError || !(error instanceof Error)) throw error
       if (!(error instanceof CodeError))
-        throw new StyleError([problem(firstOf(error).replace(/^Nothing was changed: /, ''))])
-      throw error.kind === 'endless' ? late() : new StyleError([problem(firstOf(error), error.line)])
+        throw new StyleError([whole(firstOf(error).replace(/^Nothing was changed: /, ''))])
+      throw error.kind === 'endless' ? late() : new StyleError([whole(firstOf(error), error.line)])
     }
     signal?.throwIfAborted()
     if (performance.now() > until) throw late()
