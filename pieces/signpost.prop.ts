@@ -31,7 +31,7 @@ export default function signpost(_: Where, dice: Dice, set: OptionsOf<typeof opt
     const lean = dice.between(`arm ${i}`, -1.2, 1.2)
     const name = (behind: string, y: number, turn: number) =>
       part(`name ${i + 1}${behind}`, {
-        shape: 'text', text: 'Village', font: 'serif', size: [long - 0.1, 0.004, 0.19], at: [x + middle, y, z + 0.035],
+        shape: 'text', text: 'Village', font: 'serif', size: [long - 0.1, 0, 0.19], at: [x + middle, y, z + 0.035],
         rotate: [0, turn ? -lean : lean, turn], surface: set.letters,
       })
     return [

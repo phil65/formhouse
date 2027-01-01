@@ -38,7 +38,7 @@ export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       parts: [
         part('pole', { shape: 'box', size: [0.06, 0.06, 2.9], at: [0, 0, 0], surface: metal }),
         part('sign', { shape: 'box', size: [0.44, 0.03, 0.5], at: [0, -0.02, 2.75], surface: accent }),
-        part('word', { shape: 'text', text: label, size: [0.34, 0.012, 0.16], at: [0, -0.042, 2.92], surface: '#fbf7ec' }),
+        part('word', { shape: 'text', text: label, size: [0.34, 0, 0.16], at: [0, -0.042, 2.92], surface: '#fbf7ec' }),
       ],
     }
   }
@@ -72,7 +72,7 @@ export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       ],
       part('pole', { shape: 'box', size: [0.05, 0.05, 2.9], at: [x - 0.1, -depth / 2 + 0.04, 0], surface: metal }),
       part('sign', { shape: 'box', size: [0.44, 0.03, 0.5], at: [x - 0.1, -depth / 2 - 0.0, 2.75], surface: accent }),
-      part('word', { shape: 'text', text: label, size: [0.34, 0.012, 0.16], at: [x - 0.1, -depth / 2 - 0.022, 2.92], surface: '#fbf7ec' }),
+      part('word', { shape: 'text', text: label, size: [0.34, 0, 0.16], at: [x - 0.1, -depth / 2 - 0.022, 2.92], surface: '#fbf7ec' }),
     ],
   }
 }

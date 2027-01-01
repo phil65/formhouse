@@ -50,14 +50,14 @@ export default function board(_: Where, dice: Dice, set: OptionsOf<typeof option
         part('line ' + i, {
           shape: 'text',
           text,
-          size: [((width - 0.16) * text.length) / 12, 0.01, 0.06],
+          size: [((width - 0.16) * text.length) / 12, 0, 0.06],
           at: [-(width - 0.16) * (0.5 - text.length / 24), -0.035, 0.49 - i * 0.1],
           surface: chalk,
         }),
         part('price ' + i, {
           shape: 'text',
           text: dice.whole('price ' + i, 2, 5) + '.00',
-          size: [width * 0.2, 0.01, 0.055],
+          size: [width * 0.2, 0, 0.055],
           at: [width * 0.4 - 0.07, -0.035, 0.49 - i * 0.1],
           surface: chalk,
         }),

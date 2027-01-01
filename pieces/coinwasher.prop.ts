@@ -26,7 +26,7 @@ export default function coinwasher(_: Where, dice: Dice, set: OptionsOf<typeof o
     box('slot plate ' + z,0.16,0.035,0.11,-0.25,-0.39,z+0.77,chrome),
     box('slot ' + z,0.08,0.01,0.012,-0.25,-0.41,z+0.83,'#27242a'),
     box('timer ' + z,0.14,0.012,0.07,0,-0.384,z+0.79,'#193435'),
-    part('time ' + z, { shape: 'text', text: String(dice.whole('time ' + z,12,56)), size: [0.08,0.01,0.045],
+    part('time ' + z, { shape: 'text', text: String(dice.whole('time ' + z,12,56)), size: [0.08,0,0.045],
       at: [0,-0.392,z+0.805], surface: '#baf7cc' }),
     face('dial ' + z,0.1,0.045,0.245,-0.38,z+0.825,chrome),
     face('rim ' + z,0.59,0.038,0,-0.356,z+0.4,steel),

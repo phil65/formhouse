@@ -80,7 +80,7 @@ export default function newsstand(_: Where, dice: Dice, set: OptionsOf<typeof op
       put('roof', { shape: 'box', size: [set.width, depth - 0.04, 0.12], at: [0, 0.1, HIGH], surface: metal }),
       put('counter', { shape: 'box', size: [width - 0.12, 0.42, 0.85], at: [0, front + 0.19, 0], surface: paint }),
       put('board', { shape: 'box', size: [width + 0.04, 0.06, 0.42], at: [0, front - 0.05, HIGH - 0.3], surface: paint }),
-      put('word', { shape: 'text', text: 'NEWS', size: [width * 0.5, 0.012, 0.27], at: [0, front - 0.09, HIGH - 0.225], surface: '#f3ead2' }),
+      put('word', { shape: 'text', text: 'NEWS', size: [width * 0.5, 0, 0.27], at: [0, front - 0.09, HIGH - 0.225], surface: '#f3ead2' }),
       set.open
         ? [
             put('dark', { shape: 'box', size: [width - 0.12, 0.02, 1.3], at: [0, front + 0.5, 0.85], surface: '#2a2723' }),

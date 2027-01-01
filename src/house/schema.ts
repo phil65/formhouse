@@ -587,7 +587,7 @@ export interface Part {
     | 'text'
     | 'piece'
   /**
-   * Full extent in x, y, z before it is turned; of a text [width, 0.01, height]. Tube, outline, body, sheet and hull have
+   * Full extent in x, y, z before turning. A text of depth 0 is painted. Tube, outline, body, sheet and hull have
    * none: their points say it.
    */
   size?: [number, number, number]

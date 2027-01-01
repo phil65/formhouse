@@ -291,10 +291,13 @@ const PART_SHAPES = [
   'piece',
 ] as const
 
+const extent = numbers('x, y, z', 0.001, LONGEST_PART)
+const orFlat = numbers('x, y, z', 0, LONGEST_PART)
 const PART = {
   name: optional(text),
   shape: oneOf(...PART_SHAPES),
-  size: optional(numbers('x, y, z', 0.001, LONGEST_PART)),
+  // 0 only for the depth of a text, which validate.ts sees to.
+  size: optional(test(orFlat.schema, (v) => (orFlat(v) ? extent(v) : undefined))),
   at: optional(numbers('x, y, z', -LONGEST_PART, LONGEST_PART)),
   rotate: optional(rotate),
   round: optional(number(0, 5)),
@@ -539,7 +542,7 @@ export const SHAPES = {
   cut: {
     shape: oneOf(...SOLID),
     keep: optional(boolean),
-    size: PART.size,
+    size: optional(extent),
     at: PART.at,
     rotate: PART.rotate,
     round: PART.round,
