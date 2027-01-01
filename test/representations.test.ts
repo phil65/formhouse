@@ -749,3 +749,55 @@ describe('scenery compact representations', () => {
     expect(ways.reduce((sum, { houses }) => sum + houses, 0)).toBe(0)
   })
 })
+
+test('ordinary houses count at the named open place they face', async () => {
+  const { grown, problems } = await growScenery({
+    style: 'fachwerk',
+    trees: 0,
+    outside: 'none',
+    ground: { size: 120 },
+    layout: {
+      open: [
+        {
+          id: 'market',
+          is: 'square',
+          outline: [
+            [-10, -8],
+            [10, -8],
+            [10, 8],
+            [-10, 8],
+          ],
+        },
+        {
+          id: 'court',
+          is: 'yard',
+          outline: [
+            [30, -6],
+            [44, -6],
+            [44, 6],
+            [30, 6],
+          ],
+        },
+      ],
+      ways: [
+        {
+          name: 'Broad',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-62, 0],
+            [62, 0],
+          ],
+        },
+      ],
+      plots: [
+        { id: 'shop', way: 'market', at: [0, 18], rotation: 0, half: [8, 9], height: 0 },
+        { id: 'barn', way: 'court', at: [37, 16], rotation: 0, half: [8, 9], height: 0 },
+      ],
+    },
+  })
+  expect(problems).toEqual([])
+  const { places, ways } = sceneryTopology(grown!)
+  expect(['market', 'court'].map((id) => places.find((p) => p.id === id)?.houses)).toEqual([1, 1])
+  expect(ways.every((w) => w.houses === 0)).toBe(true)
+})

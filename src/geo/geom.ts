@@ -130,7 +130,7 @@ export function pickFrontRotation(
   }
 
   // Evaluate each of the 4 candidate front faces against curb clearance (`dist - wide / 2`) so a wide road
-  // straight ahead beats a diagonal square corner, matching `attachPlotToStreet`'s forward reachability.
+  // straight ahead beats a diagonal square corner.
   let bestFaceRot: number | undefined
   let bestCurb = Infinity
   let bestLat = Infinity

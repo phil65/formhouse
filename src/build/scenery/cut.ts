@@ -34,6 +34,8 @@ function indexOf(regions: Region[]) {
     const x = Math.floor(w / 12),
       y = Math.floor(s / 12)
     if (x === Math.floor(e / 12) && y === Math.floor(n / 12)) return cells.get(x * 4096 + y)
+    // A long survey triangle can span far more empty cells than there are pieces to test.
+    if ((Math.floor(e / 12) - x + 1) * (Math.floor(n / 12) - y + 1) > cells.size) return tiles
     const near = new Set<Cut>()
     visit(box, (key) => {
       for (const t of cells.get(key) ?? []) near.add(t)
@@ -44,12 +46,12 @@ function indexOf(regions: Region[]) {
 type Nearby = ReturnType<typeof indexOf>
 
 /** Work in the triangle's own coordinates. A vertical bank projects to a line on the plan but still has two sides to cut. */
-const SCALE = 100
-const triangle: P2[] = [
+const reference = (scale: number): P2[] => [
   [0, 0],
-  [SCALE, 0],
-  [0, SCALE],
+  [scale, 0],
+  [0, scale],
 ]
+const usual = reference(100)
 function left(cuts: Nearby, a: P2, b: P2, c: P2) {
   const box: Rect = [
     Math.min(a[0], b[0], c[0]),
@@ -57,9 +59,12 @@ function left(cuts: Nearby, a: P2, b: P2, c: P2) {
     Math.max(a[0], b[0], c[0]),
     Math.max(a[1], b[1], c[1]),
   ]
+  // Keep the clipper's area tolerance small in metres, even for an unusually large triangle.
+  const scale = Math.max(100, box[2] - box[0], box[3] - box[1])
+  const triangle = scale === 100 ? usual : reference(scale)
   let faces = [triangle]
   const near = cuts(box)
-  if (!near) return faces
+  if (!near) return undefined
   pieces: for (const piece of near) {
     if (apart(box, piece.box)) continue
     const planes: Half[] = []
@@ -67,16 +72,16 @@ function left(cuts: Nearby, a: P2, b: P2, c: P2) {
       const u = inside(a),
         v = inside(b),
         w = inside(c)
-      if (Math.max(u, v, w) < -1e-6) continue pieces
-      // This plane removes nothing from the triangle, including at a vertical seam.
-      if (Math.min(u, v, w) > -1e-6) continue
-      planes.push(([x, y]) => u + (x * (v - u) + y * (w - u)) / SCALE)
+      // Keep even a very close triangle outside. A bank lying on the plane itself still needs cutting.
+      if (Math.min(u, v, w) >= 0) continue
+      if (Math.max(u, v, w) <= 0) continue pieces
+      planes.push(([x, y]) => u + (x * (v - u) + y * (w - u)) / scale)
     }
-    if (!planes.length) return []
+    if (!planes.length) return { faces: [], scale }
     faces = subtractEach(faces, planes)
-    if (!faces.length) return faces
+    if (!faces.length) break
   }
-  return faces
+  return faces[0] === triangle ? undefined : { faces, scale }
 }
 
 /** Preserve the initial grid for the grass texture. Interpolate all attributes of new corners with the same weights. */
@@ -94,20 +99,21 @@ function* cutGeometry(geometry: THREE.BufferGeometry, cuts: Nearby): Steps {
     const a = at(i),
       b = at(i + 1),
       c = at(i + 2)
-    const faces = left(cuts, point(a), point(b), point(c))
+    const cut = left(cuts, point(a), point(b), point(c))
+    if (!cut) {
+      indices.push(a, b, c)
+      continue
+    }
+    const { faces, scale } = cut
     for (const face of faces) {
-      if (face === triangle) {
-        indices.push(a, b, c)
-        continue
-      }
       const ids = face.map(([x, y]) => {
         if (!x && !y) return a
-        if (x === SCALE) return b
-        if (y === SCALE) return c
+        if (x === scale) return b
+        if (y === scale) return c
         for (const { attr, more } of lists)
           for (let k = 0; k < attr.itemSize; k++) {
             const u = attr.getComponent(a, k)
-            more.push(u + ((attr.getComponent(b, k) - u) * x + (attr.getComponent(c, k) - u) * y) / SCALE)
+            more.push(u + ((attr.getComponent(b, k) - u) * x + (attr.getComponent(c, k) - u) * y) / scale)
           }
         return next++
       })

@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Free plots keep edits together, leave entrances clear and clip light openings at the roof. Geographic imports avoid reserved building ids and keep surveyed roads when a beach has no room for its sea.
+
 - Geographic imports keep buildings at their surveyed positions on free plots. The evaluation lists conversion and boundary losses for each place.
 
 - Free houses under several roofs use the same lightweight windows and doors in the street view as houses under one roof.

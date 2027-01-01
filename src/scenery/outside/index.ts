@@ -5,7 +5,7 @@ import type { P2 } from '../../house/schema.js'
 import type { FindProp } from '../../house/props.js'
 import { joined } from '../../sandbox/words.js'
 import type { Turns } from '../../steps.js'
-import { farFrom } from '../box.js'
+import { farFrom, onPlan } from '../box.js'
 import { planting } from '../climate.js'
 import { treesOfFile } from '../foliage.js'
 import { lastOf, toldOf } from '../districts.js'
@@ -15,7 +15,7 @@ import type { Layout } from '../layout.js'
 import type { RailTrack } from '../layouts/types.js'
 import type { Grown, Outside, Scenery, Tree } from '../schema.js'
 import { landmarks } from './church.js'
-import { aroundOf } from './around.js'
+import { aroundOf, doorsOf } from './around.js'
 import { gardensOf } from './gardens.js'
 import { approaches, onGreens } from './greens.js'
 import { isThingId, thingHalf } from './ids.js'
@@ -55,6 +55,13 @@ export async function withOutside(
   await turns.next()
   if (layout.streets?.frontage === 'garden') grown = { ...grown, fronts: approaches(layout, ordinary, arounds) }
   const site = new Site(layout, grown, arounds, grown.trees)
+  if (layout.free)
+    for (const { id, house } of grown.houses) {
+      const plot = plots.get(id)!
+      if (!plot.free) continue
+      for (const door of doorsOf(house))
+        site.takeDoor(door, ([x, y]) => onPlan(plot, [x - plot.half[0], y - plot.half[1]]))
+    }
   if (layout.streets?.frontage === 'garden') for (const front of grown.fronts ?? []) site.takeBox(front)
   for (const reserved of layout.streets?.sites ?? []) site.takeBox(reserved)
   for (const lot of grown.city?.outskirts?.lots ?? []) site.takeBox(lot)

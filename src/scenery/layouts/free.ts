@@ -1,45 +1,59 @@
 import { changedHouse } from '../../house/changes.js'
 import { checkHouse } from '../../house/check.js'
 import { entries } from '../../house/find.js'
+import { isShellHouse } from '../../house/plan.js'
 import type { Fault } from '../../house/problem.js'
 import type { Changes, House } from '../../house/schema.js'
+import { wallless } from '../fit.js'
 import { forOthers } from '../insides/changes.js'
 import { inChanges } from '../household.js'
 import type { Layout } from '../layout.js'
 import { deepOverlap, groundOf, inWater, occupies, through } from '../regions.js'
-import type { Plot, PlotChange, Region, Scenery } from '../schema.js'
+import type { Plot, Region, Scenery } from '../schema.js'
 import type { Drawn } from './types.js'
 
-/** What can move the ground is known before any files are read. Only looks and future interiors wait. */
-function prepare(plot: Plot, change: PlotChange, house: House, faults: Fault[]): PlotChange {
-  if (!change.changes) return change
-  const known = new Set(entries(house).map((item) => item.id))
+export interface Prepared {
+  house: House
+  later: Changes
+}
+
+/** Apply a structural edit as a whole. Pieces, including their looks and options, wait for their files. */
+function prepare(plot: Plot, changes: Changes, house: House, faults: Fault[]): Prepared {
+  const shell = isShellHouse(house)
+  const known = new Map(entries(house).map((one) => [one.id, one]))
   const now: Changes = {},
     later: Changes = {}
-  for (const [id, own] of Object.entries(change.changes)) {
-    if (!known.has(id)) later[id] = own
-    else if (own === 'none') now[id] = own
-    else {
-      const { look, ...rest } = own
-      if (look !== undefined) later[id] = { look }
-      if (Object.keys(rest).length) now[id] = rest
-    }
+  for (const [id, own] of Object.entries(changes)) {
+    const one = known.get(id)
+    if (!one || (one.kind === 'object' && (!shell || one.item.from !== undefined))) later[id] = own
+    else now[id] = own
   }
   const done = changedHouse(
     forOthers(house, now),
     now,
-    (next) => checkHouse(next, { placement: false }).find((f) => f.severity === 'error')?.message,
+    (next) => checkHouse(next, { placement: false }).find((f) => f.severity === 'error')?.message ?? wallless(next),
   )
   for (const { change: path, message } of done.faults)
     faults.push({
       code: 'free-change',
       id: plot.id,
-      item: change.changes,
+      item: changes,
       key: path[0],
       severity: 'warning',
       message: inChanges(plot.id, `"${path.join('.')}": ${message}`),
     })
-  return { ...change, house: done.house, changes: later }
+  // A room may change both its outline and its look. Only after the whole edit passed
+  // can a named look be read and laid over the old one.
+  for (const room of done.house.floors.flatMap((floor) => floor.rooms)) {
+    const own = now[room.id]
+    if (!own || own === 'none' || !own.look || done.faults.some((f) => f.change[0] === room.id)) continue
+    const before = known.get(room.id)
+    if (before?.kind !== 'room') continue
+    if (before.item.look === undefined) delete room.look
+    else room.look = before.item.look
+    later[room.id] = { look: own.look }
+  }
+  return { house: done.house, later }
 }
 
 export function freePlots(plots: Plot[], scenery: Scenery) {
@@ -48,7 +62,7 @@ export function freePlots(plots: Plot[], scenery: Scenery) {
   const used: Plot[] = [],
     regions: Region[] = [],
     faults: Fault[] = []
-  const prepared = new Map<string, PlotChange>()
+  const prepared = new Map<string, Prepared>()
   for (const plot of free) {
     const { id } = plot
     const change = scenery.changes?.[id]
@@ -63,8 +77,8 @@ export function freePlots(plots: Plot[], scenery: Scenery) {
       })
       continue
     }
-    const ready = prepare(plot, change, change.house, faults)
-    const region = groundOf(plot, ready.house!)
+    const ready = change.changes && prepare(plot, change.changes, change.house, faults)
+    const region = groundOf(plot, ready?.house ?? change.house)
     if (!region) {
       faults.push({
         code: 'free-ground',
@@ -75,10 +89,11 @@ export function freePlots(plots: Plot[], scenery: Scenery) {
       })
       continue
     }
-    prepared.set(id, ready)
+    if (ready) prepared.set(id, ready)
     used.push(plot)
     regions.push(region)
   }
+  if (!used.length && !faults.length) return
   regions.sort((a, b) => a.area - b.area || (a.id < b.id ? -1 : 1))
   return { used, regions, prepared, faults }
 }

@@ -118,22 +118,27 @@ export interface Hole {
   outline: P2[]
 }
 
+/** The limits of an opening and its trim on both faces of the wall. */
+export function openingCuts(context: Storey, wall: Wall, opening: Opening): Half[] {
+  const h = wall.thickness / 2
+  const top = wallTop({ ...context, cut: Infinity }, wall, opening.at)
+  const slopes = planesAt(top, wallPoint(wall, opening.at)).flatMap((height) =>
+    [h, -h].map(
+      (t): Half =>
+        (p) =>
+          height(wallPoint(wall, p[0], t)) - 0.05 - p[1],
+    ),
+  )
+  return [(p) => top.limit - p[1], ...slopes]
+}
+
 export function wallHoles(context: Storey, wall: Wall): Hole[] {
   const { elevation } = context
-  const h = wall.thickness / 2
   return wall.openings.flatMap((opening) => {
-    const top = wallTop({ ...context, cut: Infinity }, wall, opening.at)
-    const slopes = planesAt(top, wallPoint(wall, opening.at)).flatMap((height) =>
-      [h, -h].map(
-        (t): Half =>
-          (p) =>
-            height(wallPoint(wall, p[0], t)) - 0.05 - p[1],
-      ),
-    )
     const low = elevation + opening.sill
     const outline = clipAll(
       outlineOf(opening).map(([x, z]): P2 => [opening.at + x, low + z]),
-      [(p) => top.limit - p[1], ...slopes],
+      openingCuts(context, wall, opening),
     )
     return outline.length ? [{ opening, outline }] : []
   })

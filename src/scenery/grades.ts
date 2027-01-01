@@ -6,7 +6,7 @@ import { farFrom, onPlan, seenFrom } from './box.js'
 import { mm, reach, smooth, towards } from './dice.js'
 import type { Heights } from './ground.js'
 import type { Layout } from './layout.js'
-import type { Box, Ground, Grown, Way } from './schema.js'
+import type { Box, Ground, Grown, Region, Way } from './schema.js'
 
 /** Whether these ways carry explicit road heights (a graded hill town). Valid graded layouts set `levels` on every way, so checking the first suffices and stays O(1) in `heightAt`. */
 export const isGraded = (ways: readonly Way[] | undefined): boolean => Boolean(ways?.[0]?.levels)
@@ -327,4 +327,14 @@ export function terraceAt(
     }
   }
   return height
+}
+
+/** The regions are ordered by area, so where two overlap the smaller one's height counts. */
+export function regionAt(regions: readonly Region[] | undefined, p: P2): Region | undefined {
+  const EPS = 1e-6
+  const [x, y] = p
+  return regions?.find(
+    ({ bounds: [w, s, e, n], pieces }) =>
+      x >= w - EPS && x <= e + EPS && y >= s - EPS && y <= n + EPS && farFromPolys(pieces, p, EPS) <= EPS,
+  )
 }

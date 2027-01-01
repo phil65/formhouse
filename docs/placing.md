@@ -196,5 +196,6 @@ checking pairs of houses and cutting the ground. Adjacent pieces are joined wher
 The cutter looks up nearby pieces in a grid.
 
 The cuts remove paving through a house. They cannot open a blocked lane. Uphill walls can meet high ground
-and downhill doors can stand well above it. The light street view uses panes and doors on multi-roof houses
-with plain interiors. It leaves the finished house intact. The demo frames the roofs and spires at their actual heights.
+and downhill doors can stand well above it. For free houses under several roofs without a `building` or custom materials,
+the light street view draws flat panes and doors on solid exterior walls, clipped under the roofs.
+They look flat even up close. The finished house keeps its openings. The demo frames the roofs and spires at their actual heights.

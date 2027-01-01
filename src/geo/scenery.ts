@@ -2,7 +2,7 @@
 import { area, pointInPolygon } from '../house/plan.js'
 import type { House, P2, Rect } from '../house/schema.js'
 import { corners, farFrom, meet, onPlan } from '../scenery/box.js'
-import { checkScenery } from '../scenery/check.js'
+import { checkScenery, termsOf } from '../scenery/check.js'
 import { LARGEST_SIZE, MOST_CHANGES } from '../scenery/fields.js'
 import { flight, hillOf } from '../scenery/grades.js'
 import { nearestOn } from '../scenery/ground.js'
@@ -13,6 +13,7 @@ import { clearOf } from '../scenery/layouts/plots.js'
 import type { Drawn, PlacedThing, PlacedTree, RailTrack, Streets } from '../scenery/layouts/types.js'
 import type { Plot, PlotChange, Region, Scenery } from '../scenery/schema.js'
 import { HABITS, isSpecies, type Species } from '../scenery/species.js'
+import { landOf } from '../scenery/said.js'
 import { banksOf } from '../scenery/water/canals.js'
 import { crossOf, lengthOf, wayId } from '../scenery/ways.js'
 import { buildGeoHouse } from './house.js'
@@ -400,17 +401,15 @@ function makeUniqueWayName(
   return { name: fallback, id: fallbackId }
 }
 
-function makeUniqueId(raw: string, usedIds: Set<string>, fallback: string): string {
+function makeUniqueId(raw: string, usedIds: Set<string>, fallback: string, ways?: Streets['ways']): string {
   const base = slugId(raw, fallback)
-  if (!usedIds.has(base)) {
-    usedIds.add(base)
-    return base
-  }
-  for (let n = 2; n < 2000; n++) {
-    const next = `${base.slice(0, 52)}-${n}`
-    if (!usedIds.has(next)) {
-      usedIds.add(next)
-      return next
+  for (let n = 1; n < 2000; n++) {
+    // Numbering a duplicate can itself make a reserved id, such as bldg-car-2.
+    const candidate = n === 1 ? base : `${base}-${n}`
+    const id = ways && isThingId(candidate, ways) ? `${candidate}-home` : candidate
+    if (!usedIds.has(id)) {
+      usedIds.add(id)
+      return id
     }
   }
   const last = `${fallback}-${usedIds.size + 1}`
@@ -1793,17 +1792,13 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     const [w, s, e, n] = pointsBounds(b.footprint)
     return e >= -keepBound && w <= keepBound && n >= -keepBound && s <= keepBound
   }
-  const touchesSquare = (b: GeoScene['buildings'][number]) => {
-    if (b.footprint.length < 3) return false
-    const [w, s, e, n] = pointsBounds(b.footprint)
-    return e >= -half && w <= half && n >= -half && s <= half
-  }
   const square: P2[] = [
     [-half, -half],
     [half, -half],
     [half, half],
     [-half, half],
   ]
+  const touches = scene.buildings.map(({ footprint }) => footprint.length >= 3 && polygonsOverlap(square, footprint))
   const active = scene.buildings.flatMap((b, i) => (options.includeOutsideHouses || inArea(b) ? [i] : []))
   const rawActiveBuildings = active.map((i) => scene.buildings[i]!)
   const allFootprints = rawActiveBuildings.map((b) => cleanPolygon(b.footprint, 0.25, 0.04))
@@ -1896,7 +1891,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
         ? sampleFootprintElevation(b.footprint, options.elevationAt)
         : undefined,
   )
-  const squareBuildingGrounds = rawActiveBuildings.map((b, i) => (touchesSquare(b) ? rawBuildingGrounds[i] : undefined))
+  const squareBuildingGrounds = active.map((index, i) => (touches[index] ? rawBuildingGrounds[i] : undefined))
   const reach = Math.min(248, half + 4)
   const wayClipRect: Rect = [-reach, -reach, reach, reach]
   const fallbackLine = throughStreet(half, open[0]!.outline, allFootprints)
@@ -1921,7 +1916,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   } = prepareWays(shiftedWays, places, fallbackLine, size, usedIds, garden, shiftedElevationAt, allFootprints, warnings)
   // Once the streets have lost their grades, only measured house grounds need a common datum.
   const houseOffset = waysFlattened
-    ? commonOffset(rawActiveBuildings.map((b) => (touchesSquare(b) ? b.ground : undefined)))
+    ? commonOffset(active.map((index) => (touches[index] ? scene.buildings[index]!.ground : undefined)))
     : zOffset
   if (waysFlattened && rawActiveBuildings.some((b) => b.ground !== undefined))
     warnings.push('Kept surveyed building elevations relative to one another on the flattened streets')
@@ -2050,10 +2045,10 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   const hasLevels = ways.some((w) => w.levels)
   // Give even a skipped source its name, so a change in what fits cannot rename a neighbour.
   const ids = new Set(usedIds)
-  const sources = scene.buildings.map(({ id, footprint }, i) => ({
+  const sources = scene.buildings.map(({ id }, i) => ({
     sourceId: id,
-    id: makeUniqueId(`bldg-${slugId(id, `house-${i + 1}`)}`, ids, 'bldg'),
-    touches: footprint.length >= 3 && polygonsOverlap(square, footprint),
+    id: makeUniqueId(`bldg-${slugId(id, `house-${i + 1}`)}`, ids, 'bldg', ways),
+    touches: touches[i]!,
   }))
   const nearest = [...converted].sort(([, a], [, b]) => dist(a.at, [0, 0]) - dist(b.at, [0, 0]))
   for (const [i, imported] of nearest) {
@@ -2135,6 +2130,8 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(Object.keys(changes).length ? { changes } : {}),
   }
 
+  const terms = termsOf(scenery.style)
+  const water = terms && landOf(scenery, terms, []).water
   // Each pass removes a conflict or advances to the next station site. Recheck the new layout
   // before acting on faults which might have gone away with it.
   for (;;) {
@@ -2169,7 +2166,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
           p.code === 'free-water' ||
           (p.code === 'crossing-height' && !canals.some((c) => c.id === p.other)),
       ) ||
-        (scenery.water && disconnected.length))
+        (disconnected.length && water))
     ) {
       scenery.water = 'none'
       warnings.push('Dropped procedural water because the buildings and streets left no room for it')

@@ -2,6 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary, SceneryBuilder, surfaceColor } from '../src/build/index.js'
 import { coverOf, landSteps, lieOf, pavedIn, rowsOf } from '../src/build/scenery/land.js'
+import { cutSurfaces } from '../src/build/scenery/cut.js'
+import { areaOf, rect, subtract } from '../src/house/clipping.js'
+import { convexPieces } from '../src/house/convex.js'
+import { bounds, pointInPolygon } from '../src/house/plan.js'
+import type { P2 } from '../src/house/schema.js'
+import { deepOverlap, inWater } from '../src/scenery/regions.js'
+import type { Region } from '../src/scenery/schema.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import { CSS_COLORS, splitSurface, TEXTURES } from '../src/house/surface.js'
 import { farFrom } from '../src/scenery/box.js'
@@ -426,4 +433,99 @@ test('rowsOf skips duplicate consecutive points without NaN', async () => {
   })
   expect(points.length).toBeGreaterThan(0)
   expect(points.flat().every(Number.isFinite)).toBe(true)
+})
+
+function region(...pieces: P2[][]): Region {
+  return {
+    id: 'house',
+    height: 0,
+    bounds: bounds(pieces.flat()),
+    area: areaOf(pieces),
+    pieces,
+    edges: pieces.flatMap((poly) => poly.map((a, i): [P2, P2] => [a, poly[(i + 1) % poly.length]!])),
+  }
+}
+
+test('an empty cut leaves the polygon intact even when a difference hull collapses', () => {
+  const box = rect(0, 0, 2, 2)
+  expect(subtract(box, [])).toEqual([box])
+  const a = region(rect(-3, -3, -1, -1), [[0, 0]], rect(3, 3, 5, 5))
+  const b = region([[1, 0]], rect(0, 2, 1, 3))
+  expect(deepOverlap(a, b)).toBe(false)
+})
+
+test('water can touch a corner, but cannot occupy the same outline', () => {
+  const land = region(rect(0, 0, 2, 2))
+  expect(inWater(land, rect(-2, -2, 0, 0))).toBe(false)
+  expect(inWater(land, rect(0, 0, 2, 2))).toBe(true)
+  const opposite = region([
+    [2, 2],
+    [0, 2],
+    [0, 0],
+    [2, 0],
+  ])
+  expect(inWater(opposite, rect(0, 0, 2, 2))).toBe(true)
+  expect(inWater(opposite, rect(2, 2, 4, 4))).toBe(false)
+})
+
+test('closing a concave outline or meeting again at a corner keeps both wings', () => {
+  const closed = convexPieces([
+    [0, 0],
+    [4, 0],
+    [4, 2],
+    [2, 2],
+    [2, 4],
+    [0, 4],
+    [0, 0],
+  ])
+  expect(areaOf(closed)).toBe(12)
+  expect(closed.some((p) => pointInPolygon([3, 3], p))).toBe(false)
+  const wings = convexPieces([
+    [2, 0],
+    [2, 2],
+    [0, 2],
+    [0, 0],
+    [-2, 0],
+    [-2, -2],
+    [0, -2],
+    [0, 0],
+  ])
+  expect(areaOf(wings)).toBe(8)
+  const court = convexPieces([
+    [0, 0],
+    [4, 0],
+    [4, 4],
+    [0, 4],
+    [0, 0],
+    [1, 2],
+    [2, 1],
+  ])
+  expect(areaOf(court)).toBeCloseTo(14.5)
+  expect(wings.some((p) => pointInPolygon([-1, 1], p))).toBe(false)
+})
+
+function cut(points: number[]) {
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+  atOnce(
+    cutSurfaces(
+      [
+        region([
+          [0, 0],
+          [2, 0],
+          [2, 2],
+        ]),
+      ],
+      [g],
+    ),
+  )
+  return g.index?.count ?? 3
+}
+
+test('a triangle just outside a diagonal wall survives within a micron of it', () => {
+  expect(cut([0, 0, -0.0000003, 1, 0, -1.0000003, 0, 1, -0.0000007])).toBe(3)
+})
+
+test('a very large triangle only needs the occupied cells checked', () => {
+  // Its bounds span billions of cells, but it crosses the wall at the origin.
+  expect(cut([-1e6, 0, 1e6, 1e6, 0, -1e6, 1e6, 0, 1e6])).toBeGreaterThan(3)
 })

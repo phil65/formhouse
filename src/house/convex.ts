@@ -1,3 +1,5 @@
+import { edges, subtractEach } from './clipping.js'
+import { area } from './plan.js'
 import type { P2 } from './schema.js'
 
 export const cross2 = (a: P2, b: P2, c: P2): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -6,8 +8,43 @@ function pointInTri(p: P2, a: P2, b: P2, c: P2): boolean {
   return cross2(a, b, p) >= -1e-6 && cross2(b, c, p) >= -1e-6 && cross2(c, a, p) >= -1e-6
 }
 
-/** Ear-clip a simple CCW polygon into triangles, then merge convex pairs (Hertel-Mehlhorn). */
+/** A repeated corner closes one loop. Keep the corner for the next wing of the outline. */
 export function convexPieces(ring: P2[], strict = true): P2[][] {
+  // Most pieces are the four corners of a wall.
+  if (
+    strict &&
+    ring.length === 4 &&
+    ring.every((b, i) => cross2(ring[(i + ring.length - 1) % ring.length]!, b, ring[(i + 1) % ring.length]!) > 0)
+  )
+    return [ring]
+  const path: P2[] = []
+  const seen = new Map<string, number>()
+  const pieces: P2[][] = [],
+    holes: P2[][] = []
+  const add = (loop: P2[]) => {
+    if (loop.length < 3) return
+    if (area(loop) < 0) holes.push(...decompose(loop.reverse(), strict))
+    else pieces.push(...decompose(loop, strict))
+  }
+  for (const p of ring) {
+    const key = String(p)
+    const at = seen.get(key)
+    if (at === undefined) {
+      seen.set(key, path.length)
+      path.push(p)
+    } else {
+      const tail = path.splice(at + 1)
+      for (const q of tail) seen.delete(String(q))
+      add([p, ...tail])
+    }
+  }
+  add(path)
+  // A clockwise loop can be a court touching the outer wall.
+  return holes.reduce((left, hole) => subtractEach(left, edges(hole)), pieces)
+}
+
+/** Ear-clip a simple CCW polygon into triangles, then merge convex pairs (Hertel-Mehlhorn). */
+function decompose(ring: P2[], strict: boolean): P2[][] {
   if (
     ring.length <= 3 ||
     (strict &&

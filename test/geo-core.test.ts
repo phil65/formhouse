@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { rect } from '../src/house/clipping.js'
 import { computeMetrics } from '../demo/geo-eval-core.js'
 import { Walk } from '../demo/walk.js'
 import { Builder } from '../src/build/geometry.js'
@@ -2662,4 +2663,174 @@ test('a side path ending in a canal gives way when the rest of the streets stay 
   expect(result.stats.canals).toBe(1)
   expect(result.stats.importedWays).toBe(1)
   expect(result.warnings.some((w) => w.includes('"cut"') && w.includes('pier'))).toBe(true)
+})
+
+test('building ids stay distinct from street furniture even after numbering duplicates', () => {
+  const { scenery, buildings } = buildGeoScenery(
+    {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Bldg',
+          wide: 6,
+          is: 'street',
+          line: [
+            [-55, 0],
+            [55, 0],
+          ],
+        },
+      ],
+      buildings: ['lamp-1', 'bridge', 'car', 'Car'].map((id, i) => ({
+        id,
+        footprint: rect(i * 12 - 24, 10, i * 12 - 16, 18),
+      })),
+    },
+    { size: 100 },
+  )
+  expect(checkScenery(scenery)).toEqual([])
+  expect(new Set(buildings.map((b) => b.id)).size).toBe(4)
+  expect(buildings.every((b) => b.status === 'placed')).toBe(true)
+})
+
+test('the implied beach sea gives way before a road anchored on the northern edge', () => {
+  const { scenery, warnings } = buildGeoScenery(
+    {
+      origin: ORIGIN,
+      buildings: [],
+      open: [],
+      ways: [
+        {
+          name: 'Coast',
+          wide: 6,
+          is: 'street',
+          line: [
+            [28, 55],
+            [28, 10],
+          ],
+        },
+        {
+          name: 'Main',
+          wide: 6,
+          is: 'street',
+          line: [
+            [-55, 0],
+            [55, 0],
+          ],
+        },
+      ],
+    },
+    { size: 100, ground: 'beach' },
+  )
+  expect(scenery.water).toBe('none')
+  expect(warnings).toContainEqual(expect.stringContaining('Dropped procedural water'))
+  expect(scenery.layout).toMatchObject({ ways: [{ name: 'Coast' }, { name: 'Main' }] })
+  expect(checkScenery(scenery)).toEqual([])
+})
+
+test('a building beyond a corner cannot shift the datum of one inside', () => {
+  const { origin, houses, buildings } = buildGeoScenery(
+    {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [
+        { id: 'near', footprint: rect(6, 9, 14, 17), ground: 2 },
+        {
+          id: 'far',
+          footprint: [
+            [45, 65],
+            [65, 45],
+            [70, 50],
+            [50, 70],
+          ],
+          ground: -80,
+        },
+      ],
+    },
+    { size: 100 },
+  )
+  expect(buildings.map((b) => b.touches)).toEqual([true, false])
+  expect(origin.elevation).toBe(0)
+  expect(houses.find((h) => h.sourceId === 'near')?.plot?.height).toBe(2)
+})
+
+test('the house limit warning names only the omitted buildings with names', () => {
+  const { warnings } = buildGeoScenery(
+    {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [
+        { id: 'kept', name: 'Hall', footprint: rect(-4, 6, 4, 14) },
+        { id: 'named', name: 'Mill', footprint: rect(-24, 6, -16, 14) },
+        { id: 'other', footprint: rect(16, 6, 24, 14) },
+      ],
+    },
+    { maxHouses: 1 },
+  )
+  expect(warnings).toContain('Did not place 2 buildings (house limit), including Mill (house limit)')
+})
+
+test('after flattening streets only rails more than four metres above the land keep their clearance', () => {
+  const { scenery, warnings } = buildGeoScenery(
+    {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Hill',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-82, 0],
+            [0, 0],
+            [0, 50],
+            [10, 50],
+            [10, 10],
+            [82, 10],
+          ],
+          levels: [-5, -5, 0, 1, 5, 5],
+        },
+        {
+          name: 'Shortcut',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [0, 0],
+            [10, 10],
+          ],
+          levels: [-5, 5],
+        },
+      ],
+      railways: [
+        {
+          id: 'low',
+          kind: 'rail',
+          line: [
+            [-50, -20],
+            [50, -20],
+          ],
+          levels: [9, 9],
+        },
+        {
+          id: 'high',
+          kind: 'rail',
+          line: [
+            [-50, -40],
+            [50, -40],
+          ],
+          levels: [10, 10],
+        },
+      ],
+    },
+    { size: 160, elevationAt: () => 5 },
+  )
+  expect(warnings).toContainEqual(expect.stringContaining('Flattened street'))
+  const { rails } = scenery.layout as { rails: { id: string; levels?: number[] }[] }
+  expect(rails.map((r) => [r.id, r.levels])).toEqual([
+    ['low', undefined],
+    ['high', [5, 5]],
+  ])
 })

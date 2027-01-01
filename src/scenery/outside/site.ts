@@ -9,7 +9,7 @@ import type { Layout } from '../layout.js'
 import type { Box, Grown, Tree } from '../schema.js'
 import { HABITS } from '../species.js'
 import { LEVEL, standAt } from '../stand.js'
-import type { Around } from './around.js'
+import type { Around, Door } from './around.js'
 
 /** Radius kept free for a trunk or shrub, in metres. */
 export const trunkOf = ({ size, species }: Tree) =>
@@ -80,11 +80,11 @@ export class Site {
       this.takeLine(ends, 2 * box.half[1])
     }
     for (const tree of trees) this.take(tree.at, trunkOf(tree))
-    for (const { door, toPlan } of arounds) {
-      if (!door) continue
-      const { at, out, wide } = door
-      this.takeLine([toPlan(at), toPlan([at[0] + out[0] * BEFORE, at[1] + out[1] * BEFORE])], wide)
-    }
+    for (const { door, toPlan } of arounds) if (door) this.takeDoor(door, toPlan)
+  }
+
+  takeDoor({ at, out, wide }: Door, toPlan: (p: P2) => P2): void {
+    this.takeLine([toPlan(at), toPlan([at[0] + out[0] * BEFORE, at[1] + out[1] * BEFORE])], wide)
   }
 
   /** Something round stands there from now on. */

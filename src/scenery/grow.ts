@@ -20,7 +20,7 @@ import { FACHWERK } from './fachwerk/index.js'
 import { STYLES } from './fields.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
 import { wallsOf } from './fit.js'
-import { isGraded } from './grades.js'
+import { farFromPolys, regionAt, isGraded } from './grades.js'
 import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
 import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
@@ -29,8 +29,6 @@ import { clearFootprintOf, clearOf, plotClearance } from './layouts/plots.js'
 import type { Streets } from './layouts/types.js'
 import { frontsOf, pathsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
-import { regionAt } from './regions.js'
-import { farFromPolys } from './grades.js'
 import { factsOf } from './plots.js'
 import { ALL } from './limits.js'
 import type { Count, Made, Program, Work } from './program.js'
@@ -400,7 +398,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const made = await madeBy(tasks, work)
     found.push(...refusalsIn(scenery, made))
     for (const one of made) {
-      all.push(await withChanges(one, { found, reasons, textOf, turns }))
+      all.push(await withChanges(one, { found, reasons, textOf, turns }, layout.free?.prepared.get(one.plot.id)))
       await turns.next()
     }
     const left = Math.max(0, since + timeout - performance.now())
@@ -516,7 +514,7 @@ async function tasksOf(
       ...heard(options, rolled(overlaid(looks), seed).values),
       ...set,
     })
-    const change = layout.free?.prepared.get(id) ?? told.find((one) => one.id === id)?.change
+    const change = told.find((one) => one.id === id)?.change
     const wishes = lastOf(told, 'wishes')
     const facts = factsOf(plot, layout)
     const own = lastOf(told, 'use')

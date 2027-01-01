@@ -1,12 +1,11 @@
 /** How high one stands in a place, and what lies over its ground: `src/build/scenery/land.ts` draws it by these numbers. */
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
-import { isGraded } from './grades.js'
+import { regionAt, isGraded } from './grades.js'
 import { heightAt, nearestOn } from './ground.js'
 import { farFrom, seenFrom } from './box.js'
 import { reach, smooth } from './dice.js'
 import type { Box, City, Deck, Grown, Outskirts, Way } from './schema.js'
-import { regionAt } from './regions.js'
 import { QUAY } from './water/body.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */

@@ -7,7 +7,7 @@ import { shellSteps } from '../src/build/scenery/shell.js'
 import { landSteps } from '../src/build/scenery/land.js'
 import { gardensAndFields } from '../src/build/scenery/outside.js'
 import { atOnce } from '../src/steps.js'
-import { regionAt } from '../src/scenery/regions.js'
+import { regionAt } from '../src/scenery/grades.js'
 import type { House, P2 } from '../src/house/schema.js'
 import { area, pointInPolygon } from '../src/house/plan.js'
 import { aheadOf, corners, farFrom, meet, onPlan, seenFrom } from '../src/scenery/box.js'
@@ -1940,4 +1940,143 @@ test('a free house under two roofs has light panes in the street view and keeps 
   const shell = atOnce(shellSteps(house, new MaterialLibrary(), true))
   expect(shell.children.some((o) => o instanceof THREE.Mesh && o.geometry.hasAttribute('pane'))).toBe(true)
   expect(house).toEqual(before)
+})
+
+test('free house edits report the original paths and restore a failed piece', async () => {
+  const s = drawnFree(freePlot('hall', [30, 25]))
+  const change = boxChange()
+  change.house.objects.push({
+    id: 'couch',
+    type: 'custom',
+    from: 'sofa',
+    floor: 'ground',
+    position: [5, 5],
+    rotation: 0,
+  })
+  s.changes!.hall = change
+  const before = await growScenery(s)
+  expect(before.problems).toEqual([])
+  expect(before.grown?.houses[0]?.house.objects[0]?.parts?.length).toBeGreaterThan(0)
+  s.changes!.hall = { ...change, changes: { couch: { options: { width: 99 } }, missing: 'none' } }
+  const { grown, problems } = await growScenery(s)
+  expect(problems.map((p) => p.path)).toContainEqual(['changes', 'hall', 'changes', 'missing'])
+  expect(problems.map((p) => p.path)).toContainEqual(['changes', 'hall', 'changes', 'couch'])
+  expect(grown!.houses).toEqual(before.grown!.houses)
+})
+
+test('free house edits cannot remove the last outside wall', async () => {
+  const s = drawnFree(freePlot('hall', [30, 25]))
+  const change = boxChange()
+  change.house.roofs = []
+  const floor = change.house.floors[0]!
+  floor.rooms = []
+  floor.walls.splice(1)
+  s.changes!.hall = { ...change, changes: { w1: 'none' } }
+  const { grown, problems } = await growScenery(s)
+  expect(problems).toMatchObject([
+    {
+      severity: 'warning',
+      path: ['changes', 'hall', 'changes', 'w1'],
+      message: expect.stringContaining('no outer walls'),
+    },
+  ])
+  expect(grown?.houses[0]?.house.floors[0]?.walls).toEqual(floor.walls)
+})
+
+test('free house edits cannot move an object when its look is rejected', async () => {
+  const s = drawnFree(freePlot('hall', [30, 25]))
+  const change = boxChange()
+  change.house.objects.push({ id: 'seat', type: 'chair', position: [5, 5], rotation: 0, floor: 'ground' })
+  s.changes!.hall = { ...change, changes: { seat: { position: [2, 3], look: {} } } }
+  const { grown, problems } = await growScenery(s)
+  expect(grown?.houses[0]?.house.objects[0]?.position).toEqual([5, 5])
+  expect(problems).toMatchObject([
+    { path: ['changes', 'hall', 'changes', 'seat'], message: expect.stringContaining('look') },
+  ])
+})
+
+test('suppressed free plots leave street lamps and paths as in the empty drawing', async () => {
+  const outside = { lamps: true }
+  const empty = await growScenery({ ...drawnFree(), outside })
+  const gone = await growScenery({ ...drawnFree(freePlot('hall', [30, 25])), outside, changes: { hall: 'none' } })
+  expect(gone.grown?.paths).toEqual(empty.grown?.paths)
+  expect(gone.grown?.outside?.things.map((t) => t.id)).toEqual(empty.grown?.outside?.things.map((t) => t.id))
+})
+
+for (const kind of ['lamp', 'signpost'])
+  test(`a ${kind} gives way to the two metres in front of a free side door`, async () => {
+    const plot = freePlot('hall', [30, 25])
+    const s = drawnFree(plot)
+    s.outside = { lamps: true }
+    const things = async () =>
+      (await growScenery(s)).grown!.outside!.things.filter((t) => t.id.startsWith('broad-' + kind))
+    const {
+      at: [x, y],
+    } = (await things()).find((t) => Math.abs(t.at[0]) < 100)!
+    // Turn the house so the east wall faces the street.
+    plot.rotation = y > 0 ? -90 : 90
+    plot.at = [x, y + Math.sign(y) * 6.8]
+    const change = boxChange()
+    s.changes!.hall = change
+    expect((await things()).some((t) => t.at[0] === x && t.at[1] === y)).toBe(true)
+    change.house.floors[0]!.walls[1]!.openings.push({
+      id: 'side',
+      type: 'glassdoor',
+      at: 4.85,
+      width: 1.2,
+      sill: 0,
+      height: 2,
+    })
+    expect((await things()).some((t) => t.at[0] === x && t.at[1] === y)).toBe(false)
+  })
+
+test('light openings follow their own outside face and roof, with two sliding leaves on a wide glass door', () => {
+  const house = boxChange().house
+  const roof = house.roofs[0]!
+  house.roofs = [
+    { ...roof, rect: [0, 0, 4, 10] },
+    { ...roof, id: 'low', rect: [4, 0, 10, 10], eaves: 2 },
+  ]
+  const floor = house.floors[0]!
+  // The room behind the door stops short of the wall midpoint.
+  floor.rooms[0]!.outline = [
+    [0, 0],
+    [4, 0],
+    [4, 10],
+    [0, 10],
+  ]
+  const wall = floor.walls[0]!
+  wall.openings = [
+    { id: 'entrance', type: 'glassdoor', at: 2, width: 1.6, height: 2.2, sill: 0 },
+    { id: 'window', type: 'window', at: 7, width: 1, height: 1.8, sill: 0.9 },
+  ]
+  const shell = atOnce(shellSteps(house, new MaterialLibrary(), true))
+  const meshes = shell.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh)
+  const door = meshes.find((m) => m.geometry.hasAttribute('pane'))!.geometry
+  expect(door.getAttribute('normal').getZ(0)).toBe(1)
+  expect(door.getAttribute('pane').getZ(0)).toBe(2)
+  const heights = meshes.flatMap((m) => {
+    const p = m.geometry.getAttribute('position')
+    return Array.from({ length: p.count }, (_, i) => i)
+      .filter((i) => p.getX(i) > 6 && p.getX(i) < 8 && p.getZ(i) > 0.01)
+      .map((i) => p.getY(i))
+  })
+  expect(Math.max(...heights)).toBeCloseTo(1.95)
+})
+
+test('free house edits still overlay a room look from a file', async () => {
+  const s = drawnFree(freePlot('hall', [30, 25]))
+  const change = boxChange()
+  change.house.floors[0]!.rooms[0]!.look = 'room.look.json'
+  const outline: P2[] = [
+    [0, 0],
+    [12, 0],
+    [12, 10],
+    [0, 10],
+  ]
+  s.changes!.hall = { ...change, changes: { r1: { outline, look: { values: { metal: 'dark' } } } } }
+  const { grown, problems } = await growScenery(s, { read: () => '{"values":{"wood":"oak"}}' })
+  expect(problems).toEqual([])
+  expect(grown!.regions![0]!.bounds[2]).toBe(37)
+  expect(grown!.houses[0]!.house.floors[0]!.rooms[0]!.look).toMatchObject({ values: { wood: 'oak', metal: 'dark' } })
 })

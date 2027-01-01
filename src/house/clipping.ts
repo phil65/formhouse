@@ -50,7 +50,7 @@ export function clipAll(polygon: P2[], region: Half[]): P2[] {
 
 /** A convex polygon without a convex region, as convex pieces. */
 export function subtract(polygon: P2[], region: Half[]): P2[][] {
-  if (clipAll(polygon, region).length === 0) return [polygon]
+  if (!region.length || clipAll(polygon, region).length === 0) return [polygon]
   const pieces: P2[][] = []
   let rest = polygon
   for (const half of region) {

@@ -13,6 +13,7 @@ import { inChanges } from './household.js'
 import { forOthers, isWithin } from './insides/changes.js'
 import { withInside } from './insides/index.js'
 import { misfit, wallless } from './fit.js'
+import type { Prepared } from './layouts/free.js'
 import { plainHouse } from './plain.js'
 import type { Reasons } from './reasons.js'
 import type { Refused } from './refusal.js'
@@ -59,10 +60,13 @@ export async function withChanges(
     textOf,
     turns,
   }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text>; turns: Turns },
+  prepared?: Prepared,
 ): Promise<Standing> {
   const { change = {}, plot } = one
-  const { name, changes = {} } = change
-  const made = name === undefined ? one.house : { ...one.house, name }
+  const { name } = change
+  const changes = prepared?.later ?? change.changes ?? {}
+  const original = prepared?.house ?? one.house
+  const made = name === undefined ? original : { ...original, name }
   const texts = new Map<string, Text>()
   for (const file of looksNamed(made)) texts.set(file, await textOf(file))
   for (const { message } of lookFaults(made, (file) => texts.get(file)!))
@@ -72,7 +76,11 @@ export async function withChanges(
   if (!ids.length) return { ...one, house: made, made, changes }
 
   const say = (path: string[], message: string) =>
-    void found.push({ message: inChanges(plot.id, `"${path.join('.')}": ${message}`), item: changes, key: path[0]! })
+    void found.push({
+      message: inChanges(plot.id, `"${path.join('.')}": ${message}`),
+      item: change.changes,
+      key: path[0]!,
+    })
   const written = structuredClone(made)
   const items = new Map(entries(written).map(({ id, item }) => [id, item as { look?: LookField }]))
   const laid: Changes = { ...changes }

@@ -4,7 +4,7 @@
  * simple for is built like any other, only without the ground around it.
  */
 import * as THREE from 'three'
-import { isCurved, outlineOf } from '../../house/doors.js'
+import { isCurved, outlineOf, outerSide, panesOf } from '../../house/doors.js'
 import { expanded } from '../../house/expand.js'
 import { bounds, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../../house/plan.js'
 import { liftOf } from '../../house/rests.js'
@@ -14,6 +14,7 @@ import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '..
 import { storeyOf, topHeight, wallTop } from '../../house/tops.js'
 import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
+import { openingCuts } from '../../house/wall-faces.js'
 import { chance } from '../../scenery/dice.js'
 import { atOnce, type Steps } from '../../steps.js'
 import { roofRaise, TRIM } from '../context.js'
@@ -85,10 +86,19 @@ function isPlain({ floors, roofs, building, materials, scene }: House): boolean 
 }
 
 /** The outer face of a wall: `a` along it, `b` up from the ground, `c` out of it. */
-function faceOf(wall: Wall, floor: House['floors'][number]): { frame: Frame; at: (along: number) => P2 } {
+function faceOf(
+  wall: Wall,
+  floor: House['floors'][number],
+  distance?: number,
+): { frame: Frame; at: (along: number) => P2 } {
   const [dx, dy] = wallDirection(wall)
   const half = wall.thickness / 2
-  const side = roomAt(floor, wallPoint(wall, wallLength(wall) / 2, half + 0.1)) ? -1 : 1
+  const side =
+    distance !== undefined
+      ? outerSide(floor, wall, distance)
+      : roomAt(floor, wallPoint(wall, wallLength(wall) / 2, half + 0.1))
+        ? -1
+        : 1
   const at = (along: number) => wallPoint(wall, along, side * half)
   return { frame: { origin: [...at(0), 0], a: [dx, dy, 0], b: [0, 0, 1], c: [-dy * side, dx * side, 0] }, at }
 }
@@ -97,16 +107,20 @@ function opening(
   { b, lib, panes, lights, free }: Work,
   { wall, frame, storey, floor, roofAt }: { wall: Wall; frame: Frame; storey: number; floor: number; roofAt: (along: number) => number }, // prettier-ignore
   item: Opening,
+  cuts?: Half[],
 ): void {
   const [x0, x1] = [item.at - item.width / 2, item.at + item.width / 2]
   const [z0, z1] = [floor + item.sill, floor + item.sill + item.height]
   const trim = lib.get(TRIM)
-  const shape = outlineOf(item).map(([x, z]): P2 => [item.at + x, z0 + z])
+  const outline = outlineOf(item).map(([x, z]): P2 => [item.at + x, z0 + z])
+  const under = (poly: P2[]) => (cuts && poly.some((p) => cuts.some((cut) => cut(p) < 0)) ? clipAll(poly, cuts) : poly)
+  const shape = under(outline)
+  if (!shape.length) return
   if (item.type === 'door' || item.type === 'garage') {
     const leaf = lib.get(`#${surfaceColor(item.surface ?? 'wood').getHexString()}`)
     const [wider, higher] = [1 + 0.16 / item.width, 1 + 0.08 / item.height]
-    const around = shape.map(([x, z]): P2 => [item.at + (x - item.at) * wider, z0 + (z - z0) * higher])
-    plate(b, frame, around, 0, 0.03, trim, onWall)
+    const around = outline.map(([x, z]): P2 => [item.at + (x - item.at) * wider, z0 + (z - z0) * higher])
+    plate(b, frame, under(around), 0, 0.03, trim, onWall)
     if (item.type === 'door') {
       plate(b, frame, shape, 0.03, 0.05, leaf, onWall)
       // A step, where one comes in from the ground.
@@ -120,18 +134,34 @@ function opening(
       [x0, middle - 0.015],
       [middle + 0.015, x1],
     ] as const)
-      plate(b, frame, rect(p, z0, q, z1), 0.03, 0.06, leaf, onWall)
+      plate(b, frame, under(rect(p, z0, q, z1)), 0.03, 0.06, leaf, onWall)
     return
   }
   if (item.type === 'passage') return plate(b, frame, shape, 0, 0.01, lib.get(PANE))
-  const count = Math.min(6, item.panes ?? 1)
-  if (lib.windows && !isCurved(item))
+  const glassDoor = cuts && item.type === 'glassdoor'
+  const count = Math.min(6, glassDoor ? panesOf(item) : (item.panes ?? 1))
+  if (lib.windows && !isCurved(item) && shape === outline)
     panes.add(frame, [x0, z0, x1, z1], GLASS, { panes: count, lamp: lights.ofOpening(storey, item), surface: item.surface ?? TRIM }) // prettier-ignore
   else builtWindow(b, frame, shape, count, lib.get(item.surface ?? TRIM), lib.get(PANE))
+  if (glassDoor) {
+    // The pull is on the free edge of the swinging or sliding leaf.
+    const edge = x1 - item.width / count
+    const x = count === 1 ? x1 - 0.1 : edge + 0.1
+    const handle = clipAll(rect(x - 0.02, z0 + 0.85, x + 0.02, z0 + 1.25), edges(shape))
+    plate(b, frame, handle, GLASS, GLASS + 0.035, lib.get('metal'), onWall)
+  }
   const room = item.shutters && shutterRoom(wall, item, [x0, z0, x1, z1], roofAt)
   if (!room) return
   for (const x of [x0 - 0.03 - room.width, x1 + 0.03])
-    plate(b, frame, rect(x, z0 + 0.02, x + room.width, room.high - 0.01), 0.01, 0.05, lib.get(item.shutters!), onWall)
+    plate(
+      b,
+      frame,
+      under(rect(x, z0 + 0.02, x + room.width, room.high - 0.01)),
+      0.01,
+      0.05,
+      lib.get(item.shutters!),
+      onWall,
+    )
 }
 
 /** One for materials that can't draw what is in it. */
@@ -147,6 +177,7 @@ function builtWindow(
   plate(b, frame, shape, 0, FRAME, wood, onWall)
   const wide = (x1 - x0 - 0.08) / count
   const within = edges(inset(shape, 0.07))
+  if (!within.length) return
   for (let i = 0; i < count; i++) {
     const left = x0 + 0.04 + i * wide
     const corners = clipAll(rect(left + 0.03, z0 + 0.07, left + wide - 0.03, z1 - 0.07), within)
@@ -366,9 +397,11 @@ function dressWalls(work: Work, house: House) {
     const context = storeyOf(house, storey)
     floor.walls = floor.walls.map((wall) => {
       if (!wall.openings.length) return wall
-      const { frame, at } = faceOf(wall, floor)
-      const roofAt = (u: number) => topHeight(wallTop(context, wall, u), at(u))
-      for (const item of wall.openings) opening(work, { wall, frame, storey, floor: context.elevation, roofAt }, item)
+      for (const item of wall.openings) {
+        const { frame, at } = faceOf(wall, floor, item.at)
+        const roofAt = (u: number) => topHeight(wallTop(context, wall, u), at(u))
+        opening(work, { wall, frame, storey, floor: context.elevation, roofAt }, item, openingCuts(context, wall, item))
+      }
       return { ...wall, openings: [] }
     })
   }

@@ -1,7 +1,7 @@
 /** The land a finished house occupies, including the thickness of its outside walls. */
 import { areaOf, clipAll, edges, rect, subtractEach } from '../house/clipping.js'
 import { convexPieces, cross2 } from '../house/convex.js'
-import { area, bounds, convexHull2D, pointInPolygon } from '../house/plan.js'
+import { area, bounds, convexHull2D, innerPoint, pointInPolygon } from '../house/plan.js'
 import type { House, P2, Rect } from '../house/schema.js'
 import { corners } from './box.js'
 import { reach } from './dice.js'
@@ -104,14 +104,6 @@ export function nearGround(regions: readonly Region[] | undefined, p: P2, margin
   )
 }
 
-export function regionAt(regions: readonly Region[] | undefined, p: P2): Region | undefined {
-  const [x, y] = p
-  return regions?.find(
-    ({ bounds: [w, s, e, n], pieces }) =>
-      x >= w - EPS && x <= e + EPS && y >= s - EPS && y <= n + EPS && farFromPolys(pieces, p, EPS) <= EPS,
-  )
-}
-
 export function occupies(region: Region, box: Box): boolean {
   const ring = corners(box)
   if (apart(region.bounds, bounds(ring))) return false
@@ -173,5 +165,5 @@ export function through(region: Region, line: P2[]): boolean {
 }
 
 export function inWater(region: Region, ring: P2[]): boolean {
-  return region.pieces.some((poly) => pointInPolygon(poly[0]!, ring)) || through(region, [...ring, ring[0]!])
+  return region.pieces.some((poly) => pointInPolygon(innerPoint(poly), ring)) || through(region, [...ring, ring[0]!])
 }
