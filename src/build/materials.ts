@@ -53,8 +53,78 @@ export function surfaceColor(surface: Surface): THREE.Color {
   return (tint && parseColor(tint)) || new THREE.Color((TEXTURES[name] ?? FINISHES[name])?.tint ?? '#a9a9a9')
 }
 
+interface Hills {
+  earth: THREE.Color
+  rock: THREE.Color
+  level: number
+  grit: THREE.Texture
+}
+
+/** Only the ground and its thin coverings. The same grass on a lawn keeps its own material. */
+export function hillside(material: THREE.Material, earth: Surface, rock: Surface, level: number): THREE.Material {
+  if (!(material instanceof TintedMaterial)) return material
+  const key = `${earth} ${rock} ${level}`
+  let copy = material.slopes.get(key)
+  if (!copy) {
+    copy = material.clone()
+    copy.hills = {
+      earth: surfaceColor(earth),
+      rock: surfaceColor(rock),
+      level,
+      grit: paintTextures(RECIPES.gravel!).map,
+    }
+    material.slopes.set(key, copy)
+  }
+  return copy
+}
+
+function shadeHills(shader: THREE.WebGLProgramParametersWithUniforms, hills: Hills): void {
+  shader.uniforms.grit = { value: hills.grit }
+  shader.uniforms.earth = { value: hills.earth }
+  shader.uniforms.rock = { value: hills.rock }
+  shader.uniforms.waterLevel = { value: hills.level }
+  shader.vertexShader =
+    'varying vec4 vHill;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+    vHill = vec4(position, normal.y);`,
+    )
+  shader.fragmentShader =
+    `varying vec4 vHill;
+    uniform sampler2D grit;
+    uniform vec3 earth, rock;
+    uniform float waterLevel;
+  ` +
+    shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+    // Enlarge the gravel into outcrops. Project up the face as well as across it.
+    vec2 face = vHill.xz + vHill.y * vec2(0.61, -0.79);
+    vec3 chips = texture2D(grit, face / vec2(9.0, 5.0)).rgb;
+    float grain = texture2D(grit, vHill.xz / 2.0).g;
+    float slope = 1.0 - vHill.w + 0.18 * (chips.g - 0.45);
+    float bare = smoothstep(0.16, 0.43, slope);
+    float cliff = smoothstep(0.39, 0.62, slope);
+    vec3 bank = mix(earth * (0.66 + 0.65 * grain), rock * (0.38 + 0.62 * chips + 0.55 * grain), cliff);
+    diffuseColor.rgb = mix(diffuseColor.rgb, bank, bare);
+    float wet = 1.0 - smoothstep(0.0, 0.14, abs(vHill.y - waterLevel));
+    diffuseColor.rgb *= 1.0 - 0.46 * wet;
+    roughnessFactor *= 1.0 - 0.28 * wet;`,
+    )
+}
+
 /** Multiplies the tint only where the texture's alpha says so, so mortar and joints keep their color. */
 class TintedMaterial extends THREE.MeshStandardMaterial {
+  hills: Hills | undefined
+  readonly slopes = new Map<string, TintedMaterial>()
+
+  override dispose(): void {
+    for (const material of this.slopes.values()) material.dispose()
+    this.slopes.clear()
+    super.dispose()
+  }
+
   /** Large, soft brightness changes that hide the repetition. */
   patches = 0
   /** Pile: dark from the front, light at the rims. */
@@ -92,6 +162,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
           diffuseColor.a *= smoothstep(0.3, 0.7, vColor.a + 0.55 * lift);
         #endif`,
       )
+    if (this.hills) shadeHills(shader, this.hills)
     if (!this.sheen) return
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -103,7 +174,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades}`
+    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades} ${!!this.hills}`
   }
 
   override copy(source: this): this {
@@ -112,6 +183,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
     this.sheen = source.sheen
     this.holes = source.holes
     this.fades = source.fades
+    this.hills = source.hills
     return this
   }
 }

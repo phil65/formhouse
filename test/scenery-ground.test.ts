@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary, SceneryBuilder, surfaceColor } from '../src/build/index.js'
-import { coverOf, pavedIn, rowsOf } from '../src/build/scenery/land.js'
+import { coverOf, landSteps, lieOf, pavedIn, rowsOf } from '../src/build/scenery/land.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import { CSS_COLORS, splitSurface, TEXTURES } from '../src/house/surface.js'
 import { farFrom } from '../src/scenery/box.js'
@@ -20,6 +20,7 @@ import {
   type Scenery,
   standAt,
 } from '../src/scenery/index.js'
+import { atOnce } from '../src/steps.js'
 
 /** Dry: a beach would have a sea, which is another matter: test/scenery-water.test.ts. */
 const file = (ground: object = {}, more: object = {}): Scenery => ({
@@ -138,6 +139,36 @@ describe('is drawn', () => {
       path: 'sand:#ae572c',
     })
     expect(groundSurfaces({}).ground).toBe('grass')
+  })
+
+  test('only the hills and their coverings get the slope shader, also after cloning', () => {
+    const grown = structuredClone(place('snow'))
+    grown.ground.heights[1] = 12
+    const [ground, patches] = atOnce(landSteps(grown, lib))
+    const surface = groundSurfaces(grown.ground)
+    for (const [mesh, original] of [
+      [ground!, lib.get(surface.ground)],
+      [patches!, lib.fading(surface.patches!)],
+    ] as const) {
+      const material = mesh.material as THREE.Material
+      expect(material.customProgramCacheKey()).not.toBe(original.customProgramCacheKey())
+      expect(material.clone().customProgramCacheKey()).toBe(material.customProgramCacheKey())
+    }
+    const flat = structuredClone(grown)
+    flat.ground.heights.fill(0)
+    expect(atOnce(landSteps(flat, lib))[0]!.material).toBe(lib.get(surface.ground))
+  })
+
+  test('blades stop at a steep bank', () => {
+    const grown = structuredClone(place('meadow'))
+    const { heights, count } = grown.ground
+    for (let i = 0; i < heights.length; i++) heights[i] = i % (count + 1) < count / 2 ? 0 : 12
+    const [ground] = atOnce(landSteps(grown, lib))
+    const { points } = atOnce(lieOf(grown, ground!, false))
+    const row = cutsOf(grown.ground).length
+    const middle = Math.floor(row / 2) * (row + 1)
+    expect(points[2 * middle + 1]).toBeLessThan(0)
+    expect(points[2 * (middle + 4) + 1]).toBeGreaterThan(0)
   })
 
   test('with patches that lie on it and begin softly, for a host with plain materials, too', () => {

@@ -5,11 +5,12 @@ import { farFrom, onPlan } from '../../scenery/box.js'
 import { reach, towards } from '../../scenery/dice.js'
 import { canalMeshes, cutGround } from './canals.js'
 import { cutsOf, heightAt, landAt, nearestOn } from '../../scenery/ground.js'
-import { groundSurfaces, KINDS, patchesOf } from '../../scenery/kinds.js'
+import { type GroundKind, groundSurfaces, KINDS, patchesOf } from '../../scenery/kinds.js'
 import type { Box, Grown, Way } from '../../scenery/schema.js'
 import { drawnLine, drawnWidth, EDGE, LEVEL, outOf, SQUARE, wayUp } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
 import { Builder } from '../geometry.js'
+import { hillside } from '../materials.js'
 import type { Land, Materials } from '../types.js'
 import { pavementsOf } from './city.js'
 import { horizonOf } from './horizon.js'
@@ -97,6 +98,15 @@ function underWay(
   })
 }
 
+/** Bare earth on banks, stone on the steepest faces. */
+const EXPOSED: Record<GroundKind, [Surface, Surface]> = {
+  meadow: ['sand:#987c59', 'gravel:#948e80'],
+  heath: ['sand:#a98c66', 'gravel:#a48b73'],
+  beach: ['sand:#cdb387', 'gravel:#baa381'],
+  desert: ['sand:#bd8455', 'gravel:#ae7149'],
+  snow: ['sand:#928679', 'gravel:#80838a'],
+}
+
 function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const line = cutsOf(grown.ground)
   const under = new Set<number>()
@@ -113,10 +123,18 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   }
   const uvs = points.map(([x, y]): P2 => [x, y])
   const made = groundSurfaces(grown.ground)
-  const ground = skin(points, line.length, uvs, lib.get(made.ground), [], grown.layout?.canals ? grown : undefined)
-  const fading = (surface: Surface) => lib.fading?.(surface) ?? lib.get(surface)
-  const cover = patchesOf(grown)
   const [water] = grown.water?.waters ?? []
+  const [earth, rock] = EXPOSED[grown.ground.kind ?? 'meadow']
+  const base = lib.get(made.ground)
+  const ground = skin(points, line.length, uvs, base, [], grown.layout?.canals ? grown : undefined)
+  // Below 20 degrees even the lightest grains in the shader expose no earth.
+  const normals = ground.geometry.getAttribute('normal')
+  const hills = water || normals.array.some((n, i) => i % 3 === 1 && n < 0.94)
+  const shade = (material: THREE.Material, lift = 0) =>
+    hills ? hillside(material, earth, rock, (water?.level ?? -1e3) + lift) : material
+  ground.material = shade(base)
+  const fading = (surface: Surface) => shade(lib.fading?.(surface) ?? lib.get(surface), OVER)
+  const cover = patchesOf(grown)
   const all = [ground]
   if (cover && made.patches) {
     yield
@@ -191,6 +209,7 @@ export function coverOf(grown: Grown, cover: (p: P2) => number): (point: [number
 export function* lieOf(grown: Grown, { geometry }: THREE.Mesh, patches: boolean): Steps<Land> {
   const { size, count } = grown.ground
   const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
   const cover = patchesOf(grown)
   const coverAt = cover && coverOf(grown, cover)
   // Vertices added at quay walls come after the grid. Only the grid goes into the texture.
@@ -200,7 +219,7 @@ export function* lieOf(grown: Grown, { geometry }: THREE.Mesh, patches: boolean)
     const [x, z, y] = [position.getX(i), position.getY(i), -position.getZ(i)]
     const share = coverAt?.([x, y, z]) ?? -1
     points[i * 2] = patches ? z + OVER : z
-    points[i * 2 + 1] = patches ? share : 0.5 - share
+    points[i * 2 + 1] = normal.getY(i) < 0.65 ? -1 : patches ? share : 0.5 - share
     if (i % 1000 === 999) yield
   }
   const [water] = grown.water?.waters ?? []
