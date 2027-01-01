@@ -10,7 +10,7 @@ import { isThingId, thingHalf } from '../outside/ids.js'
 import type { Scenery } from '../schema.js'
 import { crossOf, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
-import { entersGround, keyOf, walksFrom } from './network.js'
+import { shoreToShore, entersGround, keyOf, walksFrom } from './network.js'
 import { clearFootprintOf, clearOf, houseWorldEnvelope } from './plots.js'
 import type { Drawn, Streets } from './types.js'
 
@@ -155,7 +155,10 @@ export function placedFaults(
   if (apart.length) {
     const anchored = new Set<NonNullable<ReturnType<typeof nodes.get>>>()
     const stack = ways
-      .filter((way) => way.through && entersGround(way.line, size / 2) && (out(way.line[0]!) || out(way.line.at(-1)!)))
+      .filter((way) => {
+        const { through, line } = shoreToShore(way, streets!.ways) ?? way
+        return through && entersGround(line, size / 2) && (out(line[0]!) || out(line.at(-1)!))
+      })
       .map((way) => nodes.get(keyOf(way.line[0]!)))
       .filter((node): node is NonNullable<typeof node> => Boolean(node))
     for (const node of stack) anchored.add(node)

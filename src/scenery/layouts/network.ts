@@ -11,6 +11,12 @@ import type { Plot, Way } from '../schema.js'
 export const keyOf = (p: P2) => p.join(',')
 const distance = (a: P2, b: P2) => reach(a[0] - b[0], a[1] - b[1])
 
+/** The original through way when both ends were cut. A way turned round at just one shore already had an `until`. */
+export function shoreToShore(way: Way, originals: readonly Way[]): Way | undefined {
+  if (way.through || way.until !== 'sea') return undefined
+  return originals.find((w) => w.id === way.id && w.through && !w.until)
+}
+
 /** Insert crossings even in a drawing that only gives the corners. */
 export function joinedWays<T extends Way>(ways: readonly T[]): T[] {
   const edges = ways.flatMap(({ line }) => line.slice(1).map((b, i) => ({ a: line[i]!, b, cuts: [] as P2[] })))

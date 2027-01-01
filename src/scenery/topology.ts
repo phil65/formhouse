@@ -8,7 +8,7 @@ import type { P2, Rect, Side } from '../house/schema.js'
 import { cmp, compassPoint, type CompassZone, countBy, roundTo, SIDE_SHORT } from '../house/text-utils.js'
 import { isGraded, summitOf } from './grades.js'
 import { nearestOn } from './ground.js'
-import { keyOf } from './layouts/network.js'
+import { shoreToShore, keyOf } from './layouts/network.js'
 import { measureLayout, type Measures } from './measure.js'
 import type { Block, City, Grown, Plot, Water, WaterKind, Way } from './schema.js'
 import { lengthOf, lengthsOf, metresAt } from './ways.js'
@@ -451,7 +451,8 @@ function buildLayoutGraph(
       }
       if (i === 0 || i === lastIdx) {
         const isDead = i === lastIdx && way.until === way.id
-        const dest = isDead ? 'dead end' : i === lastIdx && way.until ? way.until : `${SIDE_SHORT[sideOf(p)]} edge`
+        const until = i === lastIdx || shoreToShore(way, layout.ways) ? way.until : undefined
+        const dest = isDead ? 'dead end' : (until ?? `${SIDE_SHORT[sideOf(p)]} edge`)
         const eid = `end-${way.id}-${i === 0 ? 's' : 'e'}`
         places.push({
           id: eid,

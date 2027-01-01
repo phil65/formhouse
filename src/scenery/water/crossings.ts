@@ -4,7 +4,7 @@ import { cm, mm, reach, towards } from '../dice.js'
 import type { Deck, Way } from '../schema.js'
 import { WAY } from '../stand.js'
 import { along, lengthOf } from '../ways.js'
-import { bridge, jetty } from '../outside/ids.js'
+import { bridge, jetty, secondJetty } from '../outside/ids.js'
 import { type Body, BEYOND } from './body.js'
 
 /** Metres from one look at a way to the next. */
@@ -37,7 +37,8 @@ function pieceOf(line: readonly P2[], from: number, to: number): P2[] {
     if (i) run += reach(p[0] - line[i - 1]![0], p[1] - line[i - 1]![1])
     return run > from + 0.3 && run < to - 0.3
   })
-  return [along(line, from), ...inner, along(line, to)]
+  // Subtracting each leg from the full length can leave the last point just out of reach.
+  return [along(line, from), ...inner, along(line, to) ?? line.at(-1)]
     .flatMap((p) => (p ? [p.map(mm) as P2] : []))
     .filter((p, i, all) => !i || p[0] !== all[i - 1]![0] || p[1] !== all[i - 1]![1])
 }
@@ -52,41 +53,71 @@ function deckFrom(id: string, a: P2, b: P2, wide: number): Omit<Deck, 'way' | 'w
   }
 }
 
+function jettyAt(way: Way, own: P2[], sea: Body, to: P2, id: string): Deck {
+  const [before, end] = [own.at(-2)!, own.at(-1)!]
+  const long = reach(end[0] - before[0], end[1] - before[1])
+  const ahead: P2 = [(end[0] - before[0]) / long, (end[1] - before[1]) / long]
+  const [dx, dy] = ahead[0] * to[0] + ahead[1] * to[1] > AHEAD ? ahead : to
+  let out = 0
+  while (out < LONGEST_JETTY && sea.into([end[0] + dx * out, end[1] + dy * out]) < OUT) out += LOOK
+  const tip: P2 = [mm(end[0] + dx * out), mm(end[1] + dy * out)]
+  const from: P2 = [mm(end[0] - dx * LAP), mm(end[1] - dy * LAP)]
+  return {
+    ...deckFrom(id, from, tip, JETTY),
+    way: way.id,
+    water: sea.water.id,
+    // A way with heights of its own doesn't go down with the beach.
+    height: mm((way.levels ? 0 : sea.cut(sea.into(end))) + WAY + OVER),
+    rise: 0,
+  }
+}
+
+/** From a wet end, stop at the last sample before dry land. */
+function inland(line: P2[], all: number, sea: Body) {
+  for (let m = LOOK; m < all; m += LOOK) {
+    const p = along(line, m)
+    if (p && sea.into(p) < -END) return m - LOOK
+  }
+  return all
+}
+
 /** A way that leads into the sea ends before it, and a jetty goes on. */
-export function toShore(given: Way, sea: Body, to: P2): { way: Way; jetty?: Deck } {
+export function toShore(given: Way, sea: Body, to: P2, drawn = false): { way: Way; jetties: Deck[] } {
   // One that goes through the whole place goes to the sea, not out of it.
   const isFromIt = given.through && sea.into(given.line[0]!) > -END
   const way = isFromIt ? { ...given, line: given.line.toReversed() } : given
   if (isFromIt && given.is && given.until) delete way.through
   const { line } = way
   const all = lengthOf(line)
+  if (drawn && isFromIt && sea.into(line[0]!) >= -END) {
+    // Work in from both ends so a dip in the middle cannot cut the way short.
+    const from = inland(given.line, all, sea)
+    const end = all - inland(line, all, sea)
+    if (from >= end) return { way: given, jetties: [] }
+    const own = pieceOf(given.line, from, end)
+    if (own.length < 2) return { way: given, jetties: [] }
+    const cut = { ...given, line: own, until: sea.water.id }
+    delete cut.through
+    return {
+      way: cut,
+      jetties: [
+        jettyAt(given, own, sea, to, jetty(given)),
+        jettyAt(given, own.toReversed(), sea, to, secondJetty(given)),
+      ],
+    }
+  }
   for (let metres = 0; metres < all; metres += LOOK) {
     // Rounding may leave nothing right at its end.
     const p = along(line, metres)
     if (!p || sea.into(p) < -END) continue
-    if (way.is && !metres) return { way: given }
+    if (way.is && !metres) return { way: given, jetties: [] }
     const own = pieceOf(line, 0, metres)
-    const [before, end] = [own.at(-2)!, own.at(-1)!]
-    const long = reach(end[0] - before[0], end[1] - before[1])
-    const ahead: P2 = [(end[0] - before[0]) / long, (end[1] - before[1]) / long]
-    const [dx, dy] = ahead[0] * to[0] + ahead[1] * to[1] > AHEAD ? ahead : to
-    let out = 0
-    while (out < LONGEST_JETTY && sea.into([end[0] + dx * out, end[1] + dy * out]) < OUT) out += LOOK
-    const tip: P2 = [mm(end[0] + dx * out), mm(end[1] + dy * out)]
-    const from: P2 = [mm(end[0] - dx * LAP), mm(end[1] - dy * LAP)]
     return {
       way: { ...way, line: own, until: sea.water.id },
-      jetty: {
-        ...deckFrom(jetty(way), from, tip, JETTY),
-        way: way.id,
-        water: sea.water.id,
-        // A way with heights of its own doesn't go down with the beach.
-        height: mm((way.levels ? 0 : sea.cut(sea.into(end))) + WAY + OVER),
-        rise: 0,
-      },
+      jetties: [jettyAt(way, own, sea, to, jetty(way))],
     }
   }
-  return { way: away(way, sea) }
+  return { way: away(way, sea), jetties: [] }
 }
 
 /** What there is of the ways with a river: they go straight over its bridges. */

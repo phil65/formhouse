@@ -16,6 +16,7 @@ import {
   growScenery,
   measureLayout,
   SCENERY_SCHEMA,
+  sceneryTopology,
   standAt,
   type Canal,
   type Way,
@@ -700,6 +701,73 @@ test('a way with heights comes down to the water, or the check says where', asyn
       expect(Math.abs(out! - on!)).toBeLessThan(0.15)
     }
   }
+})
+
+test('a drawn way across land stops at both shores and meets each jetty at water level', async () => {
+  const line = [[172, -40], [0, 0], [172, 40]] // prettier-ignore
+  const broad = (levels?: number[]) => ({
+    style: 'timber',
+    seed: 1,
+    water: { sea: 'east' },
+    layout: { square, houses: 0, ways: [{ name: 'Broad', line, through: true, levels }] },
+  })
+  const { grown, problems } = await growScenery(broad())
+  expect(problems).toEqual([])
+  const way = grown!.ways[0]!
+  expect(way.until).toBe('sea')
+  expect(drawnLine(way)).toEqual(way.line)
+  expect(way.line).toContainEqual([0, 0])
+  const decks = grown!.water!.jetties
+  expect(decks).toHaveLength(2)
+  for (const end of [way.line[0]!, way.line.at(-1)!]) {
+    expect(depthAt(grown!, end)).toBe(0)
+    expect(decks.some((deck) => farFrom(deck, end) === 0)).toBe(true)
+  }
+  for (const levels of [
+    [6, 0, 0],
+    [0, 0, 6],
+  ]) {
+    const [high] = checkScenery(broad(levels))
+    expect(high).toMatchObject({ severity: 'error', path: ['layout', 'ways', 0, 'levels'] })
+    expect(high!.message).toContain('where it goes over "sea"')
+    const id = levels[0] ? 'broad-jetty-2' : 'broad-jetty'
+    expect(checkScenery({ ...broad(levels), changes: { [id]: 'none' } })).toEqual([])
+  }
+})
+
+const coast = {
+  style: 'timber',
+  seed: 1,
+  water: { sea: 'east' },
+  layout: {
+    houses: 0,
+    square: [[-14, -14], [14, -14], [14, 14], [-14, 14]], // prettier-ignore
+    ways: [{ name: 'Broad', through: true, line: [[172, -40], [0, 0], [172, 40]] }], // prettier-ignore
+  },
+}
+
+test('a through way apart from the square stays connected when both ends are cut', () => {
+  const square = [[-60, -20], [-40, -20], [-40, 20], [-60, 20]] // prettier-ignore
+  const ways = [
+    { name: 'Main', through: true, line: [[-172, 0], [-40, 0]] }, // prettier-ignore
+    { name: 'Coast', through: true, line: [[172, -40], [30, 0], [172, 40]] }, // prettier-ignore
+  ]
+  const open = [{ id: 'square', is: 'square', outline: square }]
+  expect(checkScenery({ ...coast, ground: { size: 340 }, layout: { open, ways, houses: 0 } })).toEqual([])
+})
+
+test('a garden street cut at both shores keeps its sign near the square', async () => {
+  const { grown } = await growScenery({ ...coast, layout: { ...coast.layout, frontage: 'garden' } })
+  const sign = grown!.outside!.things.find((thing) => thing.id === 'broad-signpost')!
+  expect(pointInPolygon(sign.at, grown!.square)).toBe(true)
+})
+
+test('both shores are named in the network and the description even without jetties', async () => {
+  const { grown } = await growScenery({ ...coast, outside: 'none' })
+  const { ways, places } = sceneryTopology(grown!)
+  expect(ways[0]!.connects).toEqual(['sea', 'square', 'sea'])
+  expect(places.filter((p) => p.kind === 'exit').map((p) => p.name)).toEqual(['Broad (sea)', 'Broad (sea)'])
+  expect(describeScenery(grown!)).toMatch(/Broad .*meets in order sea \[.* → sea \[/)
 })
 
 test('only a jetty that is built needs its way at the water', () => {

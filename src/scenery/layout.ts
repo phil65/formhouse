@@ -115,6 +115,7 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
         plots: all ?? [],
         core: core(all ?? []),
         network: !!plan.streets,
+        drawn: typeof scenery.layout === 'object' && 'ways' in scenery.layout,
       })
     : {}
   const water = canals ? withCanals(canals, basin?.ways ?? plan.ways, basin?.hills ?? dry, basin) : basin
