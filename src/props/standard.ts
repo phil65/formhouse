@@ -2,11 +2,12 @@
  * The pieces and rooms that come along: what a kind such as "armchair" or "living" is as long as neither a look nor the host
  * says otherwise.
  */
+import { schemaOf } from 'madmanscript/options'
 import type { Meta } from '../meta.js'
 import { STANDARD, isStandard } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { isStandardSuite, STANDARD_SUITE } from '../suites/index.js'
-import { type OptionsSchema, schemaOf } from '../sandbox/options.js'
+import type { OptionsSchema } from '../sandbox/options.js'
 import { markAxes } from './controls.js'
 import { ours } from '../sandbox/ours.js'
 

@@ -28,7 +28,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   `check.ts`; `building-check.ts` for walls, rooms and stairs, `blocked.ts` for what a change has cut off), the way from one place to another (`route.ts`, on the map of `terrain.ts`), edits (`edit.ts`, `store.ts`; whole walls, rooms and storeys in one step: `move-wall.ts`, `room-ops.ts`, `storey.ts` on `walls.ts`), where things stand (`place.ts`, `snap.ts`), stairs, roofs, cables
   (`lines.ts`), circuits (`power.ts`), how much there is of everything (`quantities.ts` on `wall-areas.ts` and `ceilings.ts`; where walls and roofs end is in `tops.ts` and `wall-faces.ts`, which the builders read, too), how free a furnished room is (`room-free.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`; `way-check.ts` for cameras of others), files a house names
   (`files.ts`), finished 3D models among them (`model.ts` on `glb.ts`; drawn by `src/build/models.ts`, see `docs/models.md`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
-- `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
+- `src/props/`: pieces in files of their own. `program.ts` runs one, `fill.ts` all of a
   house with what stands on them (`onto.ts`), `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. The types
   for such a file are the entry `src/piece.ts`. Rooms that furnish themselves are files, too (`room.ts` runs one, `furnish.ts` tells it what is
   there and finds the places, with `src/house/ways.ts` for the ways to walk; types: `src/room.ts`): in a filled house their things are
@@ -44,10 +44,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,
   `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
   `moves.ts` and `films.ts` what `move()` and `film()` read, `try-room.ts` is `tryRoom()`; `tryPlan()` is in `src/scenery/plans/try.ts`.
-- `src/sandbox/`: code of somebody else. `code.ts` runs it in psychoscript, with its errors at the line of the text and no slow
-  regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input, dice and options, with helpers that
-  check what they are given; `ours.ts` knows the files that come along by their exact text: those need no guard and start faster; `options.ts` is what such a file may let one set, for styles and pieces alike. Nothing here is about houses.
-  The entry `src/program.ts` hands it to hosts with kinds of programs of their own.
+- `src/sandbox/` adds outer measures (`axis` in `options.ts`) to the options of madmanscript. `ours.ts` knows the files
+  that come along by their exact text. Only these get `trusted: isOurs(text)` for a faster start. `values.ts` and `words.ts`
+  have checks and messages shared by houses and sceneries. The entry `src/program.ts` gives hosts the same generator for programs of their own.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
   `lawn.ts` says where grass grows around a house and draws its edges, `blades.ts` has the blades: one patch that the card puts around the camera.
@@ -89,7 +88,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   `fileProblems`.
 - A house with the parts of its props in it (`FilledHouse`) is to look at. What changes, keeps, writes or checks a house takes a
   `WrittenHouse` and calls `refuseFilled`.
-- psychoscript is the only runtime dependency, three.js a peer. No `==` pins.
+- madmanscript is the only runtime dependency, three.js a peer. No `==` pins. Keep the interpreter out of the initial
+  imports of `formhouse` and `formhouse/scenery`. For options and dice use `madmanscript/options`.
 - The package is bundled again by its hosts: it puts nothing into their page and never asks where it lies (no
   `modulepreload`, no `import.meta.url`; built with `--no-module-preload`, `test/pack-smoke.mjs` looks).
 - English first: names, messages, comments, defaults. Texts for people go through `Words` (`words.ts`), examples in

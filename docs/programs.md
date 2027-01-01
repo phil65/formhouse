@@ -32,8 +32,8 @@ Built, for pieces and rooms, and as far as they apply for styles:
    fault of the file that asked.
 4. **What is filled in never gets into the written file.**
 5. **Without a seed it is the id**, or for what a program puts somewhere, the seed of that and the id there. So things differ, and stay as they are.
-6. Options are read without making anything, the same ones everywhere (`src/sandbox/options.ts`), and all files run through one place
-   (`src/sandbox/generator.ts`).
+6. All files run through `generatorOf` from [madmanscript](https://github.com/phil65/madmanscript). Options can be read
+   without making anything. Formhouse adds the `axis` check in `src/sandbox/options.ts`.
 
 ## What a file says about itself
 
@@ -159,6 +159,9 @@ const data = await program.make(input, (name) => chance(seed, name), { settings:
   (it didn't stop in its time).
 - `schemaOf(options)` is a JSON Schema for a page with sliders. `helpers: ['part']` puts functions of the host into the file, and
   `make` gets `help(helper, name, fields, line)` for each call; `fail(message)` in it is an error at that line.
+- Give `generatorOf` a map of `functions` for calls that can also appear in constants. For calls that only make sense during
+  one run, give it the names in `during` and pass their `functions` to `make`. Each function receives its arguments separately.
+  Give each parameter the type `unknown` and check what the file supplied.
 - **What the data are is the host's business**: check them as anything from outside, the file may give back whatever it likes.
 
 ## After that

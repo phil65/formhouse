@@ -1,7 +1,8 @@
 /** What a place lies on and which water it has, by all who may say so. */
+import { heard, valuesOf } from 'madmanscript/options'
 import { overlaid, rolled } from '../house/look.js'
 import type { Look } from '../house/schema.js'
-import { heard, type Options, valuesOf } from '../sandbox/options.js'
+import type { Options } from '../sandbox/options.js'
 import { PLANTING } from './climate.js'
 import { treesOfFile } from './foliage.js'
 import type { Horizon } from './horizon.js'

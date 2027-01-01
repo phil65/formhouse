@@ -93,7 +93,7 @@
     "test:all": "bun test && bun run test:node && bun run test:pack"
   },
   "dependencies": {
-    "psychoscript": "^0.22.0"
+    "madmanscript": "^0.3.0"
   },
   "peerDependencies": {
     "three": ">=0.187.0"

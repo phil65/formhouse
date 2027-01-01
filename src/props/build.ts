@@ -1,4 +1,7 @@
 /** Runs the program of a build, and puts what it makes into the house in the place of what it made before. */
+import { CodeError, fail, generatorOf, type Help, NO_FUNCTION, type RunOptions, type Signal } from 'madmanscript'
+import { chance, optionFaults, type OptionValues, taken } from 'madmanscript/options'
+import { isOurs } from '../sandbox/ours.js'
 import {
   BuildError,
   buildIn,
@@ -17,10 +20,7 @@ import type { Build, Changes, Control, House, HouseObject, P2 } from '../house/s
 import { isRecord } from '../house/shapes.js'
 import { validateHouse, validateObject } from '../house/validate.js'
 import { named } from '../house/workshop.js'
-import { CodeError, fail, type RunOptions, type Signal } from '../sandbox/code.js'
-import { chance } from '../sandbox/dice.js'
-import { generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
-import { optionFaults, optionsIn, type OptionValues, taken } from '../sandbox/options.js'
+import { optionsIn } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 import { arc, arcPoints, offset } from './arc.js'
 import { cutAll, wholeText } from './cut-all.js'
@@ -95,6 +95,7 @@ async function run(
   const limits: RunOptions = { signal, timeout: Math.min(timeout, ONE) }
   try {
     const generator = generatorOf(text, {
+      trusted: isOurs(text),
       timeout: ONE,
       most: LARGEST,
       helpers: ['thing', 'arc', 'arcPoints', 'offset', 'cutAll'],

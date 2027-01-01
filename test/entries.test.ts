@@ -33,16 +33,16 @@ test('every entry has its source', () => {
 // A server, a worker or a command line loads these.
 describe('without three.js and without what builds and shows a house', () => {
   for (const [entry, needs] of [
-    ['.', []],
-    ['./agent', ['psychoscript']],
-    ['./scenery', []],
-    ['./geo', []],
-    ['./program', ['psychoscript']],
-    ['./example', []],
-    ['./de', []],
+    ['.', ['madmanscript/options']],
+    ['./agent', ['madmanscript', 'madmanscript/options']],
+    ['./scenery', ['madmanscript/options']],
+    ['./geo', ['madmanscript/options']],
+    ['./program', ['madmanscript', 'madmanscript/options']],
+    ['./example', ['madmanscript/options']],
+    ['./de', ['madmanscript/options']],
   ] as const) {
     test(entry, () => {
-      expect(foreign(entry)).toEqual([...needs])
+      expect(foreign(entry).sort()).toEqual([...needs])
       const files = [...loadedBy(sourceOf(entry))].map((path) => relative(root, path))
       expect(files.filter((path) => /^src\/(build|view)\//.test(path))).toEqual([])
     })
@@ -54,8 +54,8 @@ test('the texts of the pieces that come along are only loaded when a house names
   expect(files.filter((path) => path.startsWith('src/pieces/'))).toEqual(['src/pieces/index.ts'])
 })
 
-test('what builds a house needs no page to load: only three.js', () => {
-  expect(foreign('./three').filter((path) => !/^three(\/|$)/.test(path))).toEqual([])
+test('what builds a house needs no page or interpreter to load', () => {
+  expect(foreign('./three').filter((path) => !/^three(\/|$)/.test(path) && path !== 'madmanscript/options')).toEqual([])
   expect([...loadedBy(sourceOf('./three'))].filter((path) => path.includes('/src/view/'))).toEqual([])
 })
 
@@ -125,6 +125,6 @@ test('no runtime circular module dependencies in src/sandbox, src/house, src/pro
 })
 
 test('no older Node is promised than the programs of an agent run in', () => {
-  const needs = JSON.parse(readFileSync(resolve(root, 'node_modules/psychoscript/package.json'), 'utf8')).engines.node
+  const needs = JSON.parse(readFileSync(resolve(root, 'node_modules/madmanscript/package.json'), 'utf8')).engines.node
   expect(pkg.engines.node).toBe(needs)
 })

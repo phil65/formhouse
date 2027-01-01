@@ -1,8 +1,9 @@
 /** A finished 3D model as a piece: for all checks it is a box as large as it is. What draws a house puts the model in its place. */
+import { optionFaults, taken, valuesOf } from 'madmanscript/options'
 import type { ModelFacts } from '../house/model.js'
 import type { Prop, PropFault } from '../house/props.js'
 import type { HouseObject, P3 } from '../house/schema.js'
-import { type Options, optionFaults, taken, valuesOf } from '../sandbox/options.js'
+import type { Options } from '../sandbox/options.js'
 import { controlsOf } from './controls.js'
 
 /** What can be set of every model, as the options of a program are. */

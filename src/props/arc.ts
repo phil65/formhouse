@@ -1,7 +1,7 @@
 /** Geometry helpers in programs (`arc`, `arcPoints`, `offset`): what is wrong with a call is an error at its line. */
+import { fail } from 'madmanscript'
 import { arcOf, arcPointsOf, offsetOutline } from '../house/outline.js'
 import type { P2, P3 } from '../house/schema.js'
-import { fail } from '../sandbox/code.js'
 
 function run<T>(work: () => T): T {
   try {

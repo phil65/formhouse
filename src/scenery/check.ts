@@ -1,10 +1,11 @@
 /** What is wrong with a scenery, with the field and what to write instead. */
+import { MOST_OPTIONS, optionFaults } from 'madmanscript/options'
 import { closest } from '../house/find.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import type { House } from '../house/schema.js'
 import { isRecord, test, type Test } from '../house/shapes.js'
 import { validateHouse } from '../house/validate.js'
-import { MOST_OPTIONS, optionFaults, type Options } from '../sandbox/options.js'
+import type { Options } from '../sandbox/options.js'
 import { got, joined } from '../sandbox/words.js'
 import { drawingFaults, placedFaults } from './layouts/check.js'
 import { DRAWING, LAYOUTS, PARTS } from './layouts/fields.js'

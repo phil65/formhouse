@@ -1,6 +1,6 @@
 /** The recipe and the drawing are two forms of the same field. */
+import { MOST_OPTIONS } from 'madmanscript/options'
 import { integer, isRecord, isSetting, number, test, type Test } from '../../house/shapes.js'
-import { MOST_OPTIONS } from '../../sandbox/options.js'
 import { schemaOf, type Field, type Shape } from '../shape.js'
 import { SPECIES } from '../species.js'
 import { canalCity, quayNames } from './canals.js'

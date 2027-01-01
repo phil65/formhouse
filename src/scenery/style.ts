@@ -2,8 +2,9 @@
  * What the layout of a place knows about the houses in it: how much room they need, and who makes one. A style is built
  * in, or a file somebody writes, with these types for it.
  */
+import type { OptionValues } from 'madmanscript/options'
 import type { House } from '../house/schema.js'
-import type { Options, OptionValues } from '../sandbox/options.js'
+import type { Options } from '../sandbox/options.js'
 import type { Used } from './uses.js'
 
 /** What lies beside a plot; `water` in sight, with no house between. Of a front it is always the street or the square. */

@@ -1,8 +1,7 @@
 /** Runs what an agent writes: JavaScript that reaches nothing but the functions it is given. */
-import type { Runtime } from 'psychoscript'
-import { type Code, CodeError, codeOf, type CodeOptions, type Run } from '../sandbox/code.js'
+import { type Code, CodeError, codeOf, type CodeOptions, type Functions, type Run } from 'madmanscript'
 
-export { fail } from '../sandbox/code.js'
+export { fail } from 'madmanscript'
 
 /** Milliseconds for a program of a piece: it runs again with every slider somebody moves. */
 export const TIMEOUT = 4000
@@ -52,6 +51,8 @@ export class ProgramError extends Error {
 }
 
 export interface ProgramOptions {
+  /** Plain data the program can read by name. */
+  data?: Readonly<Record<string, unknown>>
   /** Milliseconds, `TIMEOUT` without it. */
   timeout?: number
   /** It may come from anywhere: no regular expression that could take forever. */
@@ -63,14 +64,14 @@ export interface ProgramOptions {
 /** Throws, with the line, when the program fails: whoever calls has changed nothing yet. */
 export async function runProgram(
   code: string,
-  globals: () => Runtime.Globals,
-  { timeout = TIMEOUT, foreign = false, typescript = false }: ProgramOptions = {},
+  functions: () => Functions,
+  { timeout = TIMEOUT, foreign = false, typescript = false, data }: ProgramOptions = {},
 ): Promise<Run> {
   const logged = (logs: string[]) => (logs.length ? ['Log:', ...logs] : [])
   try {
     const options = { timeout, most: MAX_RESULT, foreign }
     const run = typescript ? withTypes(code, options) : codeOf(code, options)
-    const { value, logs } = await run(globals())
+    const { value, logs } = await run({ functions: functions(), data })
     return { value, logs: logged(logs) }
   } catch (error) {
     if (!(error instanceof CodeError)) throw error

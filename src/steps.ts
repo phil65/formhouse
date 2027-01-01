@@ -1,5 +1,5 @@
 /** Long work in small steps: done at once, or with a break now and then in which a page can draw and hear its user. */
-import type { Signal } from './sandbox/code.js'
+import type { Signal } from 'madmanscript'
 
 /** At each `yield` whoever runs it may do something else first. */
 export type Steps<T = void> = Generator<undefined, T, undefined>

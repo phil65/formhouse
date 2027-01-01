@@ -1,6 +1,6 @@
 /** `cutAll()` in programs: what is wrong with a call is an error at its line. */
+import { fail } from 'madmanscript'
 import { cutAll as cutThrough, type CutAll } from '../house/cut-all.js'
-import { fail } from '../sandbox/code.js'
 
 export function cutAll(parts: unknown, cuts: unknown): CutAll {
   try {
