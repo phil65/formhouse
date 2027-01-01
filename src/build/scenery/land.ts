@@ -98,9 +98,9 @@ function underWay(
   })
 }
 
-/** Bare earth on banks, stone on the steepest faces. */
-const EXPOSED: Record<GroundKind, [Surface, Surface]> = {
-  meadow: ['sand:#987c59', 'gravel:#948e80'],
+/** Turf raises the slope (1 minus the upward normal) at which earth shows through. */
+const EXPOSED: Record<GroundKind, [earth: Surface, rock: Surface, turf?: number]> = {
+  meadow: ['sand:#706c60', 'gravel:#88867d', 0.2],
   heath: ['sand:#a98c66', 'gravel:#a48b73'],
   beach: ['sand:#cdb387', 'gravel:#baa381'],
   desert: ['sand:#bd8455', 'gravel:#ae7149'],
@@ -124,14 +124,14 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const uvs = points.map(([x, y]): P2 => [x, y])
   const made = groundSurfaces(grown.ground)
   const [water] = grown.water?.waters ?? []
-  const [earth, rock] = EXPOSED[grown.ground.kind ?? 'meadow']
+  const [earth, rock, turf = 0] = EXPOSED[grown.ground.kind ?? 'meadow']
   const base = lib.get(made.ground)
   const ground = skin(points, line.length, uvs, base, [], grown.layout?.canals ? grown : undefined)
   // Below 20 degrees even the lightest grains in the shader expose no earth.
   const normals = ground.geometry.getAttribute('normal')
   const hills = water || normals.array.some((n, i) => i % 3 === 1 && n < 0.94)
   const shade = (material: THREE.Material, lift = 0) =>
-    hills ? hillside(material, earth, rock, (water?.level ?? -1e3) + lift) : material
+    hills ? hillside(material, earth, rock, turf, (water?.level ?? -1e3) + lift) : material
   ground.material = shade(base)
   const fading = (surface: Surface) => shade(lib.fading?.(surface) ?? lib.get(surface), OVER)
   const cover = patchesOf(grown)

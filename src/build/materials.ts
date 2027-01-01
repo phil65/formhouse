@@ -57,13 +57,21 @@ interface Hills {
   earth: THREE.Color
   rock: THREE.Color
   level: number
+  turf: number
+  cloud?: THREE.Texture
   grit: THREE.Texture
 }
 
 /** Only the ground and its thin coverings. The same grass on a lawn keeps its own material. */
-export function hillside(material: THREE.Material, earth: Surface, rock: Surface, level: number): THREE.Material {
+export function hillside(
+  material: THREE.Material,
+  earth: Surface,
+  rock: Surface,
+  turf: number,
+  level: number,
+): THREE.Material {
   if (!(material instanceof TintedMaterial)) return material
-  const key = `${earth} ${rock} ${level}`
+  const key = `${earth} ${rock} ${turf} ${level}`
   let copy = material.slopes.get(key)
   if (!copy) {
     copy = material.clone()
@@ -71,6 +79,8 @@ export function hillside(material: THREE.Material, earth: Surface, rock: Surface
       earth: surfaceColor(earth),
       rock: surfaceColor(rock),
       level,
+      turf,
+      ...(turf && { cloud: paintTextures(RECIPES.concrete!).map }),
       grit: paintTextures(RECIPES.gravel!).map,
     }
     material.slopes.set(key, copy)
@@ -79,6 +89,7 @@ export function hillside(material: THREE.Material, earth: Surface, rock: Surface
 }
 
 function shadeHills(shader: THREE.WebGLProgramParametersWithUniforms, hills: Hills): void {
+  if (hills.cloud) shader.uniforms.cloud = { value: hills.cloud }
   shader.uniforms.grit = { value: hills.grit }
   shader.uniforms.earth = { value: hills.earth }
   shader.uniforms.rock = { value: hills.rock }
@@ -92,6 +103,8 @@ function shadeHills(shader: THREE.WebGLProgramParametersWithUniforms, hills: Hil
     )
   shader.fragmentShader =
     `varying vec4 vHill;
+    ${hills.turf ? `#define TURF ${hills.turf}` : ''}
+    uniform sampler2D cloud;
     uniform sampler2D grit;
     uniform vec3 earth, rock;
     uniform float waterLevel;
@@ -101,12 +114,23 @@ function shadeHills(shader: THREE.WebGLProgramParametersWithUniforms, hills: Hil
       `#include <roughnessmap_fragment>
     // Enlarge the gravel into outcrops. Project up the face as well as across it.
     vec2 face = vHill.xz + vHill.y * vec2(0.61, -0.79);
+    #ifdef TURF
+    // Turf holds in patches on a cut bank. Only the steepest parts show stone.
+    float patchiness = texture2D(cloud, face / 16.0, 1.5).g - 0.75;
+    float fleck = texture2D(cloud, face / 2.8).g - 0.75;
+    float grain = texture2D(grit, (face + patchiness * 2.0) / vec2(38.0, 17.0)).g;
+    float slope = 1.0 - vHill.w + clamp(2.2 * patchiness + 0.65 * fleck, -0.21, 0.21);
+    float bare = smoothstep(0.16, 0.43, slope - TURF);
+    float cliff = smoothstep(0.55, 0.78, slope);
+    vec3 bank = mix(earth, rock, cliff) * (0.9 + patchiness + fleck + 0.2 * grain);
+    #else
     vec3 chips = texture2D(grit, face / vec2(9.0, 5.0)).rgb;
     float grain = texture2D(grit, vHill.xz / 2.0).g;
     float slope = 1.0 - vHill.w + 0.18 * (chips.g - 0.45);
     float bare = smoothstep(0.16, 0.43, slope);
     float cliff = smoothstep(0.39, 0.62, slope);
     vec3 bank = mix(earth * (0.66 + 0.65 * grain), rock * (0.38 + 0.62 * chips + 0.55 * grain), cliff);
+    #endif
     diffuseColor.rgb = mix(diffuseColor.rgb, bank, bare);
     float wet = 1.0 - smoothstep(0.0, 0.14, abs(vHill.y - waterLevel));
     diffuseColor.rgb *= 1.0 - 0.46 * wet;
@@ -174,7 +198,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades} ${!!this.hills}`
+    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades} ${this.hills?.turf ?? 'none'}`
   }
 
   override copy(source: this): this {
