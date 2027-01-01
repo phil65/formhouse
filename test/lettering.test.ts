@@ -6,6 +6,7 @@ import { disposeBuilt, shared } from '../src/build/shared'
 import { trace } from '../src/build/trace'
 import { area } from '../src/house/plan'
 import type { HouseObject, Part } from '../src/house/schema'
+import { bench, validateHouse } from '../src/index'
 import { testHouse } from './house'
 
 /** A page whose canvas gives this to draw with. */
@@ -84,7 +85,7 @@ test('the two counters of an 8 wind against the ink, the dot of an i stands alon
   expect(rings[0]!.length).toBeLessThanOrEqual(8)
 })
 
-test('only above 2 cm the ink fills the box from below, with open holes and a back', () => {
+test('with any depth the ink fills the box from below, with open holes and a back', () => {
   let paints = 0
   const data = new Uint8ClampedArray(12 * 12 * 4)
   for (let y = 1; y <= 10; y++)
@@ -108,12 +109,12 @@ test('only above 2 cm the ink fills the box from below, with open holes and a ba
       const part: Part = { shape: 'text', text: 'O', surface: 'brass', size: [1, depth, 2], ...extra }
       return buildObject({ ...sign, parts: [part] }, lib, testHouse('en').scene)
     }
-    const flat = build(0.02)
+    const flat = build(0)
     expect(new THREE.Box3().setFromObject(flat).getSize(new THREE.Vector3()).z).toBe(0)
-    const solid = build(0.021)
+    const solid = build(0.01)
     const box = new THREE.Box3().setFromObject(solid)
-    expect(box.min.z).toBeCloseTo(-0.0105, 5)
-    expect(box.max.z).toBeCloseTo(0.0105, 5)
+    expect(box.min.z).toBeCloseTo(-0.005, 5)
+    expect(box.max.z).toBeCloseTo(0.005, 5)
     expect([box.min.x, box.min.y, box.max.x, box.max.y]).toEqual([-0.5, 0, 0.5, 1])
     const mesh = solid.children[0] as THREE.Mesh
     expect(mesh.material).toBe(lib.get('brass'))
@@ -139,4 +140,16 @@ test('only above 2 cm the ink fills the box from below, with open holes and a ba
     disposeBuilt(flat)
     lib.dispose()
   })
+})
+
+test('only a text may have depth 0', () => {
+  const wrong = (part: Partial<Part>) =>
+    validateHouse(bench({ type: 'custom', parts: [{ surface: 'brass', text: 'O', ...part } as Part] }))
+  expect(wrong({ shape: 'text', size: [1, 0, 0.3] })).toEqual([])
+  for (const part of [
+    { shape: 'text', size: [0, 0, 0.3] },
+    { shape: 'text', size: [1, 0.0001, 0.3] },
+    { shape: 'box', size: [1, 0, 0.3] },
+  ] as const)
+    expect(wrong({ ...part, size: [...part.size] })).toEqual([expect.stringContaining('only a text may have depth 0')])
 })

@@ -99,7 +99,7 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
       ],
       isTaxi && [
         part('sign', { shape: 'box', size: [0.6, 0.2, 0.17], at: [0, 0.36, top + 0.03], surface: '#f4efe0', ...lamp }),
-        part('word', { shape: 'text', text: 'TAXI', size: [0.42, 0.012, 0.11], at: [0, 0.255, top + 0.06], surface: '#26282a' }),
+        part('word', { shape: 'text', text: 'TAXI', size: [0.42, 0, 0.11], at: [0, 0.255, top + 0.06], surface: '#26282a' }),
         side('band', [[-0.85, 0.66], [1.95, 0.68], [1.95, 0.74], [-0.85, 0.72]], wide + 0.008, trim),
       ],
       part('front bumper', { shape: 'box', size: [wide - 0.04, 0.21, 0.145], at: [0, nose + 0.08, isLarge ? 0.42 : 0.32], surface: trim }),

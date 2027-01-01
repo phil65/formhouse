@@ -107,7 +107,7 @@ const board = (name: string, outline: P2[], thick: number, at: P3, surface: stri
 const skin = (name: string, sections: number[][], surface: string, more: Partial<Fields> = {}) =>
   p(name, { shape: 'body', sections: sections.map((one) => (one.length === 4 ? [...one, 0] : one)), surface, ...more })
 const text = (name: string, said: string, wide: number, high: number, at: P3, surface: string, more: Partial<Fields> = {}) =>
-  p(name, { shape: 'text', text: said, size: [wide, 0.01, high], at, surface, ...more })
+  p(name, { shape: 'text', text: said, size: [wide, 0, high], at, surface, ...more })
 /** The same parts at another place, with names of their own. */
 const moved = (parts: Part[], name: string, [x, y, z]: P3): Part[] =>
   parts.map((one) => {

@@ -417,6 +417,8 @@ function checkRelations(house: House, say: Say) {
     }
     for (const [i, part] of (object.parts ?? []).entries()) {
       const at = `${where}, part ${part.name ? `"${part.name}"` : i + 1}`
+      if (part.size?.some((n, i) => n < 0.001 && !(part.shape === 'text' && i === 1 && n === 0)))
+        say(at, 'size needs at least 0.001 each way; only a text may have depth 0, and is painted then', part, 'size')
       for (const field of NEEDED[part.shape]) {
         if (part[field] === undefined && !(field === 'thick' && part.widths))
           say(at, `shape "${part.shape}" needs ${field}`, part, field)

@@ -101,7 +101,7 @@ export default function counter(_: Where, dice: Dice, set: OptionsOf<typeof opti
         part('price', {
           shape: 'text',
           text: '3.50',
-          size: [0.21, 0.01, 0.07],
+          size: [0.21, 0, 0.07],
           at: [left, -0.13, 1.255],
           surface: metal,
         }),
@@ -115,7 +115,7 @@ export default function counter(_: Where, dice: Dice, set: OptionsOf<typeof opti
         part('badge', {
           shape: 'text',
           text: 'CAFE',
-          size: [0.29, 0.01, 0.085],
+          size: [0.29, 0, 0.085],
           at: [left, -0.205, 1.12],
           surface: cream,
         }),

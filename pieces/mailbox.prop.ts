@@ -32,7 +32,7 @@ export default function mailbox(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       part('flap', { shape: 'box', size: [width - 0.1, 0.03, 0.2], at: [0, -half * 0.93, round + 0.02], rotate: [-22, 0, 0], surface: paint }),
       part('handle', { shape: 'box', size: [width * 0.5, 0.05, 0.025], at: [0, -half - 0.02, round + 0.05], surface: metal }),
       part('note', { shape: 'box', size: [width * 0.42, 0.012, 0.13], at: [0, -half - 0.006, round - 0.4], surface: '#ece7da' }),
-      set.word && part('word', { shape: 'text', text: 'MAIL', size: [width * 0.6, 0.012, 0.11], at: [0, -half - 0.006, round - 0.18], surface: '#ece7da' }),
+      set.word && part('word', { shape: 'text', text: 'MAIL', size: [width * 0.6, 0, 0.11], at: [0, -half - 0.006, round - 0.18], surface: '#ece7da' }),
     ],
   }
 }

@@ -115,7 +115,7 @@ function finished(part: Part, k: Kit, rough: number): THREE.Group {
 function write(k: Kit, part: Part, matrix: THREE.Matrix4): void {
   const { text = '', surface = '#333333', font, glow } = part
   const [wide, depth, high] = partSize(part)
-  if (depth > 0.02 && k.library.solidLetters) {
+  if (depth && k.library.solidLetters) {
     const geometry = k.library.solidLetters(text, font)
     if (!geometry) return
     const size = geometry.boundingBox!.getSize(new THREE.Vector3())

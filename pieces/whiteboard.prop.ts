@@ -32,10 +32,10 @@ export default function whiteboard(_: Where, dice: Dice, set: OptionsOf<typeof o
       set.lesson && [
         part('triangle', { shape: 'tube', path: [[x,-0.03,0.34],[x,-0.03,0.64],[x+0.4,-0.03,0.34]], closed: true, sharp: true, thick: 0.012, surface: ink }),
         [a, a * 4 / 3, '?'].map((value, i) => part('side ' + i, {
-          shape: 'text', text: String(value), size: [0.06, 0.01, 0.08],
+          shape: 'text', text: String(value), size: [0.06, 0, 0.08],
           at: [x + (i ? 0.2 : -0.08), -0.03, i === 0 ? 0.45 : i === 1 ? 0.21 : 0.55], surface: i === 2 ? '#ba3e2e' : ink,
         })),
-        width > 1.55 && part('rule', { shape: 'text', text: 'a² + b² = c²', size: [width * 0.34, 0.01, 0.12], at: [width * 0.23,-0.03,0.72], surface: ink }),
+        width > 1.55 && part('rule', { shape: 'text', text: 'a² + b² = c²', size: [width * 0.34, 0, 0.12], at: [width * 0.23,-0.03,0.72], surface: ink }),
       ],
     ],
   }
