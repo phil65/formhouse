@@ -15,6 +15,7 @@ import type { Steps } from '../../steps.js'
 import { Builder, clipAll, edges, type V3 } from '../geometry.js'
 import { buildObject } from '../objects.js'
 import type { Materials } from '../types.js'
+import { cutSurfaces } from './cut.js'
 import { terraces } from './terraces.js'
 import { isWinter } from './winter.js'
 
@@ -408,7 +409,8 @@ function footings(site: Site): void {
 
 /** All that follows the ground, as it lies in the place. */
 export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Group> {
-  const { outside } = grown
+  const { outside, regions } = grown
+  if (regions) grown = { ...grown, regions: undefined }
   const b = new Builder()
   const site = siteOf(b, grown, lib)
   if (isGraded(grown.ways)) terraces(b, grown, lib)
@@ -439,5 +441,11 @@ export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Gro
     for (const line of one.hedges ?? []) hedge(site, line)
     yield
   }
-  return b.group('outside', 'outside')
+  const group = b.group('outside', 'outside')
+  if (regions)
+    yield* cutSurfaces(
+      regions,
+      (group.children as THREE.Mesh[]).map((m) => m.geometry),
+    )
+  return group
 }

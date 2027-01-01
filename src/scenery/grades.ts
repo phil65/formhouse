@@ -295,6 +295,7 @@ export function terraceAt(
   if (water?.bridges.some((deck) => farFrom(deck, p) === 0)) return undefined
   if (ways && square && pointInPolygon(p, square)) return squareElevation(ways, square)
   for (const plot of plots ?? []) {
+    if (plot.free) continue
     if (Math.abs(p[0] - plot.at[0]) + Math.abs(p[1] - plot.at[1]) > 2 * (plot.half[0] + plot.half[1])) continue
     const polys = footprints?.[plot.id]
     if (polys?.length ? farFromPolys(polys, p, 0.0001) < 0.0001 : farFrom(plot, p) < 0.0001) return plot.height

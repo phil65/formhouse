@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Free houses stand on masonry. Land, paving, roads, stairs and quays end at their outlines, and a walk keeps clear of them.
+
 - A drawn plot with `free: true` takes the ground of its finished house and needs no street. Crossings and deep overlaps between free houses give warnings.
 
 - `GeoImportResult.buildings` says where each source building went, including those absorbed into a shell and the reason for each omission. Placement problems carry codes and the ids of the things involved.

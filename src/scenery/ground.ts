@@ -7,6 +7,7 @@ import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
 import { isGraded, terraced, terraceAt } from './grades.js'
 import { KINDS } from './kinds.js'
+import { regionAt } from './regions.js'
 import type { Box, Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
 import { QUAY } from './water/body.js'
@@ -82,21 +83,22 @@ export function nearestOn(line: readonly P2[], [x, y]: P2, from = 0, to = line.l
 }
 
 type Levelled = Omit<Layout, 'plots'> & {
-  plots: readonly (Box & { id?: string; height: number })[]
+  plots: readonly (Box & { id?: string; height: number; free?: boolean })[]
   footprints?: Record<string, P2[][]>
 }
-/** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
+/** The ground as it is in the end. Every ordinary plot is level, used or not, so that it never changes with the houses. */
 export function* levelled({
   size,
   hills,
   square,
   paving,
   ways,
-  plots,
+  plots: all,
   water,
   streets,
   footprints,
 }: Levelled): Steps<Ground> {
+  const plots = all.filter((p) => !p.free)
   const { count } = gridOf(size)
   if (isGraded(ways))
     return yield* terraced({ size, hills, square, paving, ways, streets, plots, water, footprints }, count)
@@ -278,16 +280,22 @@ function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Pl
  * hills that some kinds of ground have there.
  */
 export function heightAt(place: Place, p: P2): number {
+  const region = regionAt(place.regions, p)
+  if (region) return region.height
   if (isGraded(place.ways)) {
     const height = terraceAt(place, p)
     if (height !== undefined) return height
   }
   const canal = place.water?.waters.find((w) => w.kind === 'canal' && pointInPolygon(p, w.outline))
-  return canal ? canal.level - QUAY.depth : landAt(place, p)
+  return canal ? canal.level - QUAY.depth : gridAt(place, p)
 }
 
-/** The grid alone: before the walls of canals are cut into it, and under the terraces that masons fill. */
+/** The grid under terraces and canals, or the height of the free house that owns this spot. */
 export function landAt(place: Place, p: P2): number {
+  return regionAt(place.regions, p)?.height ?? gridAt(place, p)
+}
+
+function gridAt(place: Place, p: P2): number {
   return withinAt(place.ground, p) + rimAt(place, p)
 }
 

@@ -13,6 +13,7 @@ import { Builder } from '../geometry.js'
 import { hillside } from '../materials.js'
 import type { Land, Materials } from '../types.js'
 import { pavementsOf } from './city.js'
+import { cutSurfaces, foundations } from './cut.js'
 import { horizonOf } from './horizon.js'
 import { outskirtsMeshes } from './outskirts.js'
 import { railSteps } from './rails.js'
@@ -410,6 +411,8 @@ function squareOf({ square, ground }: Grown, lib: Materials): THREE.Mesh {
 }
 
 export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
+  const { regions } = grown
+  if (regions) grown = { ...grown, regions: undefined }
   const meshes = yield* groundOf(grown, lib)
   const raised = new Builder()
   const ways = new Map<THREE.Material, Rows>()
@@ -440,7 +443,14 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     ...(yield* outskirtsMeshes(grown, lib)),
     ...(yield* waterOf(grown, lib)),
     ...(grown.layout?.canals ? canalMeshes(grown, lib) : []),
-    ...(grown.rails?.length ? yield* railSteps(grown, lib) : []),
   ]
+  if (regions) {
+    yield* cutSurfaces(
+      regions,
+      [...meshes, ...flat].map((m) => m.geometry),
+    )
+    flat.push(...foundations(regions, grown, lib, SUNK))
+  }
+  if (grown.rails?.length) flat.push(...(yield* railSteps(grown, lib)))
   return [...meshes, ...flat, ...(yield* horizonOf(grown, lib))]
 }

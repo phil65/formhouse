@@ -82,17 +82,21 @@ function* scenerySteps(
   options: SceneryBuildOptions,
 ): Steps<BuiltScenery> {
   const chosen = new Set(options.apart)
+  const supported = new Set(grown.regions?.map((r) => r.id))
   const apart = new Map<string, THREE.Group>()
   // Surfaces that got other materials since are other surfaces.
   const named = (key: string) => `${lib.revision ?? 0} ${key}`
   const all: Placed[] = []
   for (const one of housesOf(grown)) {
     const whole = chosen.has(one.id)
-    const key = named(`${whole ? 'apart ' : ''}${JSON.stringify(one.house)}`)
+    const free = supported.has(one.id)
+    const key = named(`${free ? 'free ' : ''}${whole ? 'apart ' : ''}${JSON.stringify(one.house)}`)
     let thing = things.get(key)
     if (thing) count.kept++
     else {
-      thing = whole ? yield* wholeSteps(one.house, lib) : yield* thingOf(yield* shellSteps(one.house, lib), lib)
+      thing = whole
+        ? yield* wholeSteps(one.house, lib, free)
+        : yield* thingOf(yield* shellSteps(one.house, lib, free), lib)
       things.set(key, thing)
       count.made++
     }
@@ -139,6 +143,7 @@ function* scenerySteps(
       grown.rails,
       ...(grown.rails?.length ? [grown.layout?.open, grown.fronts, grown.plots] : []),
       grown.footprints,
+      grown.regions,
       grown.layout && [grown.layout.frontage, Boolean(grown.layout.canals)],
       pavedIn(grown),
     ]),

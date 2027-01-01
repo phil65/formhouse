@@ -55,6 +55,7 @@ const onWall = (face: number) => face !== 1
 
 /** What a house is put together in. */
 interface Work {
+  free: boolean
   b: Builder
   lib: Materials
   panes: Panes
@@ -92,7 +93,7 @@ function faceOf(wall: Wall, floor: House['floors'][number]): { frame: Frame; at:
 }
 
 function opening(
-  { b, lib, panes, lights }: Work,
+  { b, lib, panes, lights, free }: Work,
   { wall, frame, storey, floor, roofAt }: { wall: Wall; frame: Frame; storey: number; floor: number; roofAt: (along: number) => number }, // prettier-ignore
   item: Opening,
 ): void {
@@ -108,7 +109,8 @@ function opening(
     if (item.type === 'door') {
       plate(b, frame, shape, 0.03, 0.05, leaf, onWall)
       // A step, where one comes in from the ground.
-      if (floor < 1) plate(b, frame, rect(x0 - 0.2, BASE, x1 + 0.2, floor - 0.01), 0, 0.5, lib.get('stone'), onWall)
+      if (!free && floor < 1)
+        plate(b, frame, rect(x0 - 0.2, BASE, x1 + 0.2, floor - 0.01), 0, 0.5, lib.get('stone'), onWall)
       return
     }
     // Two wings.
@@ -172,7 +174,7 @@ function walls(work: Work, house: House, roof: Roof): void {
       if (!wall.exterior) continue
       const { frame, at } = faceOf(wall, floor)
       const [from, to] = [-wall.thickness / 2, wallLength(wall) + wall.thickness / 2]
-      const low = i ? level : BASE
+      const low = i ? level : work.free ? 0 : BASE
       // What of it is under every slope. Beside a low roof that may be only its middle.
       const under = roofPlanes(roof).map(
         (plane): Half =>
@@ -313,11 +315,12 @@ function* beams({ b, lib, panes, lights }: Work, things: readonly HouseObject[],
 /** The house in its own coordinates. */
 export const buildShell = (house: House, lib: Materials): THREE.Group => atOnce(shellSteps(house, lib))
 
-export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
+export function* shellSteps(house: House, lib: Materials, free = false): Steps<THREE.Group> {
   const group = new THREE.Group()
   const b = new Builder()
   const plain = isPlain(house)
   const work: Work = {
+    free,
     b,
     lib,
     panes: new Panes(),
@@ -389,10 +392,10 @@ function footing(b: Builder, house: House, lib: Materials): void {
  * The house in its own coordinates as one that stands alone, with its rooms and all things: each has its id. Its lamps glow
  * without shining on anything, as those of all other houses.
  */
-export function* wholeSteps(house: House, lib: Materials): Steps<THREE.Group> {
+export function* wholeSteps(house: House, lib: Materials, free = false): Steps<THREE.Group> {
   const group = new THREE.Group()
   addAll(group, yield* withoutLawn(house, lib))
-  if (isPlain(house)) {
+  if (!free && isPlain(house)) {
     const b = new Builder()
     footing(b, house, lib)
     addAll(group, b.meshes())

@@ -24,10 +24,12 @@ export class Walk {
   #at: [number, number] = [0, 0]
   #up = 0
   #goal: readonly [number, number] | undefined
+  #free = new Set<string>()
   #grown: Grown
 
   constructor(grown: Grown) {
     this.#grown = grown
+    this.#free = new Set(grown.regions?.map((r) => r.id))
     this.#enter()
   }
 
@@ -38,6 +40,7 @@ export class Walk {
   /** The same place, now with its houses. Whoever stands where one is now begins anew. */
   set grown(grown: Grown) {
     this.#grown = grown
+    this.#free = new Set(grown.regions?.map((r) => r.id))
     if (!this.#isFree(this.#at)) this.#enter()
   }
 
@@ -51,6 +54,7 @@ export class Walk {
     const start: [number, number] = [from![0] + (to![0] - from![0]) * share, from![1] + (to![1] - from![1]) * share]
     // Down the way where it begins in the middle of nowhere, else over the square.
     this.#at = this.#isFree(start) ? start : [from![0], from![1]]
+    if (grown.regions && !this.#isFree(this.#at)) this.#at = this.#clearStart()
     const middle = grown.square.reduce(
       ([x, y], p) => [x + p[0] / grown.square.length, y + p[1] / grown.square.length],
       [0, 0],
@@ -60,6 +64,22 @@ export class Walk {
       : [middle[0]! - this.#at[0], middle[1]! - this.#at[1]]
     this.yaw = Math.atan2(east, north)
     this.#up = standAt(grown, this.#at)
+  }
+
+  #clearStart(): [number, number] {
+    const half = this.#grown.ground.size / 2
+    for (const { line } of this.#grown.ways)
+      for (const [i, b] of line.entries()) {
+        const a = line[i - 1]
+        if (!a) continue
+        const length = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))
+        for (let j = 0; j <= length; j++) {
+          const p: [number, number] = [a[0] + ((b[0] - a[0]) * j) / length, a[1] + ((b[1] - a[1]) * j) / length]
+          if (Math.max(Math.abs(p[0]), Math.abs(p[1])) <= half && this.#isFree(p)) return p
+        }
+      }
+    for (let x = -half - 1; x <= half + 1; x += 1) if (this.#isFree([x, -half - 1])) return [x, -half - 1]
+    return [0, -half - 39]
   }
 
   get eyes(): Point {
@@ -89,7 +109,8 @@ export class Walk {
     const long = Math.hypot(east, north)
     if (long && (ahead || aside || this.#goal)) {
       const far = Math.min(PACE * seconds, this.#goal ? long : Infinity)
-      this.#go((east / long) * far, (north / long) * far)
+      const steps = this.#grown.regions ? Math.max(1, Math.ceil(far / WALL)) : 1
+      for (let i = 0; i < steps; i++) this.#go(((east / long) * far) / steps, ((north / long) * far) / steps)
     }
     const height = standAt(this.grown, this.#at)
     const left = height - this.#up
@@ -114,7 +135,15 @@ export class Walk {
     // Not on a bridge, a quay or ice.
     const depth = depthAt(grown, p)
     if (depth > DEEP && standAt(grown, p) - heightAt(grown, p) < depth) return false
+    for (const {
+      bounds: [w, s, e, n],
+      pieces,
+    } of grown.regions ?? []) {
+      if (p[0] + WALL < w || p[0] - WALL > e || p[1] + WALL < s || p[1] - WALL > n) continue
+      if (farFromPolys(pieces, p, WALL) < WALL) return false
+    }
     return !grown.houses.some(({ id, at, half, rotation }) => {
+      if (this.#free.has(id)) return false
       const turn = (rotation * Math.PI) / 180
       const [dx, dy] = [p[0] - at[0], p[1] - at[1]]
       const across = Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn))

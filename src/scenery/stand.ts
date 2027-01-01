@@ -6,6 +6,7 @@ import { heightAt, nearestOn } from './ground.js'
 import { farFrom, seenFrom } from './box.js'
 import { reach, smooth } from './dice.js'
 import type { Box, City, Deck, Grown, Outskirts, Way } from './schema.js'
+import { regionAt } from './regions.js'
 import { QUAY } from './water/body.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */
@@ -94,9 +95,14 @@ export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>
  * which in water is its bed. Houses, their steps and terraces and all that stands around are not in it.
  */
 export function standAt(
-  grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths'>,
+  grown: Pick<
+    Grown,
+    'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths' | 'regions'
+  >,
   p: P2,
 ): number {
+  const region = regionAt(grown.regions, p)
+  if (region) return region.height
   const { waters = [], bridges = [], jetties = [] } = grown.water ?? {}
   for (const deck of [...bridges, ...jetties]) {
     const height = deckAt(deck, p)
