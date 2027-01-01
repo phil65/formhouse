@@ -7,6 +7,8 @@ All notable changes to **formhouse** are documented in this file.
 - **Breaking:** `width`, `depth` and `height` of the pieces are their outer size in metres. Eight options that meant something else have another name: `shelterWidth` and `shelterDepth` (`busstop`), `topHeight` (`coffeetable`), `eavesHeight` (`gazebo`), `clearWidth` (`goal`), `rimHeight` (`hoop`), `baseHeight` (`plinth`), `bodyHeight` (`vase`). Some defaults and ranges changed with it, so that the pieces look as before, and round tables and rugs are oval when their width and depth differ.
 - [`resizeObject(house, id, { width: 2.4 })`](docs/props.md) makes a thing another size in the way that suits it: a piece with a program runs it again and gets more seats or boards, built-in types are drawn anew, everything else is stretched. Options say with `axis: 'width' | 'depth' | 'height'` which outer measure they are, also in `param()` of the workshop.
 - A `text` has solid letters as deep as its `size` says, in any surface and with shadows, without a font file. With depth 0 it is painted, as all were before. `\n` breaks the line.
+- **Fixed**, [`formhouse/geo`](docs/geo.md): with real relief, buildings without a `ground` of their own stand on the land instead of in pits, a house on a slope is checked by its outline and not by the rectangle around it (Cologne has its cathedral), rails keep their height above the land, and a warning says how many buildings were not placed, which and why.
+- **Fixed**: in places on a slope, the kerb in front of a house with another height than its street stays at the height of the street.
 
 ## [0.39.0] - 2027-01-01
 
