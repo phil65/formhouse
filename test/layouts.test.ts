@@ -1926,3 +1926,18 @@ test('the demo sees the top of a tower and picking sees the walls in the large p
   s.changes!.tower = 'none'
   expect(plotAt((await growScenery(s)).grown!, [5, 0])).toBeUndefined()
 })
+
+test('a free house under two roofs has light panes in the street view and keeps its openings', () => {
+  const house = boxChange().house
+  const roof = house.roofs[0]!
+  house.roofs = [
+    { ...roof, rect: [0, 0, 5, 10] },
+    { ...roof, id: 'other', rect: [5, 0, 10, 10] },
+  ]
+  const wall = house.floors[0]!.walls[0]!
+  wall.openings.push({ id: 'window', type: 'window', at: 2, width: 1, height: 1, sill: 1 })
+  const before = structuredClone(house)
+  const shell = atOnce(shellSteps(house, new MaterialLibrary(), true))
+  expect(shell.children.some((o) => o instanceof THREE.Mesh && o.geometry.hasAttribute('pane'))).toBe(true)
+  expect(house).toEqual(before)
+})

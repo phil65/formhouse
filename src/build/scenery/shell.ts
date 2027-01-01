@@ -11,6 +11,7 @@ import { liftOf } from '../../house/rests.js'
 import { planeHeight, roofHeight, roofPlanes, roofPolygons } from '../../house/roof.js'
 import { isModel } from '../../house/model.js'
 import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '../../house/schema.js'
+import { storeyOf, topHeight, wallTop } from '../../house/tops.js'
 import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
 import { chance } from '../../scenery/dice.js'
@@ -346,13 +347,31 @@ export function* shellSteps(house: House, lib: Materials, free = false): Steps<T
     walls(work, house, house.roofs[0]!)
     for (const snow of covering(b, house.roofs[0]!, lib, house.scene.season === 'winter')) group.add(snow)
   } else {
-    const structure = yield* withoutLawn(unpartitioned(house), lib)
+    const outside = unpartitioned(house)
+    if (free && house.roofs.length > 1 && !house.building && !Object.keys(house.materials).length)
+      dressWalls(work, outside)
+    const structure = yield* withoutLawn(outside, lib)
     for (const part of structure) lightUp(part, lib, work.lights)
     addAll(group, structure)
   }
   const meshes = [...b.meshes(), ...work.panes.meshes(lib)]
   if (meshes.length) group.add(...meshes)
   return group
+}
+
+// The walls still have to meet several roofs. Use the same light doors and panes as on a single block,
+// leaving the structure builder the solid walls and the roofs. Only the floor copies are changed.
+function dressWalls(work: Work, house: House) {
+  for (const [storey, floor] of house.floors.entries()) {
+    const context = storeyOf(house, storey)
+    floor.walls = floor.walls.map((wall) => {
+      if (!wall.openings.length) return wall
+      const { frame, at } = faceOf(wall, floor)
+      const roofAt = (u: number) => topHeight(wallTop(context, wall, u), at(u))
+      for (const item of wall.openings) opening(work, { wall, frame, storey, floor: context.elevation, roofAt }, item)
+      return { ...wall, openings: [] }
+    })
+  }
 }
 
 /** Nobody sees from the street how a house is divided. */

@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Free houses under several roofs use the same lightweight windows and doors in the street view as houses under one roof.
+
 - Free houses keep trees, fields and street furniture clear of their ground. The demo frames the full height of towers and roofs.
 
 - Free houses stand on masonry. Land, paving, roads, stairs and quays end at their outlines, and a walk keeps clear of them.
