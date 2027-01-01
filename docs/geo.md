@@ -50,6 +50,11 @@ const combined = cropGeoScene(mergeGeoScenes(osm, lod2), { radius: 170 })
 const { scenery, houses } = buildGeoScenery(combined)
 ```
 
+Each of these is a step from a `GeoScene` to a `GeoScene` between reading and building, and a host puts its own in the
+same place. The last one is built in: `guessRoofs` makes roofs flat that no source names and that probably are (one
+storey, garages, wide commercial buildings, or all where the named roofs of the place are mostly flat). A host that
+knows the place says so: `buildGeoScenery(scene, { usualRoof: 'flat' })`. Guessed roofs have `guessed: true`.
+
 ### 3. Single-house picker ("Import my house")
 
 Parse once to display footprints in a 2D map picker, then convert only the building the user clicked (still checking

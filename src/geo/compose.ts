@@ -3,6 +3,7 @@ import { innerPoint, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect } from '../house/schema.js'
 import { buildGeoHouse } from './house.js'
 import { cleanPolygon, dist, localToWgs84, pointsBounds, polygonArea, roundCm, wgs84ToLocal } from './project.js'
+import { guessRoofs } from './roofs.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
   GeoBuilding,
@@ -271,11 +272,11 @@ function mergeRoof(primary?: GeoRoofSpec, secondary?: GeoRoofSpec): GeoRoofSpec 
   if (!primary && !secondary) return undefined
   if (!primary) return secondary
   if (!secondary) return primary
-  return {
-    ...secondary,
-    ...primary,
-    surface: primary.surface ?? secondary.surface,
-  }
+  const surface = primary.surface ?? secondary.surface
+  // What a source says comes before the guess of another, whichever has the better footprints.
+  if (primary.guessed && !secondary.guessed) return { ...secondary, surface }
+  const { guessed: _, ...rest } = secondary
+  return { ...rest, ...primary, surface }
 }
 
 function mergeBuildingPair(primary: GeoBuilding, secondary: GeoBuilding): GeoBuilding {
@@ -380,8 +381,8 @@ function collectConflicts(
   for (const [ovIdx, baseIdx] of matchedOv) {
     const ov = ovInfo[ovIdx]!
     const base = baseInfo[baseIdx]!
-    const ovRoof = ov.b.roof?.type
-    const baseRoof = base.b.roof?.type
+    const ovRoof = ov.b.roof?.guessed ? undefined : ov.b.roof?.type
+    const baseRoof = base.b.roof?.guessed ? undefined : base.b.roof?.type
     if (ovRoof && baseRoof && ovRoof !== baseRoof) {
       conflicts.push({
         kind: 'roof-type',
@@ -743,10 +744,11 @@ export interface SingleHouseImportOptions extends ImportOptions {
  * Accepts either a building `id` (string) or an index into `scene.buildings`.
  */
 export function importSingleHouse(
-  scene: GeoScene,
+  source: GeoScene,
   buildingIdOrIndex: string | number,
   options: SingleHouseImportOptions = {},
 ): ImportedHouse | undefined {
+  const scene = guessRoofs(source, options.usualRoof)
   const idx =
     typeof buildingIdOrIndex === 'number'
       ? buildingIdOrIndex

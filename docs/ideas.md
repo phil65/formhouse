@@ -79,49 +79,31 @@ would hand in `decide`, asked once before the import; without it nothing changes
 - **What a building is for** (#216): `name=Bäckerei Müller, shop=yes` to one of the archetypes, a `choice` per
   building or shop. Not tried.
 - **The roof of each building from an aerial picture**: works for "flat or sloped" once one asks for what is visible,
-  see [below](#flat-or-sloped-steps-between-reading-and-building-2027-01-01). The first try (2026-12-31, seven kinds of
+  see [below](#flat-or-sloped-seen-from-above-2027-01-01). The first try (2026-12-31, seven kinds of
   roof, surroundings darkened) was worse than "gable" for all.
 - **A verdict for the eval**: the import from above beside the aerial picture, a `score` for how well they match. The
   eval counts recall and reports no error while 60 % of the buildings are missing. Not tried; after the roofs, try it
   on a few pairs with a known answer first.
 
-### Flat or sloped: steps between reading and building (2027-01-01)
+### Flat or sloped, seen from above (2027-01-01)
 
-Proposal, not built. Without `roof:shape` every building up to 18 m wide gets a gable. In two districts of Cologne that
-is right for 7 to 8 % of the flat roofs, and about two thirds of the buildings there with a clear roof are flat.
-
-**Shape: a step takes a `GeoScene` and returns one.** `parse… → steps → buildGeoScenery`. `mergeGeoScenes` is such a
-step already. Each one is optional, the host chains them, `src/geo` asks no network:
+Built: a step takes a `GeoScene` and returns one ([geo](geo.md)): `mergeGeoScenes` for what is measured, `guessRoofs` for
+what nobody says. Between them fits a third, **not built**, for places without free LoD2:
 
 ```ts
-let scene = parseOverpass(osm)
-scene = mergeGeoScenes(scene, parseLod2(gml)) // measured
-scene = await roofsSeen(scene, { decide, picture }) // seen, only where nothing is known yet
-buildGeoScenery(scene) // guesses the rest
+scene = await roofsSeen(scene, { decide, picture })
 ```
 
 - `decide` is the one of `placeFrom`, with a picture in the state. Whose model answers (OpenRouter, a bridge, acp-web's
-  local one) is the host's choice. No `decide`, no step.
+  local one) is the host's choice. Without `decide` there is no step.
 - `picture` is the host's too: the step gives the request of the aerial picture (as `overpassRequest` does) and the
   outline in pixels, the host fetches it, draws the outline and returns it.
-- Order of trust: said by the map, measured, seen, guessed. A step only fills what is open, and never overwrites.
-- For that a roof has to say when its type is a guess. Today `parseOverpass` writes `type: 'gable'` as soon as a
-  building has a roof color or height but no shape (Overture too), which looks like a fact.
-- A missing answer or a refusal leaves the roof open. So does an unsure one.
+- It asks only for roofs no source names, and a missing, refused or unsure answer leaves the roof to the guess.
 
-**Measured** (399 buildings, truth from LoD2; how well flat and sloped are told apart, 0.5 is guessing, 1 perfect):
-outlined picture and "A straight line runs across the roof from one end to the other and divides it into two halves":
-`google/gemini-decision-2` 0.83, `liquid/d1.3` 0.80, `typesafe/jev` 0.74. Which way the ridge runs and mixed roofs (about
-30 % of the buildings) are not tried.
-
-**First, in this order:**
-
-1. `ADV_ROOF_TYPES` is wrong from 3400 on, and the tests hold it so. By the AdV list: 3400 mansard, 3500 tent, 3600 cone,
-   3700 dome, 3800 saw-tooth, 3900 barrel, 4000 tower, 5000 mixed, 9999 other. 5000 is `barrel` today: 317 of 1,725
-   buildings in one tile of Cologne get a vault. Mixed and other should give no hint, the surfaces say it.
-2. The mark for a guessed roof, and a guess per place instead of a gable for all.
-3. The demo fetches LoD2 by itself (NRW allows it from any page). A tile is 16 to 67 MB and not compressed, so on a click.
-4. `roofsSeen`, for places without free LoD2.
+Measured on 399 buildings in Cologne with the truth from LoD2 (how well flat and sloped are told apart, 0.5 is guessing,
+1 perfect): with the building outlined and the statement "A straight line runs across the roof from one end to the other
+and divides it into two halves", `google/gemini-decision-2` has 0.83, `liquid/d1.3` 0.80, `typesafe/jev` 0.74. Which way
+the ridge runs and mixed roofs (about 30 % of the buildings) are not tried.
 
 ## Things that are meant to be that way (2026-12-28)
 

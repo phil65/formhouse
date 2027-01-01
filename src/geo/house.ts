@@ -1585,7 +1585,8 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   const storeyDefault = clamp(options.storeyHeight ?? 3.0, 2.4, 4.5)
   const wallSurface = building.wallSurface ?? options.wallSurface ?? 'plaster:#ece6da'
   const explicitRoofSurface = building.roof?.surface ?? building.roofSurface
-  const fallbackRoofSurface = explicitRoofSurface ?? options.roofSurface ?? 'rooftiles'
+  const fallbackRoofSurface =
+    explicitRoofSurface ?? options.roofSurface ?? (building.roof?.type === 'flat' ? 'gravel' : 'rooftiles')
 
   const baseAngle = dominantAngle(worldRing, building.roof?.ridgeAngle)
   const preliminRotated = worldRing.map((p) => rotatePoint(p, -baseAngle))

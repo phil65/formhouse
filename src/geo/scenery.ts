@@ -30,6 +30,7 @@ import {
   simplifyPolyline,
   slugId,
 } from './project.js'
+import { guessRoofs } from './roofs.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
   BuildingOutcome,
@@ -1778,7 +1779,8 @@ function placeGeoTrees(
 }
 
 /** Build a validated formhouse Scenery + ImportedHouse[] from any normalized GeoScene. */
-export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): GeoImportResult {
+export function buildGeoScenery(source: GeoScene, options: ImportOptions = {}): GeoImportResult {
+  const scene = guessRoofs(source, options.usualRoof)
   const warnings = [...(scene.warnings ?? [])]
   const size = roundCm(clamp(options.size ?? 340, 100, LARGEST_SIZE))
   const half = size / 2

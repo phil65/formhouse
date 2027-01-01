@@ -503,11 +503,13 @@ describe('AdV roof & function mappings', () => {
     expect(ADV_ROOF_TYPES['3100']).toBe('gable')
     expect(ADV_ROOF_TYPES['3200']).toBe('hip')
     expect(ADV_ROOF_TYPES['3300']).toBe('hip')
-    expect(ADV_ROOF_TYPES['3400']).toBe('hip')
-    expect(ADV_ROOF_TYPES['3500']).toBe('gable')
-    expect(ADV_ROOF_TYPES['3900']).toBe('gable')
-    expect(ADV_ROOF_TYPES['4000']).toBe('mansard')
-    expect(ADV_ROOF_TYPES['5000']).toBe('barrel')
+    expect(ADV_ROOF_TYPES['3400']).toBe('mansard')
+    expect(ADV_ROOF_TYPES['3500']).toBe('hip')
+    expect(ADV_ROOF_TYPES['3700']).toBe('barrel')
+    expect(ADV_ROOF_TYPES['3900']).toBe('barrel')
+    // "Mischform" and "Sonstiges" name no kind of roof.
+    expect(ADV_ROOF_TYPES['5000']).toBeUndefined()
+    expect(ADV_ROOF_TYPES['9999']).toBeUndefined()
   })
 
   test('maps ALKIS bldg:function codes to readable uses', () => {

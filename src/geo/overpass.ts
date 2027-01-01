@@ -701,7 +701,14 @@ function parseBuildingAttrs(
   let roof: GeoRoofSpec | undefined
   if (hasRoofTags) {
     const resolvedType = roofType ?? 'gable'
-    roof = { type: resolvedType, ...(roofShape ? { shape: roofShape } : {}) }
+    const slopes = Boolean(
+      roofShape || roofAngle || effectiveRoofHeight || roofDirection !== undefined || roofOrientation,
+    )
+    roof = {
+      type: resolvedType,
+      ...(roofType || slopes ? {} : { guessed: true as const }),
+      ...(roofShape ? { shape: roofShape } : {}),
+    }
     if (roofAngle !== undefined && resolvedType !== 'flat') {
       roof.pitch = roundCm(clamp(roofAngle, 0, 72))
     }

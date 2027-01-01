@@ -19,6 +19,7 @@ import {
   type GeoScene,
   type OverpassResponse,
   type OvertureInput,
+  type UsualRoof,
 } from '../src/geo/index.js'
 import { growScenery, SceneryMemory } from '../src/scenery/index.js'
 import { nameOf, yamlOf } from './place.js'
@@ -35,6 +36,7 @@ const stop = at<HTMLButtonElement>('stop')
 const walk = at<HTMLButtonElement>('walk')
 const time = at<HTMLButtonElement>('time')
 const lod2Link = at<HTMLAnchorElement>('lod2-link')
+const lod2Load = at<HTMLButtonElement>('lod2-load')
 
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -47,6 +49,8 @@ interface PresetPlace {
   query: string
   coords: GeoLonLat
   size?: number
+  /** Where OSM names no roofs, but everybody knows them. */
+  usualRoof?: UsualRoof
 }
 
 const PRESETS: PresetPlace[] = [
@@ -54,7 +58,7 @@ const PRESETS: PresetPlace[] = [
   { label: 'Köln-Südstadt', query: 'Chlodwigplatz, Köln', coords: [6.9598, 50.9212], size: 220 },
   { label: 'Delft', query: 'Markt, Delft', coords: [4.3571, 52.0116], size: 300 },
   { label: 'Tübingen', query: 'Holzmarkt, Tübingen', coords: [9.0558, 48.5204], size: 300 },
-  { label: 'SoHo, NYC', query: 'SoHo, New York', coords: [-74.0005, 40.7233], size: 300 },
+  { label: 'SoHo, NYC', query: 'SoHo, New York', coords: [-74.0005, 40.7233], size: 300, usualRoof: 'flat' },
 ]
 
 interface LoadedState {
@@ -247,6 +251,8 @@ function tell(state: LoadedState): void {
   } else {
     lod2Link.hidden = true
   }
+  // Bavaria's server lets no other page read its files: there the link and a drop have to do.
+  lod2Load.hidden = lod2State !== 'nrw' || sources.some((s) => s.includes('LoD2'))
 
   for (const btn of at('examples').querySelectorAll('button')) {
     btn.ariaPressed = String(btn.dataset.query === queryInput.value.trim())
@@ -263,7 +269,9 @@ async function renderScene(
 ): Promise<void> {
   if (!stage) return
   say('Building formhouse scenery', 0.48)
-  const result = buildGeoScenery(scene, { size, elevationAt })
+  const { lon, lat } = scene.origin
+  const usualRoof = PRESETS.find(({ coords }) => coords[0] === lon && coords[1] === lat)?.usualRoof
+  const result = buildGeoScenery(scene, { size, elevationAt, usualRoof })
   const state: LoadedState = { label, sources, scene, result, elevationAt }
   current = state
   tell(state)
@@ -301,6 +309,44 @@ async function loadPlace(query: string, explicitCoords?: GeoLonLat, explicitSize
     const scene = parseOverpass(osmJson, { origin })
     const sources = ['OSM Overpass', ...(dem ? ['Terrarium DEM'] : [])]
     await renderScene(label, scene, sources, size, dem?.elevationAt, signal)
+  } catch (err) {
+    if (work !== own) return
+    say(signal.aborted ? 'Stopped.' : err instanceof Error ? err.message : String(err))
+  }
+}
+
+/** The measured roofs of NRW for the place on the stage. A tile has 16 to 67 MB, so only when somebody asks. */
+async function loadMeasured(): Promise<void> {
+  if (!stage || !current) return
+  work?.abort()
+  const own = (work = new AbortController())
+  const { signal } = own
+  const size = Number(radiusSelect.value)
+  const { scene, label, sources, elevationAt } = current
+  const { lon, lat } = scene.origin
+  try {
+    // A place at the edge of a tile has houses on the next one.
+    const [west, south, east, north] = bboxFromCenter([lon, lat], size)
+    const corners: GeoLonLat[] = [
+      [west, south],
+      [east, south],
+      [west, north],
+      [east, north],
+    ]
+    const urls = new Set(corners.flatMap((p) => lod2TileFor(p, 'nrw').request?.url ?? []))
+    let merged = scene
+    let n = 0
+    for (const url of urls) {
+      say(`Fetching measured roofs, file ${++n} of ${urls.size}`, 0.1 + (0.35 * n) / urls.size)
+      const res = await fetch(url, { signal })
+      // Beyond the border, or on a lake, there is no tile.
+      if (res.status === 404) continue
+      if (!res.ok) throw new Error(`NRW's server returned HTTP ${res.status}`)
+      const parsed = parseLod2(await res.text(), { origin: scene.origin })
+      if (signal.aborted) return
+      merged = mergeGeoScenes(merged, cropGeoScene(parsed, { radius: size / 2 + 25 }))
+    }
+    await renderScene(label, merged, [...sources, 'NRW LoD2 (measured)'], size, elevationAt, signal)
   } catch (err) {
     if (work !== own) return
     say(signal.aborted ? 'Stopped.' : err instanceof Error ? err.message : String(err))
@@ -385,6 +431,7 @@ at('ask').addEventListener('submit', (e) => {
 })
 
 stop.addEventListener('click', () => work?.abort())
+lod2Load.addEventListener('click', () => void loadMeasured())
 at('upload').addEventListener('click', () => fileInput.click())
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0]
