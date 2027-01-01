@@ -1,5 +1,5 @@
 /** The recipe and the drawing are two forms of the same field. */
-import { integer, isRecord, isSetting, number, test, type Test } from '../../house/shapes.js'
+import { integer, isRecord, isSetting, number, surface, test, type Test } from '../../house/shapes.js'
 import { MOST_OPTIONS } from '../../sandbox/options.js'
 import { schemaOf, type Field, type Shape } from '../shape.js'
 import { SPECIES } from '../species.js'
@@ -42,6 +42,12 @@ const id = test({ type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }, (v) =>
     ? undefined
     : 'an id of up to 60 lowercase letters, digits and hyphens',
 )
+const metres = number(0, 250)
+const side = test({ anyOf: [{ const: 'fronts' }, metres.schema] }, (v) =>
+  v === 'fronts' || !metres(v) ? undefined : 'metres from 0 to 250 or "fronts"',
+)
+const pair = list(side, 2, 2)
+const walk = test({ anyOf: [side.schema, pair.schema] }, (v) => (Array.isArray(v) ? pair(v) : side(v)))
 const houses = field(integer(0, 200), 'How many plots get a house, in the order the streets fill.')
 const point = list(number(-250, 250), 2, 2)
 const outline = field(list(point, 3, 100), 'Around the edge, in metres east and north.')
@@ -80,6 +86,15 @@ export const PARTS: Record<string, Shape> = {
       line: field(list(point, 2, 200), 'From one junction or edge to another.'),
       is: field(choice('street', 'lane', 'alley', 'footpath', 'stairs'), 'A lane by default.'),
       levels: field(list(number(0, 60), 2, 200), 'Metres above the plain, one for each point.'),
+      walk: field(
+        walk,
+        'Metres of pavement or fronts up to the houses, on both sides or [left, right] along the line.',
+      ),
+      kerb: field(
+        number(0, 0.2),
+        'Height of the pavement in metres, 0.12 by default. Zero continues the road surface.',
+      ),
+      surface: field(surface, 'Asphalt, concrete, sett, paving, gravel, sand, earth or a material of the road.'),
       wide: field(number(1, 20), 'In metres, by default four.'),
       until: field(id, 'Where it ends, its own id for a dead end.'),
       through: field(

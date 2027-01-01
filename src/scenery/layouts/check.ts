@@ -13,7 +13,7 @@ import type { Scenery } from '../schema.js'
 import { crossOf, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
 import { shoreToShore, entersGround, keyOf, walksFrom } from './network.js'
-import { clearFootprintOf, clearOf, plotClearance } from './plots.js'
+import { clearFootprintOf, clearOf, offStreet, plotClearance } from './plots.js'
 import type { Drawn, Streets } from './types.js'
 
 /** Metres a way may be above the plain where a bridge goes on. */
@@ -82,6 +82,12 @@ export function drawingFaults(drawing: Drawn): Fault[] {
   const graded = ways.some((way) => way.levels || way.is === 'stairs')
   const wayRefs: { id: string }[] = []
   for (const way of ways) {
+    if (way.is === 'footpath' || way.is === 'stairs') {
+      for (const key of ['walk', 'kerb'] as const)
+        if (way[key] !== undefined) fault(way, key, `leave out ${key} on ${way.is}`)
+      if (way.is === 'stairs' && way.surface !== undefined) fault(way, 'surface', 'leave out surface on stairs')
+    } else if (way.kerb !== undefined && way.walk === undefined)
+      fault(way, 'kerb', 'give walk for the pavement or leave out kerb')
     if (graded && way.levels?.length !== way.line.length)
       fault(way, 'levels', 'with stairs or heights, give one height per point on every way')
     else if (way.levels) {
@@ -387,7 +393,7 @@ export function placedFaults(
       )
     else if (
       (plot.way && !way && !openPlace) ||
-      near.far > (way?.wide ?? 0) / 2 + 4 ||
+      (way ? offStreet(way, front) : near.far) > 4 ||
       nearestOn(line, plot.at).far <= near.far
     )
       fault('plot-front', item, 'way', `put the front of "${plot.id}" at its way or square`)

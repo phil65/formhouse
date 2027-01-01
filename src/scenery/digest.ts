@@ -4,6 +4,7 @@
  */
 import { fmt, mdBold, mdTable, SIDE_SHORT } from '../house/text-utils.js'
 import { measureLine } from './measure.js'
+import { roadDetails } from './ways.js'
 import { sceneryMermaid } from './mermaid.js'
 import type { Grown } from './schema.js'
 import { sceneryTopology, type WaterSummary } from './topology.js'
@@ -96,7 +97,7 @@ export function sceneryDigest(grown: Grown, options: SceneryDigestOptions = {}):
       topo.ways.length > maxWays ? [...topo.ways].sort((a, b) => b.houses - a.houses || b.length - a.length) : topo.ways
     for (const w of ranked.slice(0, maxWays)) {
       const meta = [
-        w.kind,
+        w.kind + roadDetails(w),
         `${w.length} m`,
         `${w.houses}/${w.plots} houses`,
         ...(w.rise ? [`rise ${fmt(w.rise, 1)} m`] : []),

@@ -6,6 +6,18 @@ import { nearestOn, STEP } from './ground.js'
 import type { Way } from './schema.js'
 import { firstPlace, PLACES, type Square, TAKEN } from './square.js'
 
+export const walkOn = ({ walk }: Pick<Way, 'walk'>, side: number) =>
+  (Array.isArray(walk) ? walk[side > 0 ? 0 : 1] : walk) ?? 0
+
+export function roadDetails({ walk, kerb, surface }: Pick<Way, 'walk' | 'kerb' | 'surface'>): string {
+  const width = Array.isArray(walk) ? `[${walk.join(', ')}]` : walk
+  return (
+    (surface ? `, surface ${surface}` : '') +
+    (walk !== undefined ? `, walk ${width}` : '') +
+    (kerb !== undefined ? `, kerb ${kerb} m` : '')
+  )
+}
+
 export const MOST_WAYS = TAKEN.length
 const WIDE = 5
 

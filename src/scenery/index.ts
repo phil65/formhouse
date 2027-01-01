@@ -94,6 +94,7 @@ export type {
   GrownHouse,
   Outside,
   OutsideThing,
+  Pavement,
   Plot,
   Region,
   PlotChange,
