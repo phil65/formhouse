@@ -5,6 +5,19 @@ export { blocksIn } from './layouts/network.js'
 export { plotsBeside, type BesideOptions } from './layouts/plots.js'
 export { checkScenery } from './check.js'
 export { describeScenery } from './describe.js'
+export {
+  type PlaceKind,
+  type PlaceNode,
+  type SceneryKind,
+  type SceneryTopology,
+  sceneryTopology,
+  type WaterSummary,
+  type WayEdge,
+  type WaySummary,
+} from './topology.js'
+export { sceneryDigest, type SceneryDigestOptions, sceneryMarkdown, type SceneryMarkdownOptions } from './digest.js'
+export { sceneryMermaid, type SceneryMermaidOptions } from './mermaid.js'
+export { sceneryCanvas, sceneryCanvasData, type SceneryCanvasOptions } from './canvas.js'
 export { SCENERY_SCHEMA, STYLED_HOUSE_SCHEMA, STYLES } from './fields.js'
 export { freezeScenery } from './freeze.js'
 export { checkStyledHouse, growHouse, type HouseGrowth, houseProgramOptions, isStyledHouse } from './house.js'

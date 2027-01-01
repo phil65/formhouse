@@ -7,13 +7,16 @@ import { MaterialLibrary, buildObject, buildScenery, buildStructure, loadModel }
 import { createTools, systemPrompt } from '../dist/agent/index.js'
 import { exampleHouse } from '../dist/example.js'
 import { GERMAN } from '../dist/de.js'
-import { growScenery } from '../dist/scenery/index.js'
-import { HouseStore, names, planSheet, validateHouse } from '../dist/index.js'
+import { growScenery, sceneryDigest, sceneryMermaid } from '../dist/scenery/index.js'
+import { HouseStore, houseCanvas, houseDigest, houseMermaid, names, planSheet, validateHouse } from '../dist/index.js'
 
 test('a house is checked, drawn and named', () => {
   const house = exampleHouse()
   assert.deepEqual(validateHouse(house), [])
   assert.match(planSheet(house, house.floors[0], 'Plan').svg, /^<svg /)
+  assert.match(houseDigest(house), /^House: Garden house/)
+  assert.match(houseMermaid(house), /^flowchart LR\n/)
+  assert.ok(JSON.parse(houseCanvas(house)).nodes.length > 0)
   assert.equal(names(house, GERMAN).get('front-door') !== names(house).get('front-door'), true)
 })
 
@@ -77,7 +80,10 @@ test('a finished 3D model is read without a page, in plain colors', async () => 
 
 test('a village is built without a page', async () => {
   const materials = new MaterialLibrary()
-  const { group, dispose } = buildScenery((await growScenery(scenery)).grown, materials)
+  const { grown } = await growScenery(scenery)
+  assert.match(sceneryDigest(grown), /^Scenery: fachwerk/)
+  assert.match(sceneryMermaid(grown), /^flowchart LR\n/)
+  const { group, dispose } = buildScenery(grown, materials)
   assert.ok(group.children.length > 5 && group.children.length < 36)
   dispose()
   materials.dispose()
