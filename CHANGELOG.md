@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.41.0] - 2027-01-02
+
 - Programs now run through madmanscript. In `formhouse/program`, replace `generatorOf(text, { globals: names, … })` with
   `generatorOf(text, { during: names, … })` and pass `functions` in place of `globals` to `make`. Functions given to
   `generatorOf` itself are also available while reading constants. Generators now have `globals()` and `together()`.
