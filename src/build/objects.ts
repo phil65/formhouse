@@ -113,10 +113,20 @@ function finished(part: Part, k: Kit, rough: number): THREE.Group {
 }
 
 function write(k: Kit, part: Part, matrix: THREE.Matrix4): void {
-  const color = `#${surfaceColor(part.surface ?? '#333333').getHexString()}`
-  const letters = k.library.lettering?.(part.text ?? '', color, part.font, part.glow)
+  const { text = '', surface = '#333333', font, glow } = part
+  const [wide, depth, high] = partSize(part)
+  if (depth > 0.02 && k.library.solidLetters) {
+    const geometry = k.library.solidLetters(text, font)
+    if (!geometry) return
+    const size = geometry.boundingBox!.getSize(new THREE.Vector3())
+    const scale = Math.min(wide / size.x, high / size.y)
+    matrix.scale(new THREE.Vector3(scale, scale, depth))
+    k.add(glow ? shine(surface, k.power) : surface, geometry.applyMatrix4(matrix))
+    return
+  }
+  const color = `#${surfaceColor(surface).getHexString()}`
+  const letters = k.library.lettering?.(text, color, font, glow)
   if (!letters) return
-  const [wide, , high] = partSize(part)
   const height = Math.min(high, wide / letters.ratio)
   const plane = new THREE.PlaneGeometry(height * letters.ratio, height).translate(0, high / 2, 0.001)
   const mesh = new THREE.Mesh(plane, letters.material)

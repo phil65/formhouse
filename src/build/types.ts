@@ -75,7 +75,9 @@ export interface Materials {
   windows?(clear?: boolean): THREE.Material
   /** A shining material (bulbs, candles). */
   glow(color: string, intensity?: number): THREE.Material
-  /** The material and width / height of a line of text; undefined where there is no page to draw on. */
+  /** Solid text, centred on its lower edge, one unit deep, with its bounding box. The caller owns it. Missing: painted. */
+  solidLetters?(text: string, font?: Part['font']): THREE.BufferGeometry | undefined
+  /** The material and width / height of painted text; undefined where there is no page to draw on. */
   lettering?(
     text: string,
     color: string,

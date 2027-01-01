@@ -12,7 +12,7 @@ import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../hou
 import { hasHoles, PictureMaterial } from './holes.js'
 import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
-import { type Lettering, paintLettering } from './lettering.js'
+import { extrudeLetters, type Lettering, paintLettering } from './lettering.js'
 import { disposeModel, loadModel, type ModelDecoders } from './models.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Field, Land, Materials } from './types.js'
@@ -306,6 +306,7 @@ export class MaterialLibrary implements Materials {
   readonly modelProblems = new Map<string, ModelError>()
 
   #materials = new Map<string, THREE.Material>()
+  #letters = new Map<string, THREE.BufferGeometry>()
   #lettering = new Map<string, Lettering & { map: THREE.CanvasTexture }>()
   #models = new Map<string, { content: Uint8Array; group?: THREE.Group }>()
   /** Models on their way. */
@@ -718,7 +719,20 @@ export class MaterialLibrary implements Materials {
     )
   }
 
-  /** The material and width / height of a line of text; undefined where there is no page to draw on. */
+  /** Only the copies reach the renderer. The original needs neither a material nor a place on the card. */
+  solidLetters(text: string, font: NonNullable<Part['font']> = 'plain'): THREE.BufferGeometry | undefined {
+    const key = font + ':' + text
+    let geometry = this.#letters.get(key)
+    if (!geometry) {
+      geometry = extrudeLetters(text, font)
+      if (!geometry) return undefined
+      if (this.#letters.size >= 60) this.#letters.delete(this.#letters.keys().next().value!)
+      this.#letters.set(key, geometry)
+    }
+    return geometry.clone()
+  }
+
+  /** The material and width / height of painted text; undefined where there is no page to draw on. */
   lettering(
     text: string,
     color: string,
@@ -743,6 +757,7 @@ export class MaterialLibrary implements Materials {
       material.dispose()
       map.dispose()
     }
+    this.#letters.clear()
     this.#lettering.clear()
     onPainted.delete(this.#painted)
     for (const { texture, before = [] } of this.#photos.values()) for (const one of [texture, ...before]) one?.dispose()
