@@ -1007,7 +1007,7 @@ describe('geo core regression tests', () => {
             from: 'busstop',
             at: [25, 18] as [number, number],
             rotation: 0,
-            options: { width: 50, typo: true },
+            options: { shelterWidth: 50, typo: true },
           },
           { id: 'ghost-thing', from: 'no_such_piece', at: [40, 18] as [number, number], rotation: 0 },
         ],

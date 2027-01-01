@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1.2, maximum: 2.2, multipleOf: 0.1, default: 1.7 },
+  width: { type: 'number', minimum: 1.94, maximum: 2.94, multipleOf: 0.02, default: 2.44 },
   covered: { type: 'boolean', default: true, description: 'With a roof, a winch and a bucket' },
   stone: { type: 'string', format: 'color', default: '#b3a894' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
@@ -16,7 +16,9 @@ export const options = {
 } as const
 
 export default function well(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, covered, snow } = set
+  const { covered, snow } = set
+  // The handle of the winch reaches 37 cm past the stone ring.
+  const width = set.width - (covered ? 0.74 : 0.1)
   const wood = `wood:${set.wood}`
   const stone = `stone:${set.stone}`
   const x = width / 2 + 0.02

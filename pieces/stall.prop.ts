@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1.8, maximum: 3.6, multipleOf: 0.1, default: 2.6, description: 'Of the counter, plus 30 cm for the awning' },
+  width: { type: 'number', minimum: 2.1, maximum: 3.9, multipleOf: 0.1, default: 2.9, description: 'Across the awning' },
   goods: { type: 'string', enum: ['fruit', 'bread', 'pots', 'flowers', 'none'], default: 'fruit', description: 'What lies there' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'The stripes of the awning' },
@@ -19,7 +19,8 @@ const HEAP: [number, number][] = [[0.9, 0], [1, 0.3], [0.72, 0.8], [0, 1]]
 const FRUIT = ['#c8402f', '#e08a2c', '#7fa03c', '#d9b43a', '#7a3b56', '#b8552f']
 
 export default function stall(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, goods, snow } = set
+  const { goods, snow } = set
+  const width = set.width - 0.3
   const wood = `wood:${set.wood}`
   const cloth = `fabric:${set.accent}`
   const x = width / 2 - 0.06
@@ -63,8 +64,8 @@ export default function stall(_: Where, dice: Dice, set: OptionsOf<typeof option
     ]]
   }
   const roof = high + (DEEP / 2 - 0.14) * rise
-  const pairs = Math.round((width + 0.3) / 0.48)
-  const band = (width + 0.3) / (2 * pairs + 1)
+  const pairs = Math.round(set.width / 0.48)
+  const band = set.width / (2 * pairs + 1)
   const awning = [cloth, 'fabric:#f6ebd0'].map((surface, i) => {
     const count = pairs + 1 - i
     const start = (1 - count) * band

@@ -22,7 +22,7 @@ async function made(name: string, options: OptionValues) {
 }
 
 test('every run is filled edge to edge with standard units, including either side of an appliance threshold', async () => {
-  for (let cm = 180; cm <= 480; cm += 10) {
+  for (let cm = 180; cm <= 550; cm += 10) {
     const { parts, size } = await made('kitchenrun', { width: cm / 100 })
     const units = parts.filter((part) => part.name?.endsWith(' plinth'))
     let edge = -cm / 200
@@ -41,8 +41,18 @@ test('every run is filled edge to edge with standard units, including either sid
   }
 })
 
+test('the corner fits inside the width even with just enough room for the appliances', async () => {
+  for (const width of [1.8, 1.9, 2, 2.1, 2.4])
+    for (const equipment of ['full', 'cooking', 'washing', 'storage']) {
+      const { parts, size } = await made('kitchenrun', { shape: 'corner', width, equipment })
+      expect(size[0]).toBe(width)
+      expect(parts.some(({ name }) => name === 'sink')).toBe(equipment === 'full' || equipment === 'washing')
+      expect(parts.some(({ name }) => name === 'hob')).toBe(equipment === 'full' || equipment === 'cooking')
+    }
+})
+
 test('the return has its own direction and island seats have knee room', async () => {
-  const { parts, size } = await made('kitchenrun', { shape: 'corner', width: 3.3 })
+  const { parts, size } = await made('kitchenrun', { shape: 'corner', width: 4 })
   expect(size).toEqual([4, 2.5, 2.16])
   expect(parts.find(({ name }) => name === 'return drawers drawer 1')?.joint?.by).toEqual([-0.43, 0, 0])
   expect(parts.find(({ name }) => name === 'return')?.rest).toBe(true)

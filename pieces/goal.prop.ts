@@ -9,10 +9,10 @@ export const meta = {
 export const options = {
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Rear frame' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Bands on the posts' },
-  width: { type: 'number', minimum: 2, maximum: 3.6, default: 3, description: 'Clear width between the posts' },
+  clearWidth: { type: 'number', minimum: 2, maximum: 3.6, default: 3, description: 'Clear width between the posts' },
 } as const
 
-export default function goal(_: Where, _dice: Dice, { width, metal, accent }: OptionsOf<typeof options>) {
+export default function goal(_: Where, _dice: Dice, { clearWidth: width, metal, accent }: OptionsOf<typeof options>) {
   const x = width / 2 + 0.04
   const h = width < 2.6 ? 1.5 : 2
   const net = '#eeeadd'

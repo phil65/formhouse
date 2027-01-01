@@ -40,12 +40,12 @@ export function thingHalf(from: string, options?: Record<string, number | string
     case 'busstop': {
       if (options?.shelter === 'none') return [0.3, 0.3]
       const width =
-        typeof options?.width === 'number' && Number.isFinite(options.width)
-          ? Math.max(2.4, Math.min(5, options.width))
+        typeof options?.shelterWidth === 'number' && Number.isFinite(options.shelterWidth)
+          ? Math.max(2.4, Math.min(5, options.shelterWidth))
           : 3.6
       const depth =
-        typeof options?.depth === 'number' && Number.isFinite(options.depth)
-          ? Math.max(1, Math.min(1.8, options.depth))
+        typeof options?.shelterDepth === 'number' && Number.isFinite(options.shelterDepth)
+          ? Math.max(1, Math.min(1.8, options.shelterDepth))
           : 1.3
       return [width / 2 + 0.1, depth / 2 + 0.1]
     }

@@ -106,7 +106,7 @@ describe('a house from a few lines', () => {
     const changes = {
       'front-door': { surface: '#b3261e' },
       'living.sofa': 'none',
-      'living.coffeetable': { options: { height: 99 } },
+      'living.coffeetable': { options: { topHeight: 99 } },
       moat: 'none',
       'living.throne': 'none',
     } as const

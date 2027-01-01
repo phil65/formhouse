@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 2, maximum: 5, multipleOf: 0.2, default: 3.4, description: 'Across the basin, plus 70 cm for the step' },
+  width: { type: 'number', minimum: 2.7, maximum: 5.7, multipleOf: 0.1, default: 4.1, description: 'Across the step around the basin' },
   height: { type: 'number', minimum: 1.4, maximum: 3.4, multipleOf: 0.1, default: 2.3 },
   bowls: { type: 'integer', minimum: 0, maximum: 2, default: 1, description: 'On the column, above each other' },
   jets: { type: 'integer', minimum: 0, maximum: 8, default: 6, description: 'From the edge of the lowest bowl, or from the column' },
@@ -16,7 +16,8 @@ export const options = {
 } as const
 
 export default function fountain(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height, bowls, jets } = set
+  const { height, bowls, jets } = set
+  const width = set.width - 0.7
   const stone = `concrete:${set.stone}`
   const water = `lacquer:${set.water}`
   const edge = 0.62
@@ -28,7 +29,7 @@ export default function fountain(_: Where, _dice: Dice, set: OptionsOf<typeof op
   return {
     name: 'Fountain',
     parts: [
-      part('step', { shape: 'cylinder', size: [width + 0.7, width + 0.7, 0.12], at: [0, 0, 0], surface: stone }),
+      part('step', { shape: 'cylinder', size: [set.width, set.width, 0.12], at: [0, 0, 0], surface: stone }),
       part('basin', {
         shape: 'turned', size: [width, width, edge], at: [0, 0, 0.02], surface: stone,
         profile: [[0.95, 0], [0.95, 0.24], [0.92, 0.3], [0.92, 0.76], [1, 0.86], [1, 1], [0.84, 1], [0.84, 0.3]],

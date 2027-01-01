@@ -7,14 +7,15 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.8, maximum: 2, multipleOf: 0.1, default: 1 },
+  width: { type: 'number', minimum: 0.8, maximum: 2.14, multipleOf: 0.01, default: 1.07 },
   soft: { type: 'string', format: 'color', default: '#f0dfbf' },
   fabric: { type: 'string', format: 'color', default: '#344968' },
   accent: { type: 'string', format: 'color', default: '#ac5535' },
 } as const
 
 export default function futon(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, fabric, soft, accent } = set
+  const { fabric, soft, accent } = set
+  const width = set.width - 0.07
   const cotton = 'fabric:' + soft
   const cover = 'fabric:' + fabric
   const two = width >= 1.4
@@ -25,7 +26,7 @@ export default function futon(_: Where, dice: Dice, set: OptionsOf<typeof option
       part('mattress', { shape: 'cushion', size: [width, 2, 0.12], surface: cotton, rest: true }),
       part('quilt', {
         shape: 'cushion',
-        size: [width + 0.07, length, 0.16],
+        size: [set.width, length, 0.16],
         at: [0, length / 2 - 1.03, 0.084],
         surface: cover,
         rest: true,

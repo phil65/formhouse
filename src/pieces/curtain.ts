@@ -5,10 +5,10 @@ export const options: Options = {
   width: {
     type: 'number',
     minimum: 1,
-    maximum: 3,
-    multipleOf: 0.1,
-    default: 1.8,
-    description: 'Length of the pole before finials',
+    maximum: 3.06,
+    multipleOf: 0.02,
+    default: 1.86,
+    description: 'From finial to finial',
   },
   drop: {
     type: 'number',
@@ -55,7 +55,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1, maximum: 3, multipleOf: 0.1, default: 1.8, description: 'Length of the pole before finials' },
+  width: { type: 'number', minimum: 1, maximum: 3.06, multipleOf: 0.02, default: 1.86, description: 'From finial to finial' },
   drop: { type: 'number', minimum: 1, maximum: 2.3, multipleOf: 0.1, default: 2.1, description: 'From pole to hem' },
   open: { type: 'number', minimum: 0, maximum: 0.8, multipleOf: 0.1, default: 0.6, description: 'Share of the rail left open' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Curtain fabric' },
@@ -64,7 +64,8 @@ export const options = {
 } as const
 
 export default function curtain(where: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, drop, open } = set
+  const { drop, open } = set
+  const width = set.width - 0.058
   const metal = \`metal:\${set.metal}\`
   const end = width / 2
   const count = Math.ceil(width / 0.26)

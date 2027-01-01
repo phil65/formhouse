@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.8, maximum: 2, multipleOf: 0.1, default: 1.6, description: 'Mattress width, plus up to 15 cm for bedding. Two pillows from 1.4' },
+  width: { type: 'number', minimum: 0.8, maximum: 2.14, multipleOf: 0.02, default: 1.74, description: 'Including the bedding. Two pillows from 1.54' },
   head: { type: 'number', minimum: 0.6, maximum: 1.4, multipleOf: 0.05, default: 0.95, description: 'How high its headboard is' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square feet and posts' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
@@ -25,7 +25,9 @@ const POST: Record<string, PartFields> = {
 }
 
 export default function bed(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, head, era } = set
+  const { head, era } = set
+  // The fold hangs 51 mm over each side, plus half its thickness.
+  const width = set.width - 0.14
   const wood = `wood:${set.wood}`
   const post = POST[era]!
   const sheet = '#f7f4ec'
@@ -37,7 +39,7 @@ export default function bed(_: Where, dice: Dice, set: OptionsOf<typeof options>
     return [...half, [0, y, z + 0.009], ...half.toReversed().map(([x, y, z]): [number, number, number] => [-x, y, z])]
   }
   const isPosted = era !== 'modern'
-  const sleepers = width >= 1.4 ? 2 : 1
+  const sleepers = set.width >= 1.54 ? 2 : 1
   const pillow = Math.min(0.75, (width - 0.1) / sleepers)
   return {
     name: 'Bed',

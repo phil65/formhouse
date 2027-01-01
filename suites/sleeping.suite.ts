@@ -34,7 +34,7 @@ export default function sleeping(where: Where, dice: Dice, set: OptionsOf<typeof
     return [
       thing('bed', {
         from: 'bed',
-        options: { width, ...(lowHead && { head: 0.75 }) },
+        options: { width: cm(width + 0.14), ...(lowHead && { head: 0.75 }) },
         place: candidates,
       }),
       thing('nightstand-left', {
@@ -63,7 +63,7 @@ export default function sleeping(where: Where, dice: Dice, set: OptionsOf<typeof
     return [
       thing('bed', {
         from: 'bed',
-        options: { width },
+        options: { width: cm(width + 0.14) },
         place: clears.map((clear) => (clear ? { ...base, clear } : base)),
       }),
       thing('nightstand', {
@@ -74,7 +74,7 @@ export default function sleeping(where: Where, dice: Dice, set: OptionsOf<typeof
       thing('rug', {
         from: 'rug',
         extra: true,
-        options: { shape: 'round', width: 1.2 },
+        options: { shape: 'round', width: 1.2, depth: 1.2 },
         place: (['left', 'right'] as const).map((side) => ({ next_to: 'bed', side, distance: 0.2 })),
       }),
     ]
@@ -83,7 +83,7 @@ export default function sleeping(where: Where, dice: Dice, set: OptionsOf<typeof
   const twoOf = (place: Place): Things => [
     thing('bed', {
       from: 'bed',
-      options: { width: 0.9 },
+      options: { width: 1.04 },
       place: { ...place, ...(place.along === undefined && { along: 0.12 }), clear: place.clear ?? 0.6 },
     }),
     thing('nightstand', {
@@ -93,7 +93,7 @@ export default function sleeping(where: Where, dice: Dice, set: OptionsOf<typeof
     thing('lamp', { from: 'tablelamp', extra: true, options: lamp, place: { on: 'nightstand' } }),
     thing('bed-2', {
       from: 'bed',
-      options: { width: 0.9 },
+      options: { width: 1.04 },
       place: (['left', 'right'] as const).map((side) => ({ next_to: 'nightstand', side, distance: 0.08 })),
     }),
   ]

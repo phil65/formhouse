@@ -13,7 +13,7 @@ export const options = {
 } as const
 
 export default function logstool(_: Where, dice: Dice, { width, moss, fabric }: OptionsOf<typeof options>) {
-  const [x, y] = [width * 0.42, width * 0.36]
+  const [x, y] = [width * 0.4 - 0.006, width * 0.36]
   const top = dice.between('top', 0.8, 0.88)
   return {
     name: 'Log stool',

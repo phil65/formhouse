@@ -7,14 +7,15 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.8, maximum: 2, multipleOf: 0.1, default: 1.4 },
+  width: { type: 'number', minimum: 0.8, maximum: 2.27, multipleOf: 0.01, default: 1.67 },
   fabric: { type: 'string', format: 'color', default: '#5f7f4a', description: 'Of the leaf' },
   accent: { type: 'string', format: 'color', default: '#c9402f', description: 'Of the pillow' },
 } as const
 
 const LONG = 2
 
-export default function leafbed(_: Where, dice: Dice, { width, fabric, accent }: OptionsOf<typeof options>) {
+export default function leafbed(_: Where, dice: Dice, { width: outer, fabric, accent }: OptionsOf<typeof options>) {
+  const width = outer - 0.27
   const x = width / 2 + 0.04
   const y = LONG / 2
   const green = `fabric:${fabric}`

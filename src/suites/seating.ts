@@ -113,7 +113,7 @@ export default function seating(where: Where, dice: Dice, set: OptionsOf<typeof 
         thing('sidetable', {
           from: 'coffeetable',
           extra: true,
-          options: { width: 0.4, height: 0.5, shape: 'round', laid: false },
+          options: { width: 0.4, topHeight: 0.5, shape: 'round', laid: false },
           place: [
             { next_to: 'sofa', side: second, distance: 0.06 },
             { next_to: 'sofa', side: first, distance: 0.06 },

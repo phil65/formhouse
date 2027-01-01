@@ -12,7 +12,7 @@ export const options = {
     type: 'string',
     enum: ['oblong', 'round'],
     default: 'oblong',
-    description: 'For a round table the mats fill a square',
+    description: 'Around a central mat for a round table',
   },
   depth: { type: 'number', minimum: 0.8, maximum: 4, multipleOf: 0.1, default: 1.8 },
   reed: { type: 'string', format: 'color', default: '#cabb88' },
@@ -20,7 +20,7 @@ export const options = {
 } as const
 
 export default function tatami(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width } = set
+  const { width, depth } = set
   const rush = 'fabric:' + set.reed
   const binding = 'fabric:' + set.edge
   function mat(i: number, x: number, y: number, w: number, d: number, across = false) {
@@ -43,18 +43,18 @@ export default function tatami(_: Where, _dice: Dice, set: OptionsOf<typeof opti
   // Four mats around a half mat, so that no four corners meet.
   if (set.shape === 'round' && width >= 2.1) {
     const a = width / 3
+    const b = depth / 3
     return {
       name: 'Tatami',
       parts: [
-        mat(0, 0, 0, a, a),
-        mat(1, -a, -a / 2, a, 2 * a),
-        mat(2, a, a / 2, a, 2 * a),
-        mat(3, -a / 2, a, a, 2 * a, true),
-        mat(4, a / 2, -a, a, 2 * a, true),
+        mat(0, 0, 0, a, b),
+        mat(1, -a, -b / 2, a, 2 * b),
+        mat(2, a, b / 2, a, 2 * b),
+        mat(3, -a / 2, b, b, 2 * a, true),
+        mat(4, a / 2, -b, b, 2 * a, true),
       ],
     }
   }
-  const depth = set.shape === 'round' ? width : set.depth
   const count = Math.round(width / 0.9)
   const w = width / count
   return {

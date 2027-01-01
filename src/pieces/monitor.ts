@@ -45,6 +45,8 @@ export const options = {
 
 export default function monitor(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
   const w = set.width, h = w * 0.58
+  const mouse = Math.min(0.225, (w - 0.065) / 2)
+  const keyboard = Math.min(-0.025, mouse - 0.23)
   const surface = 'metal:' + set.metal
   return {
     name: 'Monitor',
@@ -57,9 +59,9 @@ export default function monitor(_: Where, _dice: Dice, set: OptionsOf<typeof opt
         part('page', { shape: 'box', size: [w*0.52,0.003,h*0.65], at: [-w*0.1,0.106,0.12+h*0.18], surface: '#e5ecee' }),
         [0,1,2].map(i => part('line ' + i, { shape: 'box', size: [w*0.31,0.003,0.01], at: [-w*0.14,0.103,0.12+h*(0.62-i*0.1)], surface: '#849eaf' })),
       ],
-      part('keyboard', { shape: 'box', size: [0.36,0.13,0.017], at: [-0.025,-0.15,0], surface }),
-      [0,1,2,3].map(i => part('keys ' + i, { shape: 'box', size: [i ? 0.34 : 0.15,0.019,0.006], at: [-0.025,-0.192+i*0.028,0.017], surface: '#929295' })),
-      part('mouse', { shape: 'box', size: [0.065,0.1,0.035], at: [0.225,-0.14,0], round: 0.017, surface }),
+      part('keyboard', { shape: 'box', size: [0.36,0.13,0.017], at: [keyboard,-0.15,0], surface }),
+      [0,1,2,3].map(i => part('keys ' + i, { shape: 'box', size: [i ? 0.34 : 0.15,0.019,0.006], at: [keyboard,-0.192+i*0.028,0.017], surface: '#929295' })),
+      part('mouse', { shape: 'box', size: [0.065,0.1,0.035], at: [mouse,-0.14,0], round: 0.017, surface }),
     ],
   }
 }

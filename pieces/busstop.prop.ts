@@ -7,8 +7,8 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 2.4, maximum: 5, multipleOf: 0.1, default: 3.6 },
-  depth: { type: 'number', minimum: 1, maximum: 1.8, multipleOf: 0.1, default: 1.3 },
+  shelterWidth: { type: 'number', minimum: 2.4, maximum: 5, multipleOf: 0.1, default: 3.6 },
+  shelterDepth: { type: 'number', minimum: 1, maximum: 1.8, multipleOf: 0.1, default: 1.3 },
   shelter: {
     type: 'string',
     enum: ['poster', 'glass', 'none'],
@@ -30,7 +30,7 @@ export const options = {
 const HIGH = 2.45
 
 export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, depth, metal, accent } = set
+  const { shelterWidth: width, shelterDepth: depth, metal, accent } = set
   const label = set.mode.toUpperCase()
   if (set.shelter === 'none') {
     return {

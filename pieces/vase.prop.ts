@@ -7,12 +7,12 @@ export const meta = {
 } as const
 
 export const options = {
-  height: { type: 'number', minimum: 0.1, maximum: 0.4, multipleOf: 0.01, default: 0.2, description: 'Without what is in it' },
+  bodyHeight: { type: 'number', minimum: 0.1, maximum: 0.4, multipleOf: 0.01, default: 0.2, description: 'Without what is in it' },
   twigs: { type: 'integer', minimum: 0, maximum: 7, default: 0, description: 'With small flowers' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c' },
 } as const
 
-export default function vase(_: Where, dice: Dice, { height, twigs, accent }: OptionsOf<typeof options>) {
+export default function vase(_: Where, dice: Dice, { bodyHeight: height, twigs, accent }: OptionsOf<typeof options>) {
   const wide = height * 0.55
   const belly = dice.between('belly', 0.3, 0.55)
   return {

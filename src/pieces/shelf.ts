@@ -115,7 +115,7 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
       thing &&
         put(\`thing \${id}\`, {
           from: isLying ? 'books' : 'vase',
-          options: isLying ? {} : { height: Math.min(0.2, Math.floor((step - 0.1) * 100) / 100) },
+          options: isLying ? {} : { bodyHeight: Math.min(0.2, Math.floor((step - 0.1) * 100) / 100) },
           at: [at + free / 2, 0, z],
         }),
     ]

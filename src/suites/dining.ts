@@ -103,18 +103,19 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
 
   const round = (clear: number, exactCenter = true): Things => {
     const width = roundWidth
+    const diameter = step(width + 1.4, 0.1, 2, 3)
     const maxSeats = Math.min(set.seats, 2 * Math.floor((width - 0.3) / 0.62) + 2)
     return [
       thing('table', {
         from: 'table',
-        options: { shape: 'round', width },
+        options: { shape: 'round', width, depth: width },
         place: anchor(clear, undefined, exactCenter),
       }),
       chairs(Math.max(2, maxSeats), Math.min(coreCount, Math.max(2, maxSeats))),
       thing('rug', {
         from: 'rug',
         extra: true,
-        options: { shape: 'round', width: step(width + 1.4, 0.1, 2, 3) },
+        options: { shape: 'round', width: diameter, depth: diameter },
         place: { beneath: 'table' },
       }),
     ]

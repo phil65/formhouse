@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 0.65, maximum: 1.1, multipleOf: 0.05, default: 0.75, description: 'With its arms' },
-  height: { type: 'number', minimum: 0.75, maximum: 1.1, multipleOf: 0.05, default: 0.85, description: 'Of its back' },
+  height: { type: 'number', minimum: 0.75, maximum: 1.13, multipleOf: 0.01, default: 0.87, description: 'Of its back' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80' },
   cloth: { type: 'string', enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'], default: 'fabric' },
@@ -17,7 +17,9 @@ export const options = {
 } as const
 
 export default function armchair(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height } = set
+  const { width } = set
+  // The upper front edge of the tilted cushion is higher than its centre line.
+  const height = set.height - 0.023
   const wood = `wood:${set.wood}`
   const cover = `${set.cloth}:${set.fabric}`
   const x = width / 2 - 0.036

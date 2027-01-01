@@ -39,10 +39,11 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
     [...ends, 0.02, 0.98, 0.5].map((along) => ({ ...place, along, distance: small ? 0.68 : 0.91 })),
   )
   const round = dice.chance('round', 0.65)
+  const tableWidth = small ? 0.7 : 0.8
   const table = (id: string, place: Place[], first: boolean): Things => [
     thing(id, {
       from: 'table',
-      options: { width: small ? 0.7 : 0.8, depth: 0.65, shape: round ? 'round' : 'oblong' },
+      options: { width: tableWidth, depth: round ? tableWidth : 0.65, shape: round ? 'round' : 'oblong' },
       place,
       extra: !first,
     }),
@@ -55,7 +56,7 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
       }),
     ),
     dice.chance(id + ' flowers', 0.65) &&
-      thing(id + '-vase', { from: 'vase', options: { height: 0.11, twigs: 3 }, extra: true, place: { on: id } }),
+      thing(id + '-vase', { from: 'vase', options: { bodyHeight: 0.11, twigs: 3 }, extra: true, place: { on: id } }),
   ]
   const light: Place[] = (dice.chance('light', 0.5) ? windows : windows.toReversed())
     .slice(0, 12)
@@ -100,7 +101,7 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
         }),
         thing('side-table', {
           from: 'coffeetable',
-          options: { width: 0.5, shape: 'round', height: 0.5 },
+          options: { width: 0.5, shape: 'round', topHeight: 0.5 },
           extra: true,
           place: { next_to: 'armchair', side: 'front', distance: 0.2 },
         }),
@@ -216,7 +217,7 @@ function hall(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
       ]
     }),
     row.slice(0, 2).map((_, i) => thing('flowers-' + i, {
-      from: 'vase', options: { height: 0.15, twigs: 3 }, extra: true, place: { on: 'table-' + (i+2) },
+      from: 'vase', options: { bodyHeight: 0.15, twigs: 3 }, extra: true, place: { on: 'table-' + (i+2) },
     })),
   ]
 }

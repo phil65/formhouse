@@ -28,22 +28,23 @@ export default function plant(_: Where, dice: Dice, set: OptionsOf<typeof option
     const turn = (degrees * Math.PI) / 180
     const up = (i + 0.5) / leaves
     const size = long * dice.between(`size ${i}`, 0.85, 1.05)
-    const z = rim + (height - rim - size) * (0.25 + 0.75 * up)
     const out = wide * (0.68 - up * 0.5)
     const tilt = 74 - up * 62 + dice.between(`tilt ${i}`, -7, 7)
     // The edges rise together at the stem and turn down at the tip.
     const edge = (side: number): [number, number, number][] =>
       [[0.02, 0, 0], [0.42, 0.07, 0.28], [0.48, 0.08, 0.56], [0.27, 0, 0.81], [0.01, -0.15, 0.98]]
         .map(([x, y, h]) => [side * x! * size * broad, y! * size, h! * size])
+    const blade = part(`leaf ${i + 1}`, {
+      shape: 'sheet', lines: [edge(-1), edge(1)], thick: 0.003, rotate: [tilt, 0, degrees], surface: green,
+    })
+    // Extend the last stem until the tilted leaf reaches the requested height.
+    const z = i === leaves - 1 ? height - box(blade).top : rim + (height - rim - size) * (0.25 + 0.75 * up)
     return [
       part(`stem ${i + 1}`, {
         shape: 'tube', path: [[0, -wide * 0.08, top], [0, -out * 0.45, rim], [0, -out, z]],
         thick: 0.0015 + height * 0.008, bend: 0.025, top: 0.6, rotate: degrees, surface: green,
       }),
-      part(`leaf ${i + 1}`, {
-        shape: 'sheet', lines: [edge(-1), edge(1)], thick: 0.003, at: [out * Math.sin(turn), -out * Math.cos(turn), z],
-        rotate: [tilt, 0, degrees], surface: green,
-      }),
+      { ...blade, at: [out * Math.sin(turn), -out * Math.cos(turn), z] as [number, number, number] },
     ]
   }
   return {

@@ -122,7 +122,7 @@ export default function bath(where: Where, dice: Dice, set: OptionsOf<typeof opt
         thing('cupboard', { from: 'dresser', extra: true, options: { width: 0.8, height: 1.1, rows: 4 }, place: along(0.6) }),
         thing('vase', { from: 'vase', extra: true, place: { on: 'cupboard' } }),
       ],
-      where.area > 7 && has('mat', 0.9) && thing('mat', { from: 'rug', extra: true, options: { shape: 'round', width: 1.2 }, place: { center: true } }),
+      where.area > 7 && has('mat', 0.9) && thing('mat', { from: 'rug', extra: true, options: { shape: 'round', width: 1.2, depth: 1.2 }, place: { center: true } }),
       where.area > 6 && has('plant', 0.6) && thing('plant', { from: 'plant', extra: true, options: { height: 0.8 }, place: clear(0) }),
     ],
     look: { values: { ...colors, era: dice.pick('era', ['modern', 'classic', 'rustic']) } },

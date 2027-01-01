@@ -68,7 +68,7 @@ export default function backroom(where: Where, dice: Dice, set: OptionsOf<typeof
     from: 'crates', options: { produce: false }, extra: i > 0, place,
   })
   const cart = set.cart && thing('cart', {
-    from: 'trolley', options: { width: 0.6 }, extra: true, place: [...byDoor(1),...ends],
+    from: 'trolley', extra: true, place: [...byDoor(1),...ends],
   })
   const kitchen = () => [
     thing(bake ? 'oven' : 'range', {

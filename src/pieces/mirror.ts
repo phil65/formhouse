@@ -5,10 +5,10 @@ export const options: Options = {
   width: {
     type: 'number',
     minimum: 0.4,
-    maximum: 0.9,
-    multipleOf: 0.1,
-    default: 0.6,
-    description: 'Outside width of the frame',
+    maximum: 0.94,
+    multipleOf: 0.02,
+    default: 0.64,
+    description: 'Including the ledge',
   },
   length: {
     type: 'string',
@@ -50,7 +50,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.4, maximum: 0.9, multipleOf: 0.1, default: 0.6, description: 'Outside width of the frame' },
+  width: { type: 'number', minimum: 0.4, maximum: 0.94, multipleOf: 0.02, default: 0.64, description: 'Including the ledge' },
   length: { type: 'string', enum: ['short', 'full'], default: 'short', description: 'Height of 85 or 160 cm' },
   arch: { type: 'boolean', default: true, description: 'Round head' },
   ledge: { type: 'boolean', default: true, description: 'Key ledge at the bottom' },
@@ -59,7 +59,8 @@ export const options = {
 } as const
 
 export default function mirror(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, arch, ledge } = set
+  const { arch, ledge } = set
+  const width = set.width - (ledge ? 0.04 : 0)
   const full = set.length === 'full'
   const h = full ? 1.6 : 0.85
   const y = ledge ? 0.046 : 0
@@ -84,7 +85,7 @@ export default function mirror(_: Where, _dice: Dice, set: OptionsOf<typeof opti
       pane('frame', 0, 0, 0.03, wood),
       pane('inlay', 0.028, 0.016, 0.005, \`metal:\${set.metal}\`),
       pane('glass', 0.034, 0.021, 0.006, 'mirror'),
-      ledge && part('ledge', { shape: 'box', size: [width + 0.04, 0.14, 0.023], at: [0, -0.009, 0], bevel: 0.004, surface: wood, rest: true }),
+      ledge && part('ledge', { shape: 'box', size: [set.width, 0.14, 0.023], at: [0, -0.009, 0], bevel: 0.004, surface: wood, rest: true }),
     ],
   }
 }

@@ -8,19 +8,18 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 0.4, maximum: 2.8, multipleOf: 0.05, default: 1.2 },
-  depth: { type: 'number', minimum: 0.5, maximum: 1, multipleOf: 0.05, default: 0.75 },
+  depth: { type: 'number', minimum: 0.5, maximum: 1.6, multipleOf: 0.05, default: 0.75 },
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },
   wood: { type: 'string', format: 'color', default: '#593124' },
   laid: { type: 'boolean', default: true, description: 'Tea on tables at least 75 cm wide' },
 } as const
 
 export default function chabudai(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, laid } = set
+  const { width, depth, laid } = set
   const round = set.shape === 'round'
-  const depth = round ? width : set.depth
   const wood = 'wood:' + set.wood
   const x = round ? width * 0.27 : width / 2 - 0.1
-  const y = round ? x : depth / 2 - 0.1
+  const y = round ? depth * 0.27 : depth / 2 - 0.1
   const glaze = dice.pick('glaze', ['#627467', '#514134', '#344257'])
   const board = (name: string, inset: number, z: number, high: number, surface: string) =>
     part(name, {

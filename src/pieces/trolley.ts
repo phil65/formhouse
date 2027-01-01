@@ -11,11 +11,11 @@ export const options: Options = {
   },
   width: {
     type: 'number',
-    minimum: 0.5,
-    maximum: 0.8,
-    multipleOf: 0.05,
-    default: 0.6,
-    description: 'Tray width without handle',
+    minimum: 0.69,
+    maximum: 0.99,
+    multipleOf: 0.01,
+    default: 0.79,
+    description: 'Including the handle',
   },
   wood: {
     type: 'string',
@@ -47,14 +47,15 @@ export const meta = {
 
 export const options = {
   trays: { type: 'integer', minimum: 2, maximum: 3, default: 3, description: 'Number of trays' },
-  width: { type: 'number', minimum: 0.5, maximum: 0.8, multipleOf: 0.05, default: 0.6, description: 'Tray width without handle' },
+  width: { type: 'number', minimum: 0.69, maximum: 0.99, multipleOf: 0.01, default: 0.79, description: 'Including the handle' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Trays and grip' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Tubular frame' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Tray rims' },
 } as const
 
 export default function trolley(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, trays, accent } = set
+  const { trays, accent } = set
+  const width = set.width - 2 * (0.105 + 0.016 - 0.026)
   const metal = \`metal:\${set.metal}\`
   const wood = \`wood:\${set.wood}\`
   const x = width / 2 - 0.026

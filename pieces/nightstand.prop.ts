@@ -25,7 +25,9 @@ const FEET: Record<string, PartFields> = {
 }
 
 export default function nightstand(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height, drawers } = set
+  const { height, drawers } = set
+  const overhang = set.era === 'modern' ? 0 : 0.03
+  const width = set.width - overhang
   const wood = `wood:${set.wood}`
   const high = height - FOOT
   const drawer = Math.min(0.15, (high - 0.05) / (drawers + 0.6))
@@ -37,7 +39,7 @@ export default function nightstand(_: Where, dice: Dice, set: OptionsOf<typeof o
     parts: [
       part('foot', { ...FEET[set.era]!, at: [width / 2 - 0.045, DEEP / 2 - 0.045, 0], mirror: 'xy', surface: wood }),
       board('bottom', FOOT, -0.004, 0.018, !set.book && free > 0.12),
-      board('top', height - 0.02, set.era === 'modern' ? 0 : 0.03, 0.02, true),
+      board('top', height - 0.02, overhang, 0.02, true),
       part('side', { shape: 'box', size: [0.018, DEEP, high - 0.02], at: [width / 2 - 0.009, 0, FOOT], mirror: 'x', surface: wood }),
       part('back', { shape: 'box', size: [width - 0.02, 0.01, high - 0.02], at: [0, DEEP / 2 - 0.008, FOOT], surface: wood }),
       drawers > 0 && board('shelf', FOOT + free, -0.02),

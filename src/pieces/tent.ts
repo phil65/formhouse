@@ -4,18 +4,18 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   width: {
     type: 'number',
-    minimum: 1.6,
-    maximum: 3.6,
-    multipleOf: 0.1,
-    default: 2.2,
-    description: 'It is as deep, without its porch',
+    minimum: 2.314,
+    maximum: 4.354,
+    multipleOf: 0.002,
+    default: 2.926,
+    description: 'Across the pegs, or the groundsheet without ropes',
   },
   height: {
     type: 'number',
-    minimum: 1,
-    maximum: 2,
-    multipleOf: 0.05,
-    default: 1.3,
+    minimum: 1.035,
+    maximum: 2.035,
+    multipleOf: 0.005,
+    default: 1.335,
   },
   open: {
     type: 'boolean',
@@ -60,8 +60,8 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1.6, maximum: 3.6, multipleOf: 0.1, default: 2.2, description: 'It is as deep, without its porch' },
-  height: { type: 'number', minimum: 1, maximum: 2, multipleOf: 0.05, default: 1.3 },
+  width: { type: 'number', minimum: 2.314, maximum: 4.354, multipleOf: 0.002, default: 2.926, description: 'Across the pegs, or the groundsheet without ropes' },
+  height: { type: 'number', minimum: 1.035, maximum: 2.035, multipleOf: 0.005, default: 1.335 },
   open: { type: 'boolean', default: true, description: 'The door is rolled up, a mat and a sleeping bag lie behind it' },
   porch: { type: 'boolean', default: true, description: 'A roof before the door' },
   ropes: { type: 'boolean', default: true },
@@ -77,7 +77,10 @@ const bulge = (t: number) => Math.pow(1 - Math.pow(t, 1.9), 0.56)
 const STEPS = [0.06, 0.2, 0.36, 0.52, 0.66, 0.78, 0.88, 0.95, 0.99]
 
 export default function tent(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height, open, porch } = set
+  const { open, porch } = set
+  // The pegs stand beyond the groundsheet and the poles cross above the dome.
+  const width = set.ropes ? (set.width - 0.682) / 1.02 : set.width / 1.01
+  const height = set.height - 0.035
   const cloth = \`fabric:\${set.fabric}\`
   const bright = \`fabric:\${set.accent}\`
   const half = width / 2
@@ -133,7 +136,7 @@ export default function tent(_: Where, dice: Dice, set: OptionsOf<typeof options
       ],
       porch && [
         // A wide strip of cloth, from the dome to the hoop.
-        part('porch', { shape: 'tube', path: arch(-half - far + (far + half * 0.4) / 2, 0, 0.075), thick: [far + half * 0.4, 0.016], surface: bright }),
+        part('porch', { shape: 'sheet', lines: [arch(-half - far, 0, 0.075), arch(-half * 0.6, 0, 0.075)], thick: 0.016, surface: bright }),
         part('hoop', { shape: 'tube', path: arch(-half - far, 0.012, 0.02), thick: 0.034, surface: \`metal:\${set.metal}\` }),
         part('porch floor', { shape: 'box', size: [wide * 0.98, far + 0.1, 0.03], at: [0, -half - far / 2, 0], surface: '#5d6468' }),
       ],

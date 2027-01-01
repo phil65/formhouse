@@ -164,12 +164,13 @@ export default function kitchen(where: Where, dice: Dice, set: OptionsOf<typeof 
   const short = Math.min(wide, deep)
   const seats = Math.min(set.seats, where.area < 9 ? 0 : where.area < 13 ? 2 : 8)
   const long = step((Math.ceil((seats - 2) / 2) || 1) * 0.62 + 0.35, 0.1, 0.8, 2)
+  const diameter = seats > 3 ? 1.1 : 0.9
   const round = seats > 0 && seats < 6 && dice.chance('round', 0.4)
   const zone = others.find(({ size }) => Math.min(...size) > 2.4) ?? main
   const table: Things = seats > 0 && short > 1.9 && [
     thing('table', {
       from: 'table', extra: where.area < 13,
-      options: round ? { shape: 'round', width: seats > 3 ? 1.1 : 0.9 } : { width: long, depth: 0.8 },
+      options: round ? { shape: 'round', width: diameter, depth: diameter } : { width: long, depth: 0.8 },
       place: [
         ...[0.95, 0.75].map((clear) => ({ within: zone.rect, clear, turn: zone.size[0] >= zone.size[1] ? 0 : 90 })),
         ...zone.walls.map(({ place }) => ({ ...place, clear: 0.6 })),
