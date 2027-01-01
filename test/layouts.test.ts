@@ -702,6 +702,38 @@ test('a way with heights comes down to the water, or the check says where', asyn
   }
 })
 
+test('a drawn way across land stops at both shores and meets each jetty at water level', async () => {
+  const line = [[172, -40], [0, 0], [172, 40]] // prettier-ignore
+  const broad = (levels?: number[]) => ({
+    style: 'timber',
+    seed: 1,
+    water: { sea: 'east' },
+    layout: { square, houses: 0, ways: [{ name: 'Broad', line, through: true, levels }] },
+  })
+  const { grown, problems } = await growScenery(broad())
+  expect(problems).toEqual([])
+  const way = grown!.ways[0]!
+  expect(way.until).toBe('sea')
+  expect(drawnLine(way)).toEqual(way.line)
+  expect(way.line).toContainEqual([0, 0])
+  const decks = grown!.water!.jetties
+  expect(decks).toHaveLength(2)
+  for (const end of [way.line[0]!, way.line.at(-1)!]) {
+    expect(depthAt(grown!, end)).toBe(0)
+    expect(decks.some((deck) => farFrom(deck, end) === 0)).toBe(true)
+  }
+  for (const levels of [
+    [6, 0, 0],
+    [0, 0, 6],
+  ]) {
+    const [high] = checkScenery(broad(levels))
+    expect(high).toMatchObject({ severity: 'error', path: ['layout', 'ways', 0, 'levels'] })
+    expect(high!.message).toContain('where it goes over "sea"')
+    const id = levels[0] ? 'broad-jetty-2' : 'broad-jetty'
+    expect(checkScenery({ ...broad(levels), changes: { [id]: 'none' } })).toEqual([])
+  }
+})
+
 test('only a jetty that is built needs its way at the water', () => {
   const high = { name: 'Broad', line: [[-172, 0], [172, 0]], levels: [6, 6] } // prettier-ignore
   const given = { style, seed: 1, water: { sea: 'east' }, layout: { square, ways: [high], houses: 0 } }

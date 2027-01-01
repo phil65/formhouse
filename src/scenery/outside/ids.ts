@@ -8,6 +8,7 @@ export const wayLamp = ({ id }: Pick<Way, 'id'>, n: number): string => `${id}-la
 export const signpost = ({ id }: Pick<Way, 'id'>): string => `${id}-signpost`
 export const bridge = ({ id }: Pick<Way, 'id'>): string => `${id}-bridge`
 export const jetty = ({ id }: Pick<Way, 'id'>): string => `${id}-jetty`
+export const secondJetty = (way: Pick<Way, 'id'>): string => jetty(way) + '-2'
 
 /** Whether a change with this id is for all houses along a way: a thing with the same name comes first. */
 export const isWayChange = (id: string, ways: readonly string[]): boolean => ways.includes(id) && !isThingId(id, [])
@@ -29,7 +30,7 @@ export const isThingId = (id: string, ways: readonly Pick<Way, 'id'>[], garden =
   /^(fountain|well|(bench|stall|field|square-lamp|rowboat|barge|outskirts-car|block-\d+-\d+-bench)-\d+)$/.test(id) ||
   ways.some(
     (way) =>
-      [signpost, bridge, jetty].some((idOf) => id === idOf(way)) ||
+      [signpost, bridge, jetty, secondJetty].some((idOf) => id === idOf(way)) ||
       (id.startsWith(way.id) && ALONG.test(id.slice(way.id.length))),
   )
 

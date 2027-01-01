@@ -46,6 +46,7 @@ export interface Land {
   /** What it goes around. */
   core: Core
   network?: boolean
+  drawn?: boolean
 }
 
 /** So far beside its bank the land is level: ways come onto a bridge there. */
@@ -113,9 +114,9 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
   if (sea) {
     const shore = sea
     const { side } = shore.water
-    const ends = ways.map((way) => toShore(way, shore, TOWARDS[side!]))
+    const ends = ways.map((way) => toShore(way, shore, TOWARDS[side!], land.drawn))
     ways = ends.map(({ way }) => way)
-    jetties.push(...ends.flatMap(({ jetty }) => jetty ?? []))
+    jetties.push(...ends.flatMap((end) => end.jetties))
   }
 
   let brook: { body: Body; over: Brook } | undefined
