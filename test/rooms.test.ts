@@ -107,6 +107,22 @@ const trades = ['shop', 'barber', 'laundry', 'pharmacy', 'tailor']
 const publicRooms = ['cafe', 'tavern', 'workshop', 'library', 'office', 'classroom', 'hotelroom', 'gallery', 'gym']
 
 describe('the standard rooms', () => {
+  // Saved houses have changes to these things by their names: with other ones, what somebody took away is back.
+  test.each([
+    ['study', ['armchair', 'floorlamp']],
+    ['dining', ['low-table', 'armchair-left', 'armchair-right', 'low-rug']],
+  ] as const)(
+    '%s: what stands beside the main group keeps its names, and stays away once it is taken away',
+    async (from, names) => {
+      const big = (changes: Room['changes'] = {}) =>
+        fillProps(houseOf('large', { from, seed: 1, options: { full: 1 }, changes }), {})
+      expect(namesIn((await big()).house)).toEqual(expect.arrayContaining([...names]))
+      const without = await big(Object.fromEntries(names.map((name) => [name, 'none'])))
+      expect(namesIn(without.house).filter((name) => (names as readonly string[]).includes(name))).toEqual([])
+      expect(without.problems).toEqual([])
+    },
+  )
+
   test('are listed with a line each, their options and their text', async () => {
     for (const name of Object.keys(MAIN)) expect(STANDARD_ROOMS[name]).toBeDefined()
     for (const { name, about, options, text } of await standardRooms()) {

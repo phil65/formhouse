@@ -30,6 +30,7 @@ const step = (n: number, by: number, least: number, most: number) =>
 export default function study(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const all = where.zones
   const [main] = all as [Zone]
+  const turn = (name: string, most = 20) => Math.round(dice.between(name, -most, most) * (1 - set.tidy))
   const has = (name: string, share: number) => dice.chance(name, Math.min(1, share * set.full * 1.6))
   const walls = (more: Place = {}): Place[] => all.flatMap((zone) => zone.walls.map(({ place }) => ({ ...place, ...more })))
 
@@ -64,13 +65,23 @@ export default function study(where: Where, dice: Dice, set: OptionsOf<typeof op
         options: { width: 1, height: 2.1, boards: 6 },
         place: [{ next_to: 'shelf', side: 'right', distance: 0.02 }, { next_to: 'shelf', side: 'left', distance: 0.02 }],
       }),
-      has('armchair', 1) &&
-        suite('reading', {
-          place: all.toReversed().map((zone) => ({ within: zone.rect })),
-          prefix: 'reading',
-          options: { seats: 1, tidy: set.tidy },
+      // Not the suite "reading": houses have changes to these things by their names.
+      has('armchair', 1) && [
+        thing('armchair', {
+          from: 'armchair',
           extra: true,
+          place: all
+            .toReversed()
+            .flatMap(({ corners }) => corners)
+            .map((place) => ({ ...place, distance: 0.25, clear: 0.5, turn: turn('armchair') })),
         }),
+        thing('floorlamp', {
+          from: 'floorlamp',
+          extra: true,
+          place: [...(['left', 'right'] as const).map((side) => ({ next_to: 'armchair', side, distance: 0.05 })), ...main.corners],
+        }),
+        thing('armchair-rug', { from: 'rug', extra: true, options: { shape: 'round', width: 1.6 }, place: { beneath: 'armchair' } }),
+      ],
       has('dresser', 0.5) && thing('dresser', { from: 'dresser', extra: true, options: { width: 0.8 }, place: walls({ clear: 0.5 }) }),
       has('plant', 0.8) &&
         thing('plant', {

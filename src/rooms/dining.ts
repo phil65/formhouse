@@ -88,6 +88,7 @@ const step = (n: number, by: number, least: number, most: number) =>
 
 export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const [main, ...others] = where.zones as [Zone, ...Zone[]]
+  const turn = (name: string, most = 20) => Math.round(dice.between(name, -most, most) * (1 - set.tidy))
   const has = (name: string, share: number) => dice.chance(name, Math.min(1, share * set.full * 1.6))
   const walls = (zone: Zone, clear: number): Place[] => zone.walls.map(({ place }) => ({ ...place, clear }))
 
@@ -107,12 +108,29 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
         !isShelf && thing('vase', { from: 'vase', extra: true, options: { twigs: dice.whole('twigs', 0, 7) }, place: { on: 'dresser', aside: 0.2 } }),
       ],
       !!far && set.corner && [
-        suite('reading', {
-          place: { within: far.rect },
-          prefix: 'corner',
-          options: { seats: Math.min(...far.size) >= 3 ? 2 : 1, tidy: set.tidy },
-          extra: true,
-        }),
+        // Not the suite "reading": houses have changes to these things by their names.
+        Math.min(...far.size) < 3
+          ? thing('armchair', {
+              from: 'armchair',
+              extra: true,
+              place: far.corners.map((place) => ({ ...place, distance: 0.25, clear: 0.6, turn: turn('armchair') })),
+            })
+          : [
+              thing('low-table', {
+                from: 'coffeetable',
+                extra: true,
+                options: { shape: 'round', width: 0.6, height: 0.5 },
+                place: { within: far.rect, clear: 0.9, turn: far.size[0] > far.size[1] ? 0 : 90 },
+              }),
+              (['left', 'right'] as const).map((side) =>
+                thing(\`armchair-\${side}\`, {
+                  from: 'armchair',
+                  extra: true,
+                  place: { next_to: 'low-table', side, distance: 0.2, facing: 'low-table', turn: turn(side) },
+                }),
+              ),
+              thing('low-rug', { from: 'rug', extra: true, options: { shape: 'round', width: 2.2 }, place: { beneath: 'low-table' } }),
+            ],
         far !== main && thing('low-shelf', { from: 'shelf', extra: true, options: { width: 1.2 }, place: walls(far, 0.5) }),
       ],
       thing('floorlamp', { from: 'floorlamp', extra: true, place: [...(far?.corners ?? []), ...main.corners] }),
