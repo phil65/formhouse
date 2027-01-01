@@ -1,5 +1,5 @@
 /** Trees where nothing else is: in groups on the hills, one by one between the houses, and an old one on the square. */
-import { bounds, pointInPolygon } from '../house/plan.js'
+import { bounds, innerPoint, pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { farFrom, onPlan } from './box.js'
 import { bumps, chance, cm, mm, pick, point, reach, within } from './dice.js'
@@ -51,7 +51,11 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
   const local = planting(climate, ground, said)
   const kinds = KINDS[ground].trees
   const usual = (local.count ?? kinds.count) + groves.length + (verge ? used.length : 0)
-  const count = said.count ?? (streets || climate ? Math.min(MOST_TREES, usual) : usual)
+  const explicit = streets?.trees ?? []
+  const count =
+    explicit.length > 0
+      ? (said.count ?? explicit.length)
+      : (said.count ?? (streets || climate ? Math.min(MOST_TREES, usual) : usual))
   const shrubs = local.shrubs ?? kinds.shrubs
   const single = local.single ?? kinds.single
   const byWater = (at: P2) => !!climate && !!water && water.off(at) < 10
@@ -62,14 +66,44 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
     return reach(dx, dy) > 0.6
   }
   const trees: Tree[] = []
+  if (explicit.length > 0) {
+    for (const [i, item] of explicit.entries()) {
+      const at: P2 = [mm(item.at[0]), mm(item.at[1])]
+      if (water && water.off(at) < 0) continue
+      if (used.some((plot) => farFrom(plot, at) < 0.4)) continue
+      const treeSize =
+        item.size !== undefined
+          ? cm(Math.min(2, Math.max(0.4, item.size)))
+          : within([0.8, 1.2], seed, 'placed-tree', i, 'size')
+      const species = item.species ?? local.choose(seed, ...at, byWater(at), !!climate && steep(at))
+      const kind: Tree['kind'] = species ? 'round' : kinds.garden
+      const rotation = cm(360 * chance(seed, 'placed-tree', i, 'turn'))
+      trees.push({
+        at,
+        kind,
+        size: treeSize,
+        rotation,
+        ...(species && { species }),
+      })
+    }
+    if (said.count === undefined) return trees
+  }
+  const originInPaving = !streets || pointInPolygon([0, 0], layout.paving)
+  const squareAnchor: P2 = originInPaving ? [0, 0] : (innerPoint(layout.paving).map(mm) as P2)
+  const lindenAt: P2 = originInPaving ? [2.5, 1.5] : [mm(squareAnchor[0] + 2.5), mm(squareAnchor[1] + 1.5)]
   if (
+    explicit.length === 0 &&
     local.square !== 'none' &&
     (!streets ||
-      (isPaved([2.5, 1.5]) && ways.every(({ line, wide }) => nearestOn(line, [2.5, 1.5]).far > wide / 2 + 1)))
+      (isPaved(lindenAt) &&
+        ways.every(({ line, wide }) => nearestOn(line, lindenAt).far > wide / 2 + 1) &&
+        !(streets.rails ?? []).some(
+          (r) => r.kind !== 'tram' && nearestOn(r.line, lindenAt).far < (r.gauge ?? 1.435) / 2 + 1.2,
+        )))
   ) {
-    const species = local.square ?? local.choose(seed, 2.5, 1.5)
+    const species = local.square ?? local.choose(seed, ...lindenAt)
     trees.push({
-      at: [2.5, 1.5],
+      at: lindenAt,
       kind: kinds.old,
       size: 1.2,
       rotation: cm(360 * chance(seed, 'linden')),
@@ -91,6 +125,10 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
   const isFree = (at: P2, room: number, grove = false) =>
     !streets?.sites?.some((site) => !(grove && isGreen(site.is)) && farFrom(site, at) < CLEAR * room) &&
     !(water && water.off(at) < 0) &&
+    !ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 0.5) &&
+    !(streets?.rails ?? []).some(
+      (r) => r.kind !== 'tram' && nearestOn(r.line, at).far < (r.gauge ?? 1.435) / 2 + 1.2 + room,
+    ) &&
     !used.some((plot) => farFrom(plot, at) < CLEAR * room) &&
     !trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (roomOf(tree) + room))
   for (const [i, at] of groves.entries()) {

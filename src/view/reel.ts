@@ -12,7 +12,7 @@ import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
 import { expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
-import { clamp, doorBehind, extentOf, hangs, type Rehearsal, SCENE } from '../house/film.js'
+import { clamp, doorBehind, extentOf, hangs, type Property, type Rehearsal, SCENE } from '../house/film.js'
 import { entries, find } from '../house/find.js'
 import { isOpen, jointsOf } from '../house/joints.js'
 import { placed, restingPose } from '../house/motion.js'
@@ -21,7 +21,7 @@ import type { HouseObject, Opening, P3, Scene, Wall } from '../house/schema.js'
 import { darkness } from '../house/sun.js'
 import { usuallyOpen } from '../house/switch.js'
 import { MAX_LIGHTS } from './stage.js'
-import { alike, Look, NOTHING, twin } from './reel-look.js'
+import { alike, Look, NOTHING, opacityUnder, orderOf, twin } from './reel-look.js'
 import { hasStars, moodAt, moodBetween, ReelSky } from './reel-sky.js'
 import { createFill, createRoomLamp, createSpareLights, createSun, frameShadow, INDOOR_LIGHT, Snowfall } from './sky.js'
 
@@ -81,6 +81,21 @@ interface Appearance {
   season: Scene['season']
   on: boolean | null
   color: string | null
+}
+
+/** From what, to what, and how far: 0 where nothing changes. */
+type Change<T> = [T, T, number]
+const KEYS = ['time', 'season', 'on', 'color'] as const satisfies (keyof Appearance)[]
+type Changes = { [P in keyof Appearance]: Change<Appearance[P]> }
+
+function appearanceIn(changes: Changes, isDone: (k: number, key: keyof Appearance) => boolean): Appearance {
+  const now = <T>([a, b, k]: Change<T>, key: keyof Appearance) => (isDone(k, key) ? b : a)
+  return {
+    season: now(changes.season, 'season'),
+    time: now(changes.time, 'time'),
+    on: now(changes.on, 'on'),
+    color: now(changes.color, 'color'),
+  }
 }
 
 /** Draws; when that fails halfway, the renderer is again as it was, for the house. */
@@ -337,20 +352,14 @@ export class Reel {
     drawing(this.lender.renderer, () => this.#prepare())
   }
   #prepare(): void {
-    const { seconds, house, sunAt } = this.rehearsal
-    let starry = hasStars(house.scene, sunAt(seconds))
-    // Every look anything has during the film is built now; the sky's light only once at the start.
-    for (let time = 0; time <= seconds; time += 0.25) {
-      this.#setLight(time, time === 0)
-      this.#setPieces(time)
-      starry ||= hasStars(house.scene, sunAt(time))
-    }
-    if (starry) this.#sky.prepareStars()
+    this.#setLight(0)
+    this.#setPieces(0)
+    this.#prepareLooks()
     // Surfaces nobody has seen yet would be painted bit by bit.
     finishPainting()
     const fades = (id?: string) => id !== undefined && this.rehearsal.changing.get(id)?.has('opacity')
-    const changing = this.#dynamic.flatMap(({ id, ceilingOf, looks }) =>
-      looks.size > 1 || fades(id) || fades(ceilingOf) ? [...looks.values()] : [],
+    const changing = this.#dynamic.flatMap(({ id, ceilingOf, door, looks }) =>
+      looks.size > 1 || door || fades(id) || fades(ceilingOf) ? [...looks.values()] : [],
     )
     // Only a picture has the card really get everything ready; of that a dot is enough.
     const { renderer } = this.lender
@@ -372,6 +381,49 @@ export class Reel {
     this.#sky.reset()
     this.#shadowsDue = 'now'
     this.#time = Number.NaN
+  }
+
+  /** Each thing needs only its own keys and the changes of the scene it sees. */
+  #prepareLooks(): void {
+    const { changing, seconds, house, sunAt } = this.rehearsal
+    const keys = (id: string, ...properties: Property[]) => {
+      const channels = changing.get(id)
+      return properties.flatMap((property) =>
+        (channels?.get(property) ?? []).flatMap(({ steps }) =>
+          steps.flatMap(({ arrives, leaves }) => [clamp(arrives, 0, seconds), clamp(leaves, 0, seconds)]),
+        ),
+      )
+    }
+    // Even two short changes can overlap between keys.
+    const samples = (times: number[]) => {
+      const sorted = [...new Set([0, ...times, seconds])].sort((a, b) => a - b)
+      return sorted.flatMap((time, i) => (i ? [(sorted[i - 1]! + time) / 2, time] : [time]))
+    }
+    const seasons = keys(SCENE, 'season')
+    const sun = keys(SCENE, 'hour', 'month')
+    const daylight = new Map<number, number>()
+    let starry = false
+    const darkAt = (time: number) => {
+      const known = daylight.get(time)
+      if (known !== undefined) return known
+      const at = sunAt(time)
+      starry ||= hasStars(house.scene, at)
+      const dark = at ? darkness(at) : 0
+      daylight.set(time, dark)
+      return dark
+    }
+    const grid = new Set(samples(sun))
+    if (this.#sunny) for (let time = 0; time < seconds; time += 0.25) grid.add(time)
+    for (const time of grid) darkAt(time)
+    for (const piece of this.#dynamic) {
+      const times = keys(piece.id, 'on', 'color')
+      if ('season' in piece.saw) times.push(...seasons)
+      const lit = this.#sunny && 'time' in piece.saw
+      if (!lit && !times.length) continue
+      const moments = lit ? new Set([...grid, ...samples([...times, ...sun])]) : samples(times)
+      for (const time of moments) this.#buildBetween(piece, time, lit ? darkAt(time) : 0)
+    }
+    if (starry) this.#sky.prepareStars()
   }
 
   /** Draws the picture of a second; `only` this shot, without what lies over its beginning and its end. */
@@ -457,35 +509,53 @@ export class Reel {
     }
   }
 
-  /** The two ways a thing looks between which it is, and how far it has got from the one to the other. */
-  #appearance(piece: Piece, time: number): { a: Appearance; b: Appearance; k: number } {
+  /** What changes about how a thing looks: from what to what, and how far it has got. */
+  #changing({ id, object, saw }: Piece, time: number, dark = this.#dark): Changes {
     const { house, between } = this.rehearsal
     const { scene } = house
-    const { object, saw } = piece
-    let far = 0
-    const both = <T>(now: { a: T | null; b: T | null; k: number } | undefined, usual: T): [T, T] => {
-      if (!now) return [usual, usual]
+    const change = <T>(now: { a: T | null; b: T | null; k: number } | undefined, usual: T): Change<T> => {
+      if (!now) return [usual, usual, 0]
       const [a, b] = [now.a ?? usual, now.b ?? usual]
       const k = clamp(now.k)
-      if (a === b || k === 0) return [a, a]
-      if (k === 1) return [b, b]
-      far = Math.max(far, k)
-      return [a, b]
+      if (a === b || k === 0) return [a, a, 0]
+      return k === 1 ? [b, b, 0] : [a, b, k]
     }
-    const season = 'season' in saw ? both(between(SCENE, 'season', time), scene.season) : [scene.season, scene.season]
-    const lit =
-      this.#sunny && 'time' in saw
-        ? both<Scene['time']>({ a: 'day', b: 'evening', k: this.#dark }, 'day')
-        : [scene.time, scene.time]
-    const on = object ? both<boolean | null>(between(piece.id, 'on', time), object.on ?? null) : [null, null]
-    const color = object ? both<string | null>(between(piece.id, 'color', time), null) : [null, null]
-    const one = (i: 0 | 1): Appearance => ({
-      season: season[i]!,
-      time: lit[i]!,
-      on: on[i]!,
-      color: color[i]!,
-    })
-    return { a: one(0), b: one(1), k: far }
+    return {
+      season: change('season' in saw ? between(SCENE, 'season', time) : undefined, scene.season),
+      time: change<Scene['time']>(
+        this.#sunny && 'time' in saw ? { a: 'day', b: 'evening', k: dark } : undefined,
+        scene.time,
+      ),
+      on: change<boolean | null>(object && between(id, 'on', time), object?.on ?? null),
+      color: change<string | null>(object && between(id, 'color', time), null),
+    }
+  }
+
+  /**
+   * All ways a thing looks at this moment, from below to the top, with how much there is of each. Changes at the same time
+   * have got differently far: first comes the thing without any of them, then with the one that is furthest, then with the
+   * next one, too. So each of them has its own share of the whole, whatever the others do.
+   */
+  #appearances(piece: Piece, time: number): { appearance: Appearance; weight: number }[] {
+    const changes = this.#changing(piece, time)
+    const steps = [...new Set(Object.values(changes).map(([, , k]) => k))].filter(Boolean).toSorted((a, b) => b - a)
+    const all = [Infinity, ...steps].map((far, i) => ({
+      // With the changes that have got at least so far.
+      appearance: appearanceIn(changes, (k) => k >= far),
+      weight: (i ? far : 1) - (steps[i] ?? 0),
+    }))
+    // Snow covers most things. Grass and leaves instead stand out beyond the snow or bare branches and must fade over them.
+    const bare = piece.id === '~ground' || piece.object?.type === 'tree'
+    const onTop = (one: (typeof all)[number]) => (one.appearance.season === 'winter') !== bare
+    return [...all.filter((one) => !onTop(one)), ...all.filter(onTop)]
+  }
+
+  /** Builds every combination in case one change overtakes another between samples. */
+  #buildBetween(piece: Piece, time: number, dark: number): void {
+    const changes = this.#changing(piece, time, dark)
+    const under = KEYS.filter((key) => changes[key][2] > 0)
+    for (let one = 0; one < 2 ** under.length; one++)
+      this.#look(piece, appearanceIn(changes, (_, key) => Boolean((one >> under.indexOf(key)) & 1) && under.includes(key))) // prettier-ignore
   }
 
   /** How far a door is open, from 0 to 1. */
@@ -515,16 +585,14 @@ export class Reel {
     const left = (one: string) => clamp(number(one, 'opacity', time, 1))
     const opacity =
       left(id) * (ceilingOf === undefined ? 1 : left(ceilingOf)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
-    const { a, b, k } = this.#appearance(piece, time)
+    const appearances = this.#appearances(piece, time)
     const [open, joints] = [this.#open(piece, time), this.#joints(piece, time)]
     const [by, turn, scale] = [shifted(mover, time), number(mover, 'turn', time, 0), number(mover, 'scale', time, 1)]
     const way = this.#onWays.has(id) ? onWay(id, time) : undefined
     const pivot = turn || scale !== 1 ? pivotOf(mover, time) : mover
     const state = JSON.stringify([
       opacity,
-      a,
-      b,
-      k,
+      appearances,
       open,
       joints,
       by,
@@ -532,27 +600,24 @@ export class Reel {
       scale,
       pivot,
       way,
-      k || opacity < 1 ? this.#dark : 0,
+      appearances.length > 1 || opacity < 1 ? this.#dark : 0,
     ])
     if (state === piece.state) return
     piece.state = state
     this.#shadowsDue ||= 'soon'
 
-    // Snow lies outside of what is beneath: it is laid over it, not the other way round.
-    const turned = k > 0 && b.season !== a.season && a.season === 'winter'
-    const [under, over] = turned ? [b, a] : [a, b]
-    const share = turned ? 1 - k : k
-    const looks = [
-      { look: this.#look(piece, under), share: opacity },
-      ...(k > 0 ? [{ look: this.#look(piece, over), share: opacity * share }] : []),
-    ]
+    const looks = appearances.map(({ appearance, weight }) => ({ look: this.#look(piece, appearance), weight }))
     for (const old of piece.shown) if (!looks.some(({ look }) => look === old)) old.show(0)
-    for (const { look, share } of looks) {
+    let [above, order] = [0, Infinity]
+    // From the top: whether one below it is hardly there makes no difference to when a look is drawn.
+    for (const { look, weight } of looks.toReversed()) {
       look.open((name) => (name === undefined ? open : (joints[name] ?? 0)))
-      look.show(share)
+      const share = opacity * weight
+      order = Math.min(orderOf(opacityUnder(share, above)), order - 2)
+      // A lamp that goes on gets brighter while the dark one is still there beneath it.
+      look.show(share, above, order)
+      above += share
     }
-    // A lamp that goes on gets brighter while the dark one is still there beneath it.
-    if (looks[1]) looks[0]!.look.share = opacity * (1 - share)
     piece.shown = looks.map(({ look }) => look)
 
     const old = outer.matrix.clone()
@@ -638,14 +703,21 @@ export class Reel {
     const lamps: { light: THREE.PointLight; intensity: number; far: number }[] = []
     for (const piece of this.#lit) {
       const share = piece.floor ? (open.get(piece.floor) ?? 0) : 1 - inside
+      // The same lamp in several looks is one light, with the color of all of them: there is only room for a few.
+      const own: { light: THREE.PointLight; intensity: number }[] = []
       for (const look of piece.shown) {
-        for (const { light, strength } of look.lights) {
+        for (const [i, { light, strength, color }] of look.lights.entries()) {
           light.visible = false
           const intensity = strength * share * look.share
-          if (look.root.visible && intensity > 0.01)
-            lamps.push({ light, intensity, far: light.getWorldPosition(at).distanceTo(from) })
+          if (!look.root.visible || intensity <= 0) continue
+          const lamp = (own[i] ??= { light, intensity: 0 })
+          lamp.intensity += intensity
+          if (lamp.light === light) light.color.copy(color)
+          else lamp.light.color.lerp(color, intensity / lamp.intensity)
         }
       }
+      for (const { light, intensity } of own.filter(Boolean))
+        if (intensity > 0.01) lamps.push({ light, intensity, far: light.getWorldPosition(at).distanceTo(from) })
     }
     lamps.sort((a, b) => a.far - b.far)
     const [most, limit] = [MAX_LIGHTS - 1, lamps[MAX_LIGHTS - 1]?.far ?? Infinity]

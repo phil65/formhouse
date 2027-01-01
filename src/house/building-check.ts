@@ -208,7 +208,20 @@ const isShell = ({ objects, floors }: House): boolean =>
   !objects.some(({ floor }) => floor !== undefined) &&
   floors.every(({ walls }) => walls.every(({ exterior, openings }) => exterior || !openings.length))
 
-function waysIn(house: House, sides: Map<Floor, Bare[]>): Finding[] {
+/** What nobody gets into on one storey. */
+interface Shut {
+  floor: Floor
+  /** Nothing leads to this storey: no door into the lowest, no stairs to another. */
+  isCut: boolean
+  /** Rooms without a way from the rest of the storey. */
+  rooms: Room[]
+}
+
+/** What nobody gets into, storey by storey from the ground; nothing of a house whose inside is not begun. */
+export function shutIn(
+  house: House,
+  sides = new Map(house.floors.map((floor) => [floor, sidesIn(house, floor)])),
+): Shut[] {
   const ground = groundFloor(house)
   // Into a tent of cloth one gets everywhere.
   if (!ground || !house.floors.some(({ walls }) => walls.length)) return []
@@ -217,23 +230,31 @@ function waysIn(house: House, sides: Map<Floor, Bare[]>): Finding[] {
   const reached = new Set<Node>()
   walk(ways, reached, ['outside'])
 
-  const found: Finding[] = []
+  const found: Shut[] = []
   const level = house.floors.indexOf(ground)
   const count = house.floors.reduce((sum, floor) => sum + closedIn(floor).length, 0)
   for (const floor of [ground, ...house.floors.slice(level + 1), ...house.floors.slice(0, level).reverse()]) {
     const rooms = closedIn(floor)
     if (!rooms.length || !floor.walls.length || (isBare && floor !== ground)) continue
+    let isCut = false
     if (!rooms.some((room) => reached.has(room))) {
       // A flat is entered from a stairwell, of which nobody knows how one gets there.
-      if (floor === ground && count > 1 && !house.building) found.push(noEntry(floor))
-      if (floor !== ground && !led.has(floor) && !isAttic(house, floor)) found.push(noStairs(house, floor, level))
+      isCut = floor === ground ? count > 1 && !house.building : !led.has(floor) && !isAttic(house, floor)
       // That is told: now it is about the ways within.
       walk(ways, reached, largest(ways, rooms))
     }
     const shut = isBare ? [] : rooms.filter((room) => !reached.has(room) && isLivedIn(room, floor))
-    found.push(...shut.map((room) => noDoor(floor, room)))
+    if (isCut || shut.length) found.push({ floor, isCut, rooms: shut })
   }
   return found
+}
+
+function waysIn(house: House, sides: Map<Floor, Bare[]>): Finding[] {
+  const ground = groundFloor(house)
+  return shutIn(house, sides).flatMap(({ floor, isCut, rooms }) => [
+    ...(isCut ? [floor === ground ? noEntry(floor) : noStairs(house, floor, house.floors.indexOf(ground!))] : []),
+    ...rooms.map((room) => noDoor(floor, room)),
+  ])
 }
 
 const noEntry = (floor: Floor): Finding => ({
@@ -348,11 +369,7 @@ function joinStoreys(house: House, join: Join): Set<Floor> {
   for (const [i, floor] of house.floors.entries()) {
     const above = house.floors[i + 1]
     if (!above) continue
-    const rise = floorElevation(house, above.id) - floorElevation(house, floor.id)
-    const here = house.objects.filter((one) => one.floor === floor.id)
-    const stairs = here.filter((one) => isFlight(one) || isNamedSo(house, one, rise))
-    // How high a piece made of parts is takes long to say: only where nothing else leads up.
-    for (const one of stairs.length ? stairs : here.filter((one) => reachesUp(house, one, rise))) {
+    for (const one of climbsFrom(house, floor, above)) {
       led.add(i < level ? floor : above)
       const line = isStairs(one.type) ? wayUp(one) : [one.position]
       const from = roomNear(floor, line)
@@ -361,6 +378,15 @@ function joinStoreys(house: House, join: Join): Set<Floor> {
     }
   }
   return led
+}
+
+/** Stairs on a storey and what else leads up from it to the next. */
+export function climbsFrom(house: House, floor: Floor, above: Floor): HouseObject[] {
+  const rise = floorElevation(house, above.id) - floorElevation(house, floor.id)
+  const here = house.objects.filter((one) => one.floor === floor.id)
+  const stairs = here.filter((one) => isFlight(one) || isNamedSo(house, one, rise))
+  // How high a piece made of parts is takes long to say: only where nothing else leads up.
+  return stairs.length ? stairs : here.filter((one) => reachesUp(house, one, rise))
 }
 
 const isCalledSo = (object: HouseObject) =>

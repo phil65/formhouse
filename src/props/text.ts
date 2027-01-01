@@ -114,7 +114,7 @@ async function fromRecipe(recipe: Recipe, meta: string): Promise<Exclude<PropTex
   }
 }
 
-const ONLY_THERE = ['mine']
+const ONLY_THERE = ['mine', 'cutAll']
 /** The others, as they are in a file. `made` has the parts by their names. */
 const WORDS: Record<string, string> = {
   param: 'param: (name: string, value: any) => set[names[name.trim()] ?? name.trim()] ?? value,',

@@ -116,7 +116,11 @@ export async function styleOptions(
   try {
     const { Program } = await import('./program.js')
     const { options, meta, aside } = await Program.read(style, work)
-    return { schema: schemaOf(options), ...(meta && { meta }), problems: aside }
+    return {
+      schema: schemaOf(options),
+      ...(meta && { meta }),
+      problems: aside,
+    }
   } catch (error) {
     if (error instanceof StyleError) return { problems: error.problems }
     throw error
@@ -156,7 +160,11 @@ function asItLies(plot: Plot, { house, plain, heard }: Made & Pick<Standing, 'he
   const walls = wallsOf(house)
   const own: P2 = [mm((walls[2] - walls[0]) / 2), mm((walls[3] - walls[1]) / 2)]
   const at = onPlan(plot, [walls[0] + own[0] - half[0], walls[1] + own[1] - half[1]]).map(mm) as P2
-  const marks = { ...(plain && { plain }), inPlot: true as const, ...(heard && { heard }) }
+  const marks = {
+    ...(plain && { plain }),
+    inPlot: true as const,
+    ...(heard && { heard }),
+  }
   return { id, at, rotation, half: own, height, house, walls, ...marks }
 }
 
@@ -166,7 +174,11 @@ function waterOf({ water }: Layout, kind: GroundKind, color: string | undefined)
   const { water: surface, bed } = waterSurfaces(kind, color)
   const waters = water.waters.map((one): Water => {
     const isFrozen = kind === 'snow' && one.kind === 'lake'
-    return { ...one, surface: isFrozen ? ICE : surface, ...(isFrozen && { frozen: true }) }
+    return {
+      ...one,
+      surface: isFrozen ? ICE : surface,
+      ...(isFrozen && { frozen: true }),
+    }
   })
   return { waters, bed, bridges: water.bridges, jetties: water.jetties }
 }
@@ -191,11 +203,16 @@ function* grownFrom(
     ...(water && { water }),
     square: paving,
     ...(layout.streets && {
-      layout: { ...streets, ...(layout.sites && { sites: layout.sites }), houses: layout.wanted },
+      layout: {
+        ...streets,
+        ...(layout.sites && { sites: layout.sites }),
+        houses: layout.wanted,
+      },
       fronts: frontsOf(layout),
       paths: pathsOf(layout),
     }),
     ways,
+    ...(layout.streets?.rails?.length ? { rails: layout.streets.rails } : {}),
     ...(city && { city }),
     plots,
     ...(next && { next: next.id }),
@@ -205,7 +222,11 @@ function* grownFrom(
   }
   yield
   const edge = outskirtsOf(layout, bare, scenery.city?.outskirts)
-  if (!edge) return { ...bare, trees: treesOf(layout, land.kind, said, scenery.climate) }
+  if (!edge)
+    return {
+      ...bare,
+      trees: treesOf(layout, land.kind, said, scenery.climate),
+    }
   const { outskirts, raised, groves, isTaken } = edge
   const isPaved = (p: P2) => layout.isPaved(p) || isTaken(p)
   // Once more on hills: also for the houses beyond the last ways.
@@ -309,16 +330,33 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
         delete scenery.landmark
       } else rooms.set(scenery.landmark, maker.room)
     }
-    const { layout, ...rest } = placeOf(scenery, main, water, { roomOf: (style) => rooms.get(style) })
+    const { layout, ...rest } = placeOf(scenery, main, water, {
+      roomOf: (style) => rooms.get(style),
+    })
     // A look that can't be read may be the reason: it could have said that there is no water.
-    if (!layout) return { problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: [] }
+    if (!layout)
+      return {
+        problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')],
+        style: [],
+      }
     if (options.only === 'layout') {
       const plain = await turns.run(grownFrom({ ...scenery, trees: 0 }, layout, { land, tint }, []))
       const all = [...rest.problems, ...problemsIn(scenery, found, 'warning')]
-      return { grown: plain, problems: all, style: [], used: layout.used.map(({ id }) => id) }
+      return {
+        grown: plain,
+        problems: all,
+        style: [],
+        used: layout.used.map(({ id }) => id),
+      }
     }
     const reasons = new Reasons()
-    const tasks = await tasksOf(scenery, layout, { main, other, textOf, looks, found })
+    const tasks = await tasksOf(scenery, layout, {
+      main,
+      other,
+      textOf,
+      looks,
+      found,
+    })
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
     const made = await madeBy(tasks, work)
@@ -353,7 +391,11 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       memory.pieces = pieces.of
       memory.things = outside.of
     }
-    return { grown, problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: reasons.list() }
+    return {
+      grown,
+      problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')],
+      style: reasons.list(),
+    }
   } catch (error) {
     if (error instanceof StyleError) return { problems, style: error.problems }
     throw error
@@ -432,7 +474,10 @@ async function tasksOf(
       set = { ...set, ...taken(maker.options, own) }
     }
     const { options } = maker
-    const values = valuesOf(options, { ...heard(options, rolled(overlaid(looks), seed).values), ...set })
+    const values = valuesOf(options, {
+      ...heard(options, rolled(overlaid(looks), seed).values),
+      ...set,
+    })
     const change = told.find((one) => one.id === id)?.change
     const wishes = lastOf(told, 'wishes')
     const facts = factsOf(plot, layout)
@@ -474,7 +519,12 @@ export async function madeBy(tasks: Task[], work: Parameters<Program['houses']>[
   const programs = new Map<Program, Task[]>()
   for (const task of tasks) {
     const { change, maker, facts, seed, set } = task
-    if (change?.house) made.set(task, { ...task, house: change.house, ...(change.inPlot && { inPlot: true }) })
+    if (change?.house)
+      made.set(task, {
+        ...task,
+        house: change.house,
+        ...(change.inPlot && { inPlot: true }),
+      })
     else if (maker.program) programs.set(maker.program, [...(programs.get(maker.program) ?? []), task])
     else {
       made.set(task, { ...task, house: FACHWERK.house(facts, seed, set) })
@@ -482,7 +532,12 @@ export async function madeBy(tasks: Task[], work: Parameters<Program['houses']>[
     }
   }
   for (const [program, own] of programs) {
-    const asked = own.map(({ facts, seed, set, wishes }) => ({ facts, seed, set, wishes }))
+    const asked = own.map(({ facts, seed, set, wishes }) => ({
+      facts,
+      seed,
+      set,
+      wishes,
+    }))
     const houses = await program.houses(asked, work)
     const heard = program.hears.includes('wishes') && { heard: true as const }
     for (const [i, task] of own.entries()) made.set(task, { ...task, ...houses[i]!, inPlot: true, ...heard })

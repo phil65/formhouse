@@ -10,9 +10,13 @@ export const NOTHING = 0.004
 
 /** For the shapes of what fades: so that only its outside is seen through, not everything within. */
 const SHAPES = new Map<string, THREE.Material>()
-function shape(side: THREE.Side, many: boolean): THREE.Material {
+function shape(surface: THREE.Material, many: boolean): THREE.Material {
+  // The mask must lie behind the paint even where the ground is set back under paths.
+  const { side, polygonOffset, polygonOffsetFactor, polygonOffsetUnits } = surface
+  const factor = 0.5 + (polygonOffset ? polygonOffsetFactor : 0)
+  const units = 1 + (polygonOffset ? polygonOffsetUnits : 0)
   // The card wants a surface for one thing or for many alike ones, not now this and now that.
-  const key = `${side} ${many}`
+  const key = `${side} ${many} ${factor} ${units}`
   let material = SHAPES.get(key)
   if (!material) {
     material = share(
@@ -21,8 +25,8 @@ function shape(side: THREE.Side, many: boolean): THREE.Material {
         transparent: true,
         side,
         polygonOffset: true,
-        polygonOffsetFactor: 0.5,
-        polygonOffsetUnits: 1,
+        polygonOffsetFactor: factor,
+        polygonOffsetUnits: units,
       }),
     )
     SHAPES.set(key, material)
@@ -96,9 +100,19 @@ export function alike(a: THREE.Object3D, b: THREE.Object3D | undefined): boolean
   return a.children.every((child, i) => alike(child, b.children[i]))
 }
 
+/**
+ * When something that is there so far is drawn. What is there more comes first: the rest is laid over it. Glass and snow come
+ * after all of them (0).
+ */
+export const orderOf = (opacity: number): number => -4 - 2 * Math.round(100 * opacity)
+
+/** So opaque is what shall be seen by this share in the end, when others that make up `above` are laid over it. */
+export const opacityUnder = (share: number, above: number): number =>
+  share <= 0 ? 0 : Math.min(1, share / (1 - above))
+
 /** One way a thing can look: a lamp that is on, a chair in another color, a hedge in winter. */
 export class Look {
-  readonly lights: { light: THREE.PointLight; strength: number }[] = []
+  readonly lights: { light: THREE.PointLight; strength: number; color: THREE.Color }[] = []
   #meshes: { mesh: THREE.Mesh; solid: THREE.Material; casts: boolean; faint?: THREE.Material; shape?: THREE.Mesh }[] =
     []
   readonly #leaves: DoorLeaf[]
@@ -111,7 +125,7 @@ export class Look {
     root.traverse((node) => {
       if (isMesh(node)) this.#meshes.push({ mesh: node, solid: node.material, casts: node.castShadow })
       else if (node instanceof THREE.PointLight) {
-        this.lights.push({ light: node, strength: node.intensity })
+        this.lights.push({ light: node, strength: node.intensity, color: node.color.clone() })
         node.visible = false
       }
     })
@@ -122,15 +136,22 @@ export class Look {
     for (const leaf of this.#leaves) leaf.open(share(leaf.name))
   }
 
-  show(opacity: number): void {
-    this.share = opacity
+  /**
+   * So much of it as `share` says. `above`: the shares of the other looks of the same thing that are laid over it; `order`: when
+   * it is drawn, it takes this number and the next.
+   */
+  show(share: number, above = 0, order = orderOf(share)): void {
+    this.share = share
+    const opacity = opacityUnder(share, above)
     this.root.visible = opacity > NOTHING
     if (!this.root.visible) return
     const solid = opacity > 1 - NOTHING
     for (const shadow of this.#shadows) shadow.opacity = opacity
     for (const one of this.#meshes) {
       const { mesh, casts } = one
-      if (solid) {
+      // Of glass one sees more through several looks than through one.
+      const isGlass = one.solid.transparent && above > 0
+      if (solid && !isGlass) {
         mesh.material = one.solid
         mesh.castShadow = casts
         mesh.renderOrder = 0
@@ -139,16 +160,14 @@ export class Look {
         continue
       }
       const faint = (one.faint ??= fading(one.solid))
-      faint.opacity = one.solid.opacity * opacity
+      faint.opacity = opacityUnder(one.solid.opacity * share, one.solid.opacity * above)
       if (faint instanceof THREE.MeshStandardMaterial && one.solid instanceof THREE.MeshStandardMaterial)
         faint.envMapIntensity = one.solid.envMapIntensity
       mesh.material = faint
       if (casts) mesh.customDepthMaterial = this.#shadows[Number(mesh instanceof THREE.InstancedMesh)]!
-      // What is there more comes first: the rest is laid over it. Glass and snow come after all of them.
-      const order = -4 - 2 * Math.round(100 * opacity)
       mesh.renderOrder = one.solid.transparent ? 0 : order + 1
       if (one.solid.transparent || one.solid.alphaTest || one.solid instanceof BladeMaterial) continue
-      one.shape ??= sameShape(mesh, shape(one.solid.side, mesh instanceof THREE.InstancedMesh))
+      one.shape ??= sameShape(mesh, shape(one.solid, mesh instanceof THREE.InstancedMesh))
       one.shape.renderOrder = order
       if (!one.shape.parent) mesh.add(one.shape)
     }

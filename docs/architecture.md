@@ -50,7 +50,7 @@ the list the house is the same. Nothing else in the file has seconds.
 | how far it can open | 0 to 1 | the same | built (`reach`) |
 | `on` | off or on | lamps, what needs power | built in films |
 | a place to stand | point, storey, direction | doors, things, rooms, zones | built (`standFor`) |
-| a place to sit | point, height, direction | chairs, sofas, beds, benches | **missing** |
+| a place to sit | point, height, direction | chairs, sofas, beds, benches | the height is built (`restsOf`), point and direction **missing** |
 | a way there | points with their storey, and the doors it goes through | a house | built (`findWay`); of a whole place **missing** |
 
 ## A door, from the file to the picture
@@ -83,10 +83,9 @@ What this needs here, in this order:
    sides without a wall, terraces and gardens need nothing of their own. Its rules are those of the rooms (`grid.ts`, `ways.ts`: half a person 0.26 m, over what is below 0.25 m, under what is above 1.9 m, chairs are put
    aside), and a test holds the ways and the check of a room to the same answer. Their squares lie differently, so where a gap is just as wide as a person the two may
    disagree: in 14 of 1,600 rooms with a shelf thrown in they did. If there is no way the answer names what stands in it. Until there are seats it ends in front of the thing.
-2. **Places to sit.** For the types of the catalog the height of the seat is known (`restHeight`). A piece from a file is only parts, so its
-   whole height counts, up to the top of its back. The program knows it and should say so. Decided as part of
-   [places on own pieces](pascal.md#8-places-on-own-pieces), not a second thing beside it.
-3. **Evening in a place**: lit windows, as a single house has them.
+2. **Places to sit.** The height is known since 2026-12-30: a seat is a surface with `rest: true` ([places on own pieces](pascal.md#8-places-on-own-pieces), `restsOf`), in the catalog and in files. Missing is the rest of the answer: the point on it, and which way somebody
+   looks who sits there.
+3. **Evening in a place**: built, as [lit windows](scenery.md#windows-in-the-evening).
 
 The scene is the test of this table. What it needs and doesn't find here is missing; what it never asks for was not worth it.
 

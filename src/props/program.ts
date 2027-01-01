@@ -8,12 +8,13 @@ import { validateObject } from '../house/validate.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
 import { type Level, type Meta, metaIn } from '../meta.js'
 import { arc, arcPoints, offset } from './arc.js'
+import { cutAll, wholeText } from './cut-all.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 
 /** The functions there are in the file of a piece. */
-export const HELPERS = ['part', 'put', 'group', 'box', 'arc', 'arcPoints', 'offset'] as const
+export const HELPERS = ['part', 'put', 'group', 'box', 'arc', 'arcPoints', 'offset', 'cutAll'] as const
 /** Files from before these were there may have functions of their own by such names. */
 const LATER = HELPERS.slice(2)
 /** Parts that one call of `group` or `box` takes or makes: no time limit stops what the host does in a call. */
@@ -143,7 +144,7 @@ function faultOf(problem: unknown, { signal, timeout = ONE }: RunOptions): PropF
 interface MadeEntry {
   helper: 'part' | 'put'
   line: number | undefined
-  /** Consumed by `group(…)`: its name may be used again, and `lost()` won't warn on it. */
+  /** Consumed by `group(…)` or `cutAll(…)`: its name may be used again, and `lost()` won't warn on it. */
   grouped: boolean
 }
 
@@ -208,6 +209,36 @@ async function runOnce(
     const [right, back, top] = max.map(round) as P3
     const size = max.map((v, i) => round(v - min[i]!)) as P3
     return { left, right, front, back, bottom, top, size }
+  }
+  const aside: PropFault[] = []
+  const cutThrough = (given: unknown, cuts: unknown, line: number | undefined): Part[] => {
+    const list = (Array.isArray(given) ? given.flat(Infinity) : [given]).filter(Boolean)
+    const entries = list.map((one) => {
+      const { name, id } = isRecord(one) ? one : {}
+      if (id !== undefined && made.get(String(id))?.helper === 'put')
+        throw fail(
+          `cutAll(parts, cuts): can't cut put "${String(id)}": another file only runs after this one has finished`,
+        )
+      const entry = made.get(String(name))
+      if (entry?.helper !== 'part')
+        throw fail(`cutAll(parts, cuts): parts must come from part(…) or group(…), got ${got(one)}`)
+      return entry
+    })
+    const { parts, whole } = cutAll(list, cuts)
+    const text = wholeText(whole)
+    if (text) aside.push({ ...error(text, line), severity: 'warning' })
+    // First what is free now, then the new names: whoever catches the error goes on with what there was.
+    const isKept = (now: Part[], i: number) => now.length === 1 && now[0]!.name === (list[i] as Part).name
+    const free = new Set(entries.filter((_, i) => !isKept(parts[i]!, i)))
+    const names = parts.flatMap((now, i) => (isKept(now, i) ? [] : now.map(({ name }) => name!)))
+    const twice = names.find((name, i) => {
+      const entry = made.get(name)
+      return names.indexOf(name) < i || (entry && !entry.grouped && !free.has(entry))
+    })
+    if (twice) throw fail(`cutAll(parts, cuts): there is a "${twice}" already, and one of the copies would be called so, too`) // prettier-ignore
+    for (const entry of free) entry.grouped = true
+    for (const name of names) reserve(name, 'part', line)
+    return parts.flat()
   }
   const groupOf = (name: unknown, fields: unknown, line: number | undefined): (Part | Put)[] => {
     if (typeof name !== 'string' || !name.trim()) throw fail('group(name, { parts, … }): the name is missing')
@@ -305,6 +336,7 @@ async function runOnce(
     if (helper === 'arcPoints') return arcPoints(name)
     if (helper === 'offset') return offset(name, fields)
     if (helper === 'group') return groupOf(name, fields, line)
+    if (helper === 'cutAll') return cutThrough(name, fields, line)
     if (typeof name !== 'string' || !name.trim()) throw fail(`${helper}(name, { … }): the name is missing`)
     if (!isRecord(fields)) throw fail(`${helper}("${name}", { … }): the fields are missing`)
     refuseTwice(name)
@@ -321,7 +353,8 @@ async function runOnce(
   } catch (problem) {
     return broken(faultOf(problem, limits))
   }
-  return sorted(rounded(value), made)
+  const result = sorted(rounded(value), made)
+  return aside.length ? { ...result, faults: [...result.faults, ...aside] } : result
 }
 
 /** Numbers as in a file, to a tenth of a millimetre: that is the same in every engine. */

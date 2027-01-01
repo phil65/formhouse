@@ -175,17 +175,18 @@ export function factsOf(plot: Plot, { plots, ways, hills, water, central, street
     return 'open'
   }
   const slope = (spot: P2) => cm(hills(onPlan(plot, spot)) - plot.height)
+  const onWay = Boolean(plot.way && ways.some(({ id }) => id === plot.way))
   return {
     id: plot.id,
     ...(streets?.frontage === 'garden'
       ? { street: chance(seed, 'street', plot.way ?? '') }
       : streets && { row: true as const }),
-    at: plot.way ? 'way' : 'square',
+    at: onWay ? 'way' : 'square',
     number: Number(/\d+$/.exec(plot.id)?.[0] ?? 1),
     wide: w * 2,
     deep: d * 2,
     edges: {
-      front: plot.way ? 'street' : 'square',
+      front: onWay ? 'street' : 'square',
       right: edge('right', [1, 0]),
       back: edge('back', [0, 1]),
       left: edge('left', [-1, 0]),

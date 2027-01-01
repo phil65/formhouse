@@ -1,6 +1,7 @@
-/** All the wood and foliage in two indexed meshes, even where every tree has a different shape. */
+/** All the wood and foliage in shared indexed meshes, even where every tree has a different shape. */
 import * as THREE from 'three'
 import { towards } from '../../scenery/dice.js'
+import { RECIPES } from '../textures.js'
 import { SPRAYS } from '../leaves.js'
 
 export const up = (y: number) => new THREE.Vector3(0, y, 0)
@@ -10,7 +11,29 @@ export function out(p: Point, angle: number, radius: number, rise = 0) {
   return new THREE.Vector3(p.x + c * radius, p.y + rise, p.z + s * radius)
 }
 
+/** One shoot per height band and per sector, in unrelated orders. */
+export function slots(count: number, roll: (i: number) => number) {
+  const sectors = Array.from({ length: count }, (_, i) => i)
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(roll(i) * (i + 1))
+    ;[sectors[i], sectors[j]] = [sectors[j]!, sectors[i]!]
+  }
+  return sectors.map((sector, i) => ({
+    t: (i + roll(count + i)) / count,
+    angle: ((sector + 0.25 + 0.5 * roll(2 * count + i)) * 360) / count,
+  }))
+}
+
+/** UVs are in metres. Fit a whole number of tiles around the base, even on a taper. */
+export function barkWidth(radius: number) {
+  const tile = RECIPES.bark!.size[0]
+  return tile * Math.max(1, Math.round((2 * Math.PI * radius) / tile))
+}
+
 export class Branches {
+  readonly #seams: [number, number][] = []
+  constructor(readonly textured = false) {}
+
   readonly positions: number[] = []
   readonly colors: number[] = []
   readonly faces: number[] = []
@@ -30,22 +53,38 @@ export class Branches {
 
   /** Connect two successive rings, the last point back to the first. */
   join(start: number, sides: number) {
+    const stride = this.textured ? sides + 1 : sides
     for (let i = 0; i < sides; i++) {
       const a = start + i
-      const b = start + ((i + 1) % sides)
-      this.strip(a, b, b + sides, a + sides)
+      const b = start + ((i + 1) % stride)
+      this.strip(a, b, b + stride, a + stride)
     }
+  }
+
+  /** The seam has two UVs at the same point. */
+  #wrap(first: number, sides: number, width: number, v: number) {
+    this.#seams.push([first, first + sides])
+    for (const list of [this.positions, this.colors]) list.push(...list.slice(first * 3, first * 3 + 3))
+    for (let i = 0; i <= sides; i++) this.uv.push((i * width) / sides, v)
   }
 
   /** A continuous skin across the bends, with a little fluting at the foot. */
   stem(rings: [Point, number][], color: THREE.Color, sides: number) {
+    let previous = 0
+    let length = 0
+    const width = this.textured ? barkWidth(rings[0]![1]) : 0
     for (const [k, [p, r]] of rings.entries()) {
       const first = this.positions.length / 3
       for (let i = 0; i < sides; i++) {
         const flute = i % 2 ? 1 : k === 0 ? 0.81 : 0.95
         this.point(out(p, (-360 * i) / sides, r * flute), color, i % 2 ? 1 : 0.82)
       }
-      if (k) this.join(first - sides, sides)
+      if (this.textured) {
+        if (k) length += p.distanceTo(rings[k - 1]![0])
+        this.#wrap(first, sides, width, length)
+      }
+      if (k) this.join(previous, sides)
+      previous = first
     }
   }
 
@@ -69,6 +108,8 @@ export class Branches {
           i % 2 ? 0.83 : 1,
         )
       }
+      if (this.textured)
+        this.#wrap(this.positions.length / 3 - sides, sides, barkWidth(r), p === a ? 0 : a.distanceTo(b))
     }
     this.join(start, sides)
   }
@@ -105,7 +146,20 @@ export class Branches {
       add('uv', this.uv, 2)
       geometry.computeBoundingSphere()
       geometry.boundingSphere!.radius += 2
-    } else geometry.computeVertexNormals()
+    } else {
+      geometry.computeVertexNormals()
+      if (this.textured) {
+        add('uv', this.uv, 2)
+        const normal = geometry.attributes.normal!
+        const left = new THREE.Vector3()
+        const right = new THREE.Vector3()
+        for (const [a, b] of this.#seams) {
+          left.fromBufferAttribute(normal, a).add(right.fromBufferAttribute(normal, b)).normalize()
+          normal.setXYZ(a, left.x, left.y, left.z)
+          normal.setXYZ(b, left.x, left.y, left.z)
+        }
+      }
+    }
     const mesh = new THREE.Mesh(geometry, material)
     mesh.castShadow = mesh.receiveShadow = true
     return mesh

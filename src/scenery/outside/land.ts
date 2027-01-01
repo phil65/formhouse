@@ -1,11 +1,12 @@
 /** Fields beyond the houses: a few pieces of land in strips, along the nearest way, with hedges at some of their edges. */
 import type { P2 } from '../../house/schema.js'
 import type { Steps } from '../../steps.js'
-import { corners, farFrom, meet, onPlan } from '../box.js'
+import { aheadOf, corners, farFrom, meet, onPlan } from '../box.js'
 import { chance, cm, mm, pick, towards, within } from '../dice.js'
 import { nearestOn } from '../ground.js'
 import type { Box, Field } from '../schema.js'
 import { laneBoxes } from '../stand.js'
+import { crossOf } from '../ways.js'
 import type { Site } from './site.js'
 
 const MOST = 7
@@ -55,6 +56,9 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
     )
       continue
     if (edgeOf(box).some((p) => site.offWays(p) < OFF.way)) continue
+    if (site.layout.streets?.rails?.some((rail) => railMeetsBox(rail.line, box, (rail.gauge ?? 1.435) / 2 + 1.5)))
+      continue
+    if (site.layout.streets?.trees?.some((tree) => farFrom(box, tree.at) < 2.2)) continue
     if (water?.isNear(box, OFF.water) || city?.blocks.some((block) => meet(block, box, OFF.plot))) continue
     if (plots.some((plot) => meet(plot, box, OFF.plot)) || found.some((other) => meet(other, box, OFF.field))) continue
     if (belt.some((one) => meet(one, box, OFF.plot))) continue
@@ -79,7 +83,12 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
     const hedges = edges
       .filter((_, k) => dice(`hedge ${k}`) < 0.6)
       .map((line) => line.map((p) => onPlan(box, p).map(mm) as P2))
-    found.push({ id: `field-${found.length + 1}`, ...box, strips, ...(hedges.length && { hedges }) })
+    found.push({
+      id: `field-${found.length + 1}`,
+      ...box,
+      strips,
+      ...(hedges.length && { hedges }),
+    })
   }
   return found
 }
@@ -89,4 +98,26 @@ const edgeOf = (box: Box): P2[] => {
   const [w, d] = box.half
   const shares = Array.from({ length: 13 }, (_, i) => i / 6 - 1)
   return shares.flatMap((t) => [[t * w, -d], [t * w, d], [-w, t * d], [w, t * d]].map((p) => onPlan(box, p as P2))) // prettier-ignore
+}
+
+/** True when any rail vertex lies inside the buffered box or any rail segment crosses it. */
+function railMeetsBox(line: readonly P2[], box: Box, railHalf: number): boolean {
+  const padded: Box = {
+    at: box.at,
+    rotation: box.rotation,
+    half: [box.half[0] + railHalf, box.half[1] + railHalf],
+  }
+  const edges = corners(padded)
+  for (let i = 0; i < line.length; i++) {
+    if (farFrom(box, line[i]!) < railHalf) return true
+    if (i === 0) continue
+    const a = line[i - 1]!
+    const b = line[i]!
+    const hit = aheadOf(padded, a, [b[0] - a[0], b[1] - a[1]])
+    if (hit !== undefined && hit <= 1) return true
+    for (let e = 0; e < 4; e++) {
+      if (crossOf(a, b, edges[e]!, edges[(e + 1) % 4]!)) return true
+    }
+  }
+  return false
 }

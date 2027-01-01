@@ -109,28 +109,65 @@ export function hillOf(ways: Way[], plain: Heights): Heights {
 /** The square is at the head of the highest road. */
 export const summitOf = (ways: Way[]) => Math.max(...ways.flatMap((w) => w.levels ?? []))
 
+function distanceToRim(rim: readonly P2[], [x, y]: P2): number {
+  let best = Infinity
+  for (let i = 1; i < rim.length; i++) {
+    const [ax, ay] = rim[i - 1]!
+    const [bx, by] = rim[i]!
+    const dx = bx - ax
+    const dy = by - ay
+    const len2 = dx * dx + dy * dy
+    const t = len2 < 1e-12 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len2))
+    const far = reach(x - (ax + dx * t), y - (ay + dy * t))
+    if (far < best) best = far
+  }
+  return best
+}
+
+/** Elevation of the square, from graded ways incident to `paving` (falls back to 0 when none touch `paving`). */
+export function squareElevation(ways: readonly Way[], paving?: P2[]): number {
+  if (!paving?.length) {
+    const levels = ways.flatMap((w) => w.levels ?? [])
+    return levels.length ? Math.max(...levels) : 0
+  }
+  const rim = [...paving, paving[0]!]
+  const incident: number[] = []
+  for (const way of ways) {
+    if (!way.levels || way.levels.length !== way.line.length) continue
+    const margin = way.wide / 2 + 0.1
+    for (let i = 0; i < way.line.length; i++) {
+      const p = way.line[i]!
+      if (pointInPolygon(p, paving) || distanceToRim(rim, p) <= margin) incident.push(way.levels[i]!)
+    }
+  }
+  return incident.length ? Math.max(...incident) : 0
+}
+
 /** Cut into the hill, never through the bed of a river. The masonry fills back up to the exact level. */
 export function* terraced(
   {
     size,
     hills,
     square,
+    paving,
     ways,
     streets,
     plots,
     water,
   }: Pick<Layout, 'size' | 'hills' | 'square' | 'ways' | 'streets' | 'water'> & {
+    paving?: P2[]
     plots: readonly (Box & { height: number })[]
   },
   count: number,
 ): Steps<Ground> {
   const points = Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * size)
   const heights: number[] = []
-  const summit = summitOf(ways)
+  const summit = squareElevation(ways, paving ?? streets?.open[0]?.outline)
+  const [sx, sy] = square.center ?? [0, 0]
   for (const y of points) {
     for (const x of points) {
       const p: P2 = [x, y]
-      const near = Math.max(Math.abs(x), Math.abs(y)) < square.radius + 10
+      const near = Math.max(Math.abs(x - sx), Math.abs(y - sy)) < square.radius + 10
       const share = near ? smooth((square.off(p) - 2) / 8) : 1
       heights.push(mm(summit * (1 - share) + hills(p) * share))
     }
@@ -208,7 +245,7 @@ export function frontAt(front: NonNullable<Grown['fronts']>[number], p: P2) {
 /** On the face of a terrace or a road the grid below it doesn't decide where one stands. */
 export function terraceAt({ ways, plots, fronts, water, square }: Partial<Grown>, p: P2): number | undefined {
   if (water?.bridges.some((deck) => farFrom(deck, p) === 0)) return undefined
-  if (ways && square && pointInPolygon(p, square)) return summitOf(ways)
+  if (ways && square && pointInPolygon(p, square)) return squareElevation(ways, square)
   for (const plot of plots ?? []) {
     if (Math.abs(p[0] - plot.at[0]) + Math.abs(p[1] - plot.at[1]) > 2 * (plot.half[0] + plot.half[1])) continue
     if (farFrom(plot, p) < 0.0001) return plot.height

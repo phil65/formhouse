@@ -43,10 +43,15 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
   then `at`. Joints go along for shifts and right-angle turns (prefixed with `name `), and `put`s go along for shifts and vertical turns.
 - **`box(parts)`** returns `{ left, right, front, back, bottom, top, size }` of one or more parts (rounded to 0.1 mm), so cushions, lids and feet can
   build on shapes whose bounds don't follow trivially from their fields (`sheet`, smooth `outline`, slanted `tube`). Refuses `put`.
+- **`cutAll(parts, cuts)`** takes the same shapes out of several parts and gives them back: a pipe through three boards, a window in a front of planks.
+  Each part gets the cuts that go through it, one they don't meet stays as it is, and one they take away altogether is gone. A part with `mirror` or
+  `repeat` that is cut becomes one part for each copy (`slat 1`, `slat 2`), else the hole would be in each of them. With `keep: true` only what lies in the
+  shape stays of all of them. A cut that takes nothing from any part is an error that names the nearest one. What has no inside, such as a `tube` or a
+  `sheet`, stays whole, with a warning where it is in the way.
 - **`arc({ center, radius, from, to, z })`**, **`arcPoints({ center, radius, from, to, steps })`**, and **`offset(points, by)`** build lying arcs for
   `tube`/`repeat`, 2D corners on a circle or ellipse for `outline`/`holes`, and sharp-cornered outward (`by > 0`) or inward (`by < 0`) outline offsets
   for frames, rims and inlays. All of these are there only while the function runs, not in constants on top. A file that has a function or a constant of
-  its own called `group`, `box`, `arc`, `arcPoints` or `offset` keeps that one.
+  its own called `group`, `box`, `arc`, `arcPoints`, `offset` or `cutAll` keeps that one.
 - **`dice`** is chance by name: `between`, `whole`, `pick`, `chance`. The same name and seed always give the same number, so one more decision
   changes none of the others: name them after what they are for.
 - **`where.high`** is how high the room is, 2.5 where nobody knows. A piece hears nothing else: where it stands depends on how large it is.
@@ -62,7 +67,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 - The same options, seed and height always give the same piece, in every engine: no clock, no other chance, no files. `param()`, `piece()`, `mine()`
   and the other functions of the workshop are refused with a word on what to write instead.
 - One run may take 3 s, and a piece has 2,000 parts at most, with what is on it.
-- `import type … from 'formhouse/piece'` also tells an editor what `part`, `put`, `group`, `box`, `arc`, `arcPoints` and `offset` are.
+- `import type … from 'formhouse/piece'` also tells an editor what `part`, `put`, `group`, `box`, `arc`, `arcPoints`, `offset` and `cutAll` are.
 
 Three things that cost a detour otherwise:
 
@@ -190,7 +195,7 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
   building on it.
 - `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed`, `look`, `changes` and `files`, and its `product` and `mass` where they are not those of the file; else both are in the `meta` of the text. Of a piece from the workshop the sliders become
   `options`, and its programs run in the file with small functions in the place of those they had. It runs the text and compares. Where that can't be done
-  (`mine()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
+  (`mine()`, `cutAll()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
 - A thing that is only in one house stays there. No house has to be cut into files.
 
 ## Standard pieces
@@ -213,7 +218,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `books` | A few books on each other, to lie on something | `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
-| `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `width`, `depth`, `poster`, `seat`, `wood`, `metal`, `accent` |
+| `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `width`, `depth`, `shelter`, `mode`, `seat`, `wood`, `metal`, `accent` |
 | `cakecase` | A glass bakery case with brass mullions, iced cakes and fruit tarts | `width`, `wood`, `accent` |
 | `campchair` | A folding chair for a camp: cloth between crossed rods | `width`, `height`, `cup`, `fabric`, `accent`, `metal` |
 | `campervan` | An old camper van in two colors, with its nose at the front | `roof`, `paint`, `top`, `accent` |

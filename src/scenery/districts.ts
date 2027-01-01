@@ -2,6 +2,7 @@
 import { isWayChange } from './outside/ids.js'
 import type { Plot, PlotChange, Scenery } from './schema.js'
 import { SHIPPED } from './styles/index.js'
+import { wayId } from './ways.js'
 
 /** What a way or a block can say; the rest is for one house. */
 export const OF_MANY = ['from', 'options', 'look', 'seed', 'garden', 'wishes', 'use'] as const
@@ -15,7 +16,17 @@ export interface Told {
   change: PlotChange
 }
 
-type Changed = Pick<Scenery, 'changes' | 'landmark'>
+type Changed = Pick<Scenery, 'changes' | 'landmark' | 'layout'>
+
+/** In a drawn layout, only actual way ids (not open plaza ids) participate in way-level district changes. */
+function isKnownWay(scenery: Changed, id: string): boolean {
+  const { layout } = scenery
+  if (layout && typeof layout === 'object' && !('kind' in layout)) {
+    const wayIds = layout.ways.map((way) => way.id ?? wayId(way.name))
+    return isWayChange(id, wayIds)
+  }
+  return isWayChange(id, [id])
+}
 
 /** The entry for what `landmark` says about a site. Nothing in a place can have this id. */
 export const LANDMARK = '(landmark)'
@@ -29,8 +40,10 @@ export const styleOnSite = (landmark: string, change: PlotChange | 'none' | unde
     : landmark
 
 /** What is said about a way or a block. */
-export const saidOf = ({ changes = {} }: Changed, id: string): PlotChange | 'none' | undefined =>
-  Object.hasOwn(changes, id) && (isBlockId(id) || isWayChange(id, [id])) ? changes[id] : undefined
+export const saidOf = (scenery: Changed, id: string): PlotChange | 'none' | undefined => {
+  const { changes = {} } = scenery
+  return Object.hasOwn(changes, id) && (isBlockId(id) || isKnownWay(scenery, id)) ? changes[id] : undefined
+}
 
 function entriesFor(scenery: Changed, { way, block, id, site }: Plot): { id: string; change: PlotChange | 'none' }[] {
   const own = scenery.changes?.[id]

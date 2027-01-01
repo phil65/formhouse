@@ -53,8 +53,118 @@ export function surfaceColor(surface: Surface): THREE.Color {
   return (tint && parseColor(tint)) || new THREE.Color((TEXTURES[name] ?? FINISHES[name])?.tint ?? '#a9a9a9')
 }
 
+/** Schlick reflectance for air over water. Use the sky already sampled by the material, or the fill light without one. */
+const waterLight = `
+  float grazing = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+  float fresnel = mix(0.02037, 1.0, pow(grazing, 5.0));
+  #ifdef USE_ENVMAP
+    vec3 sky = radiance;
+  #else
+    vec3 sky = irradiance * RECIPROCAL_PI;
+  #endif
+  outgoingLight = reflectedLight.directSpecular + mix(totalDiffuse, 0.7 * sky, fresnel) + totalEmissiveRadiance;
+  #ifdef USE_COLOR_ALPHA
+    // Keep opacity outside the mix so a fully visible surface rounds as before.
+    diffuseColor.a = opacity * mix(vColor.a, 1.0, fresnel);
+  #endif
+  #include <opaque_fragment>`
+
+interface Hills {
+  earth: THREE.Color
+  rock: THREE.Color
+  level: number
+  turf: number
+  cloud?: THREE.Texture
+  grit: THREE.Texture
+}
+
+/** Only the ground and its thin coverings. The same grass on a lawn keeps its own material. */
+export function hillside(
+  material: THREE.Material,
+  earth: Surface,
+  rock: Surface,
+  turf: number,
+  level: number,
+): THREE.Material {
+  if (!(material instanceof TintedMaterial)) return material
+  const key = `${earth} ${rock} ${turf} ${level}`
+  let copy = material.slopes.get(key)
+  if (!copy) {
+    copy = material.clone()
+    copy.hills = {
+      earth: surfaceColor(earth),
+      rock: surfaceColor(rock),
+      level,
+      turf,
+      ...(turf && { cloud: paintTextures(RECIPES.concrete!).map }),
+      grit: paintTextures(RECIPES.gravel!).map,
+    }
+    material.slopes.set(key, copy)
+  }
+  return copy
+}
+
+function shadeHills(shader: THREE.WebGLProgramParametersWithUniforms, hills: Hills): void {
+  if (hills.cloud) shader.uniforms.cloud = { value: hills.cloud }
+  shader.uniforms.grit = { value: hills.grit }
+  shader.uniforms.earth = { value: hills.earth }
+  shader.uniforms.rock = { value: hills.rock }
+  shader.uniforms.waterLevel = { value: hills.level }
+  shader.vertexShader =
+    'varying vec4 vHill;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+    vHill = vec4(position, normal.y);`,
+    )
+  shader.fragmentShader =
+    `varying vec4 vHill;
+    ${hills.turf ? `#define TURF ${hills.turf}` : ''}
+    uniform sampler2D cloud;
+    uniform sampler2D grit;
+    uniform vec3 earth, rock;
+    uniform float waterLevel;
+  ` +
+    shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+    // Enlarge the gravel into outcrops. Project up the face as well as across it.
+    vec2 face = vHill.xz + vHill.y * vec2(0.61, -0.79);
+    #ifdef TURF
+    // Turf holds in patches on a cut bank. Only the steepest parts show stone.
+    float patchiness = texture2D(cloud, face / 16.0, 1.5).g - 0.75;
+    float fleck = texture2D(cloud, face / 2.8).g - 0.75;
+    float grain = texture2D(grit, (face + patchiness * 2.0) / vec2(38.0, 17.0)).g;
+    float slope = 1.0 - vHill.w + clamp(2.2 * patchiness + 0.65 * fleck, -0.21, 0.21);
+    float bare = smoothstep(0.16, 0.43, slope - TURF);
+    float cliff = smoothstep(0.55, 0.78, slope);
+    vec3 bank = mix(earth, rock, cliff) * (0.9 + patchiness + fleck + 0.2 * grain);
+    #else
+    vec3 chips = texture2D(grit, face / vec2(9.0, 5.0)).rgb;
+    float grain = texture2D(grit, vHill.xz / 2.0).g;
+    float slope = 1.0 - vHill.w + 0.18 * (chips.g - 0.45);
+    float bare = smoothstep(0.16, 0.43, slope);
+    float cliff = smoothstep(0.39, 0.62, slope);
+    vec3 bank = mix(earth * (0.66 + 0.65 * grain), rock * (0.38 + 0.62 * chips + 0.55 * grain), cliff);
+    #endif
+    diffuseColor.rgb = mix(diffuseColor.rgb, bank, bare);
+    float wet = 1.0 - smoothstep(0.0, 0.14, abs(vHill.y - waterLevel));
+    diffuseColor.rgb *= 1.0 - 0.46 * wet;
+    roughnessFactor *= 1.0 - 0.28 * wet;`,
+    )
+}
+
 /** Multiplies the tint only where the texture's alpha says so, so mortar and joints keep their color. */
 class TintedMaterial extends THREE.MeshStandardMaterial {
+  hills: Hills | undefined
+  readonly slopes = new Map<string, TintedMaterial>()
+
+  override dispose(): void {
+    for (const material of this.slopes.values()) material.dispose()
+    this.slopes.clear()
+    super.dispose()
+  }
+
   /** Large, soft brightness changes that hide the repetition. */
   patches = 0
   /** Pile: dark from the front, light at the rims. */
@@ -63,6 +173,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   holes = false
   /** Runs out where the alpha of the points does, between its blades and grains. */
   fades = false
+  water = false
 
   override onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms): void {
     const patches = this.patches.toFixed(3)
@@ -92,6 +203,8 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
           diffuseColor.a *= smoothstep(0.3, 0.7, vColor.a + 0.55 * lift);
         #endif`,
       )
+    if (this.water) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', waterLight)
+    if (this.hills) shadeHills(shader, this.hills)
     if (!this.sheen) return
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -103,7 +216,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades}`
+    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades} ${this.water} ${this.hills?.turf ?? 'none'}`
   }
 
   override copy(source: this): this {
@@ -112,6 +225,8 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
     this.sheen = source.sheen
     this.holes = source.holes
     this.fades = source.fades
+    this.water = source.water
+    this.hills = source.hills
     return this
   }
 }
@@ -447,7 +562,11 @@ export class MaterialLibrary implements Materials {
     const material = this.#cached(`${surface}:@fading`, () => {
       const copy = this.get(surface).clone()
       Object.assign(copy, { vertexColors: true, transparent: true, depthWrite: false })
-      if (copy instanceof TintedMaterial) copy.fades = !RECIPES[splitSurface(surface).name]?.even
+      if (copy instanceof TintedMaterial) {
+        const { name } = splitSurface(surface)
+        copy.fades = !RECIPES[name]?.even
+        copy.water = name === 'water'
+      }
       return copy
     })
     material.name = surface
@@ -511,6 +630,20 @@ export class MaterialLibrary implements Materials {
     )
     material.name = surface
     return material
+  }
+
+  bark(): THREE.Material {
+    return this.#cached('@bark', () => {
+      const recipe = RECIPES.bark!
+      return new THREE.MeshStandardMaterial({
+        ...paintTextures(recipe),
+        // Divide out the bark recipe's mean linear RGB so the species supplies the color.
+        color: new THREE.Color(1.74, 1.82, 1.95),
+        vertexColors: true,
+        roughness: recipe.roughness,
+        side: THREE.DoubleSide,
+      })
+    })
   }
 
   leaves(): { material: THREE.Material; depth: THREE.Material } {

@@ -23,6 +23,7 @@ import { generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { optionFaults, optionsIn, type OptionValues, taken } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 import { arc, arcPoints, offset } from './arc.js'
+import { cutAll, wholeText } from './cut-all.js'
 import { controlsOf } from './controls.js'
 import { rounded } from './program.js'
 
@@ -96,8 +97,8 @@ async function run(
     const generator = generatorOf(text, {
       timeout: ONE,
       most: LARGEST,
-      helpers: ['thing', 'arc', 'arcPoints', 'offset'],
-      yielding: ['arcPoints', 'offset'],
+      helpers: ['thing', 'arc', 'arcPoints', 'offset', 'cutAll'],
+      yielding: ['arcPoints', 'offset', 'cutAll'],
       refuse: REFUSE,
     })
     const found = await generator.constants(['options'], limits)
@@ -108,10 +109,17 @@ async function run(
     const own = taken(options, set)
     const controls = controlsOf(options, own)
     const made = new Map<string, number | undefined>()
+    const aside: string[] = []
     const help: Help = (helper, name, fields, line) => {
       if (helper === 'arc') return arc(name)
       if (helper === 'arcPoints') return arcPoints(name)
       if (helper === 'offset') return offset(name, fields)
+      if (helper === 'cutAll') {
+        const { parts, whole } = cutAll(name, fields)
+        const text = wholeText(whole)
+        if (text) aside.push(text)
+        return parts.flat()
+      }
       const [thing, problem] = thingOf(name, fields)
       if (problem !== undefined) throw fail(problem)
       if (made.has(thing.id)) throw fail(`there is a thing "${thing.id}" already: each has a name of its own`)
@@ -129,9 +137,10 @@ async function run(
       options: own,
       problems: lost.length
         ? [
+            ...aside,
             `thing "${lost[0]![0]}"${lost[0]![1] ? ` (line ${lost[0]![1]})` : ''}${lost.length > 1 ? ` and ${lost.length - 1} more are` : ' is'} made but not given back: put what thing(…) returns into things`,
           ]
-        : [],
+        : aside,
     }
   } catch (error) {
     signal?.throwIfAborted()

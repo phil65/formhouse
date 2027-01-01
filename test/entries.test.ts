@@ -36,6 +36,7 @@ describe('without three.js and without what builds and shows a house', () => {
     ['.', []],
     ['./agent', ['psychoscript']],
     ['./scenery', []],
+    ['./geo', []],
     ['./program', ['psychoscript']],
     ['./example', []],
     ['./de', []],

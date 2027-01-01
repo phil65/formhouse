@@ -1,10 +1,23 @@
 /** A whole village from a small file, as plain data. Needs neither three.js nor a page. */
 export { LAYOUTS, freezeLayout } from './layouts/index.js'
-export type { Canal, Streets, Drawn, LayoutSaid } from './layouts/types.js'
+export type { Canal, PlacedThing, PlacedTree, RailTrack, Streets, Drawn, LayoutSaid } from './layouts/types.js'
 export { blocksIn } from './layouts/network.js'
 export { plotsBeside, type BesideOptions } from './layouts/plots.js'
 export { checkScenery } from './check.js'
 export { describeScenery } from './describe.js'
+export {
+  type PlaceKind,
+  type PlaceNode,
+  type SceneryKind,
+  type SceneryTopology,
+  sceneryTopology,
+  type WaterSummary,
+  type WayEdge,
+  type WaySummary,
+} from './topology.js'
+export { sceneryDigest, type SceneryDigestOptions, sceneryMarkdown, type SceneryMarkdownOptions } from './digest.js'
+export { sceneryMermaid, type SceneryMermaidOptions } from './mermaid.js'
+export { sceneryCanvas, sceneryCanvasData, type SceneryCanvasOptions } from './canvas.js'
 export { SCENERY_SCHEMA, STYLED_HOUSE_SCHEMA, STYLES } from './fields.js'
 export { freezeScenery } from './freeze.js'
 export { checkStyledHouse, growHouse, type HouseGrowth, houseProgramOptions, isStyledHouse } from './house.js'

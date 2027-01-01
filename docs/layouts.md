@@ -55,7 +55,7 @@ layout:
 
 ```ts
 interface Streets {
-  /** The first is the square around [0, 0]. */
+  /** The first is the square inside the ground. */
   open: { id: string; outline: P2[]; is: 'square' | 'green' | 'yard' }[]
   ways: {
     id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley' | 'footpath' | 'stairs'
@@ -72,8 +72,8 @@ interface Streets {
 }
 ```
 
-- **Ways are a network.** A way begins at the square, at another way, or beyond the edge (`through`); it ends beyond the edge, or at what `until`
-  names: a way, the square, water, or itself, which is a dead end. Where two meet they share a point, to the millimetre.
+- **Ways are a network.** `open[0]` is the square anywhere inside the ground (the `square` shorthand places it around `[0, 0]`). A way begins at the square, at another way, or beyond the edge (`through`, entering the ground interior); it ends beyond the edge, or at what `until`
+  names: a way, the square, water, or itself, which is a dead end. Every way connects either to the square or to a `through` way reaching the edge, and where two meet they share a point, to the millimetre.
 - A **footpath** counts for walking distance, junctions and bridges. No plot faces it and no car parks on it.
   In a drawing give it `is: footpath` and a width such as `wide: 1.9`.
 - Each [kind](#the-kinds) looks for one **landmark site** before laying out plots. Pick it by `is`, since

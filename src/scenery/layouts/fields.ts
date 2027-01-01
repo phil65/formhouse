@@ -1,6 +1,8 @@
 /** The recipe and the drawing are two forms of the same field. */
-import { integer, isRecord, number, test, type Test } from '../../house/shapes.js'
+import { integer, isRecord, isSetting, number, test, type Test } from '../../house/shapes.js'
+import { MOST_OPTIONS } from '../../sandbox/options.js'
 import { schemaOf, type Field, type Shape } from '../shape.js'
+import { SPECIES } from '../species.js'
 import { canalCity, quayNames } from './canals.js'
 import { gardenNames, gardenSuburb } from './garden-suburb.js'
 import { hillTown, hillNames } from './hill-town.js'
@@ -49,6 +51,18 @@ const box = {
   rotation: field(number(-360, 360, ' degrees'), 'With the front to the south at zero.'),
   half: field(list(number(0.1, 100), 2, 2), 'Half width and half depth.'),
 }
+const thingOptions = test(
+  {
+    type: 'object',
+    additionalProperties: { type: ['number', 'string', 'boolean'] },
+    maxProperties: MOST_OPTIONS,
+  },
+  (v) =>
+    isRecord(v) && Object.keys(v).length <= MOST_OPTIONS && Object.values(v).every(isSetting)
+      ? undefined
+      : `up to ${MOST_OPTIONS} numbers, texts or booleans`,
+)
+const bool = test({ type: 'boolean' }, (v) => (typeof v === 'boolean' ? undefined : 'true or false'))
 export const PARTS: Record<string, Shape> = {
   canals: {
     fields: {
@@ -76,7 +90,11 @@ export const PARTS: Record<string, Shape> = {
     needed: ['name', 'line'],
   },
   open: {
-    fields: { id: box.id, outline, is: field(choice('square', 'green', 'yard'), 'A green stays unpaved.') },
+    fields: {
+      id: box.id,
+      outline,
+      is: field(choice('square', 'green', 'yard'), 'A green stays unpaved.'),
+    },
     needed: ['id', 'outline', 'is'],
   },
   sites: {
@@ -91,6 +109,40 @@ export const PARTS: Record<string, Shape> = {
     },
     needed: [...Object.keys(box), 'height'],
   },
+  things: {
+    fields: {
+      id: box.id,
+      from: field(name, 'Name of the piece, such as "busstop" or "fountain".'),
+      at: box.at,
+      rotation: box.rotation,
+      name: field(name, 'Label for the piece, such as a transit stop name.'),
+      options: field(thingOptions, 'Options passed to the piece.'),
+    },
+    needed: ['id', 'from', 'at', 'rotation'],
+  },
+  trees: {
+    fields: {
+      at: box.at,
+      size: field(number(0.4, 2.0), 'Scale relative to natural tree size, from 0.4 to 2.'),
+      species: field(choice(...SPECIES), 'Tree species.'),
+    },
+    needed: ['at'],
+  },
+  rails: {
+    fields: {
+      id: box.id,
+      line: field(list(point, 2, 120), 'Track centreline, in metres east and north.'),
+      kind: field(
+        choice('rail', 'tram', 'light_rail', 'subway', 'monorail', 'funicular'),
+        'Kind of track, rail by default.',
+      ),
+      gauge: field(number(0.6, 2.0), 'Track gauge in metres, by default 1.435.'),
+      electrified: field(bool, 'True when the track is electrified.'),
+      overhead: field(bool, 'Overhead catenary masts and contact wire; defaults to electrified.'),
+      levels: field(list(number(0, 60), 2, 120), 'Metres above the plain, one for each point.'),
+    },
+    needed: ['id', 'line'],
+  },
 }
 export const DRAWING: Shape = {
   fields: {
@@ -99,9 +151,12 @@ export const DRAWING: Shape = {
     frontage: field(choice('garden', 'row'), 'Groups behind grass verges or a continuous row along the street.'),
     canals: field(items(PARTS.canals!, 1, 32), 'Level waterways with stone walls. Ways crossing them get bridges.'),
     ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
-    open: field(items(PARTS.open!, 1, 40), 'The first is the square at the origin.'),
+    open: field(items(PARTS.open!, 1, 40), 'The first is the square inside the ground.'),
     sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
     plots: field(items(PARTS.plots!, 0, 1200), 'Left out, plots line the ways.'),
+    things: field(items(PARTS.things!, 0, 120), 'Explicit outside pieces, such as transit stops or fountains.'),
+    trees: field(items(PARTS.trees!, 0, 300), 'Explicit trees placed by coordinate.'),
+    rails: field(items(PARTS.rails!, 0, 60), 'Surface railway, tram and light-rail tracks.'),
   },
   needed: ['ways'],
 }
@@ -205,7 +260,10 @@ export const layoutTest = test(
     oneOf: [
       known.schema,
       ...Object.values(LAYOUTS).map(({ options }) => schemaOf(options)),
-      { ...schemaOf(DRAWING), oneOf: [{ required: ['square'] }, { required: ['open'] }] },
+      {
+        ...schemaOf(DRAWING),
+        oneOf: [{ required: ['square'] }, { required: ['open'] }],
+      },
     ],
   },
   (v) =>

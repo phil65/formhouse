@@ -97,7 +97,12 @@ function* scenerySteps(
       count.made++
     }
     if (thing instanceof THREE.Group) apart.set(one.id, yield* standing(thing, one))
-    else all.push({ thing, at: onPlot(one), roll: chance(grown.seed, one.id, 'light') })
+    else
+      all.push({
+        thing,
+        at: onPlot(one),
+        roll: chance(grown.seed, one.id, 'light'),
+      })
     yield
   }
   const outside = thingsOf(grown, lib)
@@ -118,7 +123,10 @@ function* scenerySteps(
     yield
   }
   // Their shapes follow the ground: they are made anew, which takes a moment.
-  all.push({ thing: yield* thingOf(yield* gardensAndFields(grown, lib), lib), at: new THREE.Matrix4() })
+  all.push({
+    thing: yield* thingOf(yield* gardensAndFields(grown, lib), lib),
+    at: new THREE.Matrix4(),
+  })
   const place = named(
     JSON.stringify([
       grown.seed,
@@ -128,6 +136,8 @@ function* scenerySteps(
       grown.ways,
       grown.paths,
       grown.city,
+      grown.rails,
+      ...(grown.rails?.length ? [grown.layout?.open, grown.fronts] : []),
       grown.layout && [grown.layout.frontage, Boolean(grown.layout.canals)],
       pavedIn(grown),
     ]),

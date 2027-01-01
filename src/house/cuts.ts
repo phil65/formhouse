@@ -25,6 +25,8 @@ export interface CutFault {
   /** Which cut it is about, else the part. */
   cut?: number
   key?: keyof Part | keyof Cut
+  /** `missed`: this cut takes nothing away; `gone`: they take all of it. */
+  kind?: 'missed' | 'gone'
 }
 
 /** What a cut can't do without. */
@@ -138,18 +140,19 @@ function cutOut(part: Part, cuts: { cut: Cut; source: number; pose: Pose }[]): R
     const { source } = cuts[i]!
     if (seenMissed.has(source)) return []
     seenMissed.add(source)
-    // Re-expand the current part's cut so `missedBy` reports coordinates in the asked part's frame.
+    // Re-expand the current part's cut so `missOf` reports coordinates in the asked part's frame.
     return [
       (there) => {
         const expanded = there.cut!.flatMap(cutSingles)
-        return { message: missedBy(there, expanded[i]!), cut: source, key: 'at' }
+        return { message: missOf(there, expanded[i]!).message, cut: source, key: 'at', kind: 'missed' }
       },
     ]
   })
   if (missed.length) return wrong(...missed)
   const left = trianglesOf(faces)
   // What is about as thin as corners can lie apart has partly fallen together by now.
-  if (!(thicknessOf(left) > THINNEST)) return wrong((there) => ({ message: goneFrom(there.cut!), key: 'cut' }))
+  if (!(thicknessOf(left) > THINNEST))
+    return wrong((there) => ({ message: goneFrom(there.cut!), key: 'cut', kind: 'gone' }))
   return { faces: left, faults: [] }
 }
 
@@ -240,10 +243,11 @@ const SIDES = [
   ['below', 'above'],
 ] as const
 
-/** Why a cut takes nothing away, with the gap between the two. */
-function missedBy(part: Part, cut: Cut): string {
+/** Why a cut takes nothing away, and how far the two are from each other. */
+export function missOf(part: Part, cut: Cut): { gap: number; message: string } {
   const nothing = 'takes nothing away'
-  if (cut.keep) return `${nothing}: with keep: true only what lies in it stays, and all of the part does`
+  if (cut.keep)
+    return { gap: 0, message: `${nothing}: with keep: true only what lies in it stays, and all of the part does` }
   const [there] = partBoxes({ ...part, mirror: undefined, repeat: undefined }) as [Box]
   const [own] = partBoxes(cut) as [Box]
   const gaps = SIDES.flatMap(([before, after], i) => [
@@ -253,5 +257,6 @@ function missedBy(part: Part, cut: Cut): string {
   const { gap, side } = gaps.reduce((most, one) => (one.gap > most.gap ? one : most))
   const where = gap > -SKIN ? `is ${number(Math.max(0, gap))} m ${side}` : 'passes beside'
   const reach = ['x', 'y', 'z'].map((name, i) => `${name} ${number(there.min[i]!)} to ${number(there.max[i]!)}`)
-  return `${nothing}: it ${where} the part, which is at ${reach.join(', ')}. The place of a cut is in the frame of the piece, not of the part, and \`at\` is the middle of its lower face`
+  const message = `${nothing}: it ${where} the part, which is at ${reach.join(', ')}. The place of a cut is in the frame of the piece, not of the part, and \`at\` is the middle of its lower face`
+  return { gap, message }
 }

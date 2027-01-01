@@ -1,9 +1,9 @@
 /** What a place has, in words for an agent that cannot see it: at most some 25 lines. */
 import { bounds, pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
-import { keyOf } from './layouts/network.js'
+import { shoreToShore, keyOf } from './layouts/network.js'
 import { isGreen } from './layouts/sites.js'
-import { isGraded, summitOf } from './grades.js'
+import { isGraded, squareElevation } from './grades.js'
 import { nearestOn } from './ground.js'
 import { mm, reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
@@ -134,7 +134,11 @@ interface Laid {
   lines: string[]
 }
 
-function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way[], used: Plot[]): Laid {
+function networkIn(
+  { open, sites = [], ways: originals }: NonNullable<Grown['layout']>,
+  ways: Way[],
+  used: Plot[],
+): Laid {
   const at = new Map<string, string[]>()
   for (const way of ways)
     for (const p of way.line) {
@@ -152,12 +156,14 @@ function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way
     const isBuilt = used.some((plot) => plot.id === id)
     return `${is} at ${metres(at)}${isBuilt ? ` with a landmark, ${id}` : isGreen(is) ? `, free for a landmark (${id})` : ''}`
   })
-  const routes = ways.map(({ name, id, is, line, levels, until }) => {
+  const routes = ways.map((way) => {
+    const { name, id, is, line, levels, until } = way
     const run = line.flatMap((p, i) => {
       const others = at.get(keyOf(p))!.filter((other) => other !== id)
       for (const { id, outline } of open)
         if (pointInPolygon(p, outline) || nearestOn([...outline, outline[0]!], p).far < 0.01) others.push(id)
-      if (i === line.length - 1 && until && !others.includes(until)) others.push(until === id ? 'dead end' : until)
+      if ((i === line.length - 1 || (!i && shoreToShore(way, originals))) && until && !others.includes(until))
+        others.push(until === id ? 'dead end' : until)
       if (!others.length && i && i < line.length - 1) return []
       return [`${others.join(' + ')} ${metres(p)}`.trim()]
     })
@@ -278,7 +284,7 @@ export function describeScenery({
   foliage,
   outside,
 }: Grown): string {
-  const top = isGraded(ways) ? summitOf(ways) : 0
+  const top = isGraded(ways) ? squareElevation(ways, square) : 0
   const relief = top
     ? `the square is ${top.toFixed(1)} m above the plain`
     : `the highest point is ${Math.max(...ground.heights).toFixed(1)} m above the square`

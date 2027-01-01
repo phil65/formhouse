@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
-import type { P2 } from '../src/house/schema.js'
+import type { House, P2 } from '../src/house/schema.js'
 import { area, pointInPolygon } from '../src/house/plan.js'
 import { aheadOf, corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
+import { isOpen, toldOf } from '../src/scenery/districts.js'
 import { nearestOn } from '../src/scenery/ground.js'
+import { layoutOf } from '../src/scenery/layout.js'
 import {
   LAYOUTS,
   blocksIn,
@@ -14,12 +16,15 @@ import {
   growScenery,
   measureLayout,
   SCENERY_SCHEMA,
+  sceneryTopology,
   standAt,
   type Canal,
   type Way,
 } from '../src/scenery/index.js'
 import { walksFrom } from '../src/scenery/layouts/network.js'
+import { factsOf } from '../src/scenery/plots.js'
 import { drawnLine, WAY } from '../src/scenery/stand.js'
+import { ROOM } from '../src/scenery/style.js'
 import { along, lengthOf } from '../src/scenery/ways.js'
 
 const square: P2[] = [
@@ -698,6 +703,73 @@ test('a way with heights comes down to the water, or the check says where', asyn
   }
 })
 
+test('a drawn way across land stops at both shores and meets each jetty at water level', async () => {
+  const line = [[172, -40], [0, 0], [172, 40]] // prettier-ignore
+  const broad = (levels?: number[]) => ({
+    style: 'timber',
+    seed: 1,
+    water: { sea: 'east' },
+    layout: { square, houses: 0, ways: [{ name: 'Broad', line, through: true, levels }] },
+  })
+  const { grown, problems } = await growScenery(broad())
+  expect(problems).toEqual([])
+  const way = grown!.ways[0]!
+  expect(way.until).toBe('sea')
+  expect(drawnLine(way)).toEqual(way.line)
+  expect(way.line).toContainEqual([0, 0])
+  const decks = grown!.water!.jetties
+  expect(decks).toHaveLength(2)
+  for (const end of [way.line[0]!, way.line.at(-1)!]) {
+    expect(depthAt(grown!, end)).toBe(0)
+    expect(decks.some((deck) => farFrom(deck, end) === 0)).toBe(true)
+  }
+  for (const levels of [
+    [6, 0, 0],
+    [0, 0, 6],
+  ]) {
+    const [high] = checkScenery(broad(levels))
+    expect(high).toMatchObject({ severity: 'error', path: ['layout', 'ways', 0, 'levels'] })
+    expect(high!.message).toContain('where it goes over "sea"')
+    const id = levels[0] ? 'broad-jetty-2' : 'broad-jetty'
+    expect(checkScenery({ ...broad(levels), changes: { [id]: 'none' } })).toEqual([])
+  }
+})
+
+const coast = {
+  style: 'timber',
+  seed: 1,
+  water: { sea: 'east' },
+  layout: {
+    houses: 0,
+    square: [[-14, -14], [14, -14], [14, 14], [-14, 14]], // prettier-ignore
+    ways: [{ name: 'Broad', through: true, line: [[172, -40], [0, 0], [172, 40]] }], // prettier-ignore
+  },
+}
+
+test('a through way apart from the square stays connected when both ends are cut', () => {
+  const square = [[-60, -20], [-40, -20], [-40, 20], [-60, 20]] // prettier-ignore
+  const ways = [
+    { name: 'Main', through: true, line: [[-172, 0], [-40, 0]] }, // prettier-ignore
+    { name: 'Coast', through: true, line: [[172, -40], [30, 0], [172, 40]] }, // prettier-ignore
+  ]
+  const open = [{ id: 'square', is: 'square', outline: square }]
+  expect(checkScenery({ ...coast, ground: { size: 340 }, layout: { open, ways, houses: 0 } })).toEqual([])
+})
+
+test('a garden street cut at both shores keeps its sign near the square', async () => {
+  const { grown } = await growScenery({ ...coast, layout: { ...coast.layout, frontage: 'garden' } })
+  const sign = grown!.outside!.things.find((thing) => thing.id === 'broad-signpost')!
+  expect(pointInPolygon(sign.at, grown!.square)).toBe(true)
+})
+
+test('both shores are named in the network and the description even without jetties', async () => {
+  const { grown } = await growScenery({ ...coast, outside: 'none' })
+  const { ways, places } = sceneryTopology(grown!)
+  expect(ways[0]!.connects).toEqual(['sea', 'square', 'sea'])
+  expect(places.filter((p) => p.kind === 'exit').map((p) => p.name)).toEqual(['Broad (sea)', 'Broad (sea)'])
+  expect(describeScenery(grown!)).toMatch(/Broad .*meets in order sea \[.* → sea \[/)
+})
+
 test('only a jetty that is built needs its way at the water', () => {
   const high = { name: 'Broad', line: [[-172, 0], [172, 0]], levels: [6, 6] } // prettier-ignore
   const given = { style, seed: 1, water: { sea: 'east' }, layout: { square, ways: [high], houses: 0 } }
@@ -747,4 +819,595 @@ test('there are level treads, a step at a time, between landings', async () => {
     steps++
   }
   expect(steps).toBeGreaterThan(15)
+})
+
+test('drawn layout accepts off-origin open[0], plaza-fronted plots, and through-anchored multi-component roads', async () => {
+  const layout = {
+    open: [
+      {
+        id: 'north-plaza',
+        is: 'square' as const,
+        outline: [
+          [40, 50],
+          [60, 50],
+          [60, 70],
+          [40, 70],
+        ] as P2[],
+      },
+      {
+        id: 'south-plaza',
+        is: 'square' as const,
+        outline: [
+          [-60, -70],
+          [-40, -70],
+          [-40, -50],
+          [-60, -50],
+        ] as P2[],
+      },
+    ],
+    ways: [
+      {
+        name: 'North Avenue',
+        through: true as const,
+        wide: 6,
+        is: 'street' as const,
+        line: [
+          [-172, 40],
+          [172, 40],
+        ] as P2[],
+      },
+      {
+        name: 'South Avenue',
+        through: true as const,
+        wide: 6,
+        is: 'street' as const,
+        line: [
+          [-172, -40],
+          [172, -40],
+        ] as P2[],
+      },
+      {
+        name: 'South Branch',
+        wide: 4,
+        is: 'lane' as const,
+        line: [
+          [20, -40],
+          [20, -90],
+        ] as P2[],
+      },
+    ],
+    rails: [
+      {
+        id: 'main-rail',
+        kind: 'rail' as const,
+        line: [
+          [-168, 0],
+          [168, 0],
+        ] as P2[],
+      },
+    ],
+    plots: [
+      { id: 'plaza-house', way: 'south-plaza', at: [-50, -78], rotation: 180, half: [6, 6] as P2, height: 0 },
+      { id: 'north-house', way: 'north-avenue', at: [-40, 50], rotation: 0, half: [5, 5] as P2, height: 0 },
+      { id: 'south-house', way: 'south-branch', at: [30, -65], rotation: 270, half: [5, 5] as P2, height: 0 },
+    ],
+  }
+
+  expect(checkScenery({ style, layout })).toEqual([])
+  const { grown, problems } = await growScenery({ style, layout })
+  expect(problems).toEqual([])
+  expect(grown?.houses).toHaveLength(3)
+
+  // A floating interior stub without `through` to the ground edge must still fail checkScenery.
+  const withStub = {
+    ...layout,
+    ways: [
+      ...layout.ways,
+      {
+        name: 'Floating Stub',
+        line: [
+          [21, 21],
+          [100, 100],
+        ] as P2[],
+      },
+    ],
+  }
+  expect(
+    checkScenery({ style, layout: withStub }).some(
+      (p) => p.severity === 'error' && JSON.stringify(p.path) === JSON.stringify(['layout', 'ways', 3, 'line']),
+    ),
+  ).toBe(true)
+
+  // Out-of-bounds open[0] must fail checkScenery.
+  const outOpen = {
+    ...layout,
+    open: [
+      {
+        id: 'far-plaza',
+        is: 'square' as const,
+        outline: [
+          [180, 180],
+          [200, 180],
+          [200, 200],
+          [180, 200],
+        ] as P2[],
+      },
+    ],
+    plots: [],
+  }
+  expect(
+    checkScenery({ style, layout: outOpen }).some(
+      (p) => p.severity === 'error' && JSON.stringify(p.path) === JSON.stringify(['layout', 'open', 0, 'outline']),
+    ),
+  ).toBe(true)
+})
+
+/** Build a valid minimal box house in plot coordinates [x0, y0]..[x1, y1] for footprint clearance tests. */
+function makeBoxHouse(x0: number, y0: number, x1: number, y1: number, overhang = 0.2): House {
+  const ring: P2[] = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ]
+  return {
+    version: 1,
+    name: 'Box',
+    scene: {
+      time: 'day',
+      season: 'summer',
+      snowfall: false,
+      ground: 'grass',
+      plot: [x0 - 1, y0 - 1, x1 + 1, y1 + 1],
+      zones: [],
+    },
+    materials: {},
+    floors: [
+      {
+        id: 'ground',
+        name: 'Ground',
+        height: 3,
+        walls: ring.map((from, i) => ({
+          id: `w${i + 1}`,
+          from,
+          to: ring[(i + 1) % 4]!,
+          thickness: 0.3,
+          exterior: true,
+          surface: 'plaster',
+          openings: [],
+        })),
+        rooms: [
+          {
+            id: 'r1',
+            name: 'Room',
+            outline: ring,
+            floor: 'wood',
+            walls: 'plaster',
+          },
+        ],
+      },
+    ],
+    roofs: [
+      {
+        id: 'roof-1',
+        type: 'flat',
+        rect: [x0, y0, x1, y1],
+        eaves: 3.2,
+        pitch: 0,
+        overhang,
+        surface: 'slate',
+        items: [],
+      },
+    ],
+    objects: [],
+  }
+}
+
+test('H1: 6 m street overlapping a flat inPlot building by 2 m is rejected by checkScenery', () => {
+  // Street runs along y = 0 with wide = 6 (spans y in [-3, 3]).
+  // Plot sits at at = [30, 8], half = [5, 7] (world y in [1, 15]).
+  // Building covers plot y in [0, 10] -> world y in [1, 11], overlapping street (y <= 3) by 2 m!
+  const house = makeBoxHouse(0, 0, 10, 10, 0.1)
+  const scenery = {
+    style,
+    ground: { size: 120 },
+    layout: {
+      square,
+      ways: [
+        {
+          name: 'High Street',
+          is: 'street' as const,
+          wide: 6,
+          line: [
+            [-62, 0],
+            [62, 0],
+          ] as P2[],
+        },
+      ],
+      plots: [{ id: 'b1', way: 'high-street', at: [30, 8] as P2, rotation: 0, half: [5, 7] as P2, height: 0 }],
+    },
+    changes: { b1: { house, inPlot: true } },
+  }
+  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
+})
+
+test('H2: oversized inPlot house extending beyond its plot into a reserved site is rejected', () => {
+  // Plot spans world x in [20, 30], y in [4, 14]. Reserved site sits at x in [33, 41], y in [4, 14] (3 m east of plot).
+  // House extends to plot x = 18 -> world x = 38, intruding 5 m into the site!
+  const oversized = makeBoxHouse(0, 0, 18, 10, 0.1)
+  const scenery = {
+    style,
+    ground: { size: 120 },
+    layout: {
+      square,
+      ways: [
+        {
+          name: 'High Street',
+          is: 'street' as const,
+          wide: 4,
+          line: [
+            [-62, 0],
+            [62, 0],
+          ] as P2[],
+        },
+      ],
+      sites: [{ id: 'civic', is: 'green', at: [37, 9] as P2, rotation: 0, half: [4, 5] as P2 }],
+      plots: [{ id: 'b1', way: 'high-street', at: [25, 9] as P2, rotation: 0, half: [5, 5] as P2, height: 0 }],
+    },
+    changes: { b1: { house: oversized, inPlot: true } },
+  }
+  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
+})
+
+test('H3: plaza crossing a room without containing its centroid or vertices is rejected', () => {
+  // Plot world box: x in [20, 30], y in [4, 14]; house room fills [20, 4]..[30, 14].
+  // Plaza strip [21, 3]..[23, 15] crosses the room (20 m² overlap) while missing centroid [25, 9] and all room vertices!
+  const house = makeBoxHouse(0, 0, 10, 10, 0)
+  const scenery = {
+    style,
+    ground: { size: 120 },
+    layout: {
+      open: [
+        { id: 'square', is: 'square' as const, outline: square },
+        {
+          id: 'cross-plaza',
+          is: 'yard' as const,
+          outline: [
+            [21, 3],
+            [23, 3],
+            [23, 15],
+            [21, 15],
+          ] as P2[],
+        },
+      ],
+      ways: [
+        {
+          name: 'High Street',
+          is: 'street' as const,
+          wide: 4,
+          line: [
+            [-62, 0],
+            [62, 0],
+          ] as P2[],
+        },
+      ],
+      plots: [{ id: 'b1', way: 'high-street', at: [25, 9] as P2, rotation: 0, half: [5, 5] as P2, height: 0 }],
+    },
+    changes: { b1: { house, inPlot: true } },
+  }
+  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
+})
+
+test('H4: graded plot at height 5 m with a 0 m road crossing its front yard is rejected', () => {
+  // Building sits in rear half of plot (plot y in [10, 20], world y in [14, 24]), front yard spans world y in [4, 14].
+  // Side Road at z = 0 crosses right through the front yard at world y = 8!
+  // Because the plot is graded (height = 5), rectangular clear(plot) must reject it so its terrace cannot bury Side Road.
+  const house = makeBoxHouse(0, 10, 10, 20, 0.1)
+  const scenery = {
+    style,
+    ground: { size: 160 },
+    layout: {
+      square,
+      ways: [
+        {
+          name: 'High Street',
+          is: 'street' as const,
+          wide: 4,
+          line: [
+            [-82, 0],
+            [15, 0],
+            [82, 0],
+          ] as P2[],
+          levels: [0, 0, 0],
+        },
+        {
+          name: 'Side Road',
+          is: 'lane' as const,
+          wide: 4,
+          line: [
+            [15, 0],
+            [15, 8],
+            [45, 8],
+          ] as P2[],
+          levels: [0, 0, 0],
+        },
+      ],
+      plots: [{ id: 'b1', way: 'high-street', at: [30, 14] as P2, rotation: 0, half: [5, 10] as P2, height: 5 }],
+    },
+    changes: { b1: { house, inPlot: true } },
+  }
+  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
+})
+
+test('H5: off-origin 0 m square with an unrelated 20 m edge road stays at 0 m elevation', async () => {
+  const offSquare: P2[] = [
+    [-35, -35],
+    [-15, -35],
+    [-15, -15],
+    [-35, -15],
+  ]
+  const scenery = {
+    style,
+    ground: { size: 160 },
+    outside: 'none' as const,
+    trees: 0,
+    layout: {
+      open: [{ id: 'market', is: 'square' as const, outline: offSquare }],
+      ways: [
+        {
+          name: 'Low Street',
+          is: 'street' as const,
+          wide: 4,
+          line: [
+            [-82, -25],
+            [-25, -25],
+          ] as P2[],
+          levels: [0, 0],
+        },
+        {
+          name: 'High Ridge',
+          is: 'street' as const,
+          wide: 4,
+          through: true as const,
+          line: [
+            [82, 40],
+            [20, 40],
+          ] as P2[],
+          levels: [20, 20],
+        },
+      ],
+      plots: [],
+    },
+  }
+  expect(checkScenery(scenery)).toEqual([])
+  const { grown, problems } = await growScenery(scenery)
+  expect(problems).toEqual([])
+  // On the 0 m square at [-25, -25], standAt must be ~0.1 m (SQUARE), NOT 20 m!
+  expect(standAt(grown!, [-25, -25])).toBeLessThan(0.5)
+  expect(heightAt(grown!, [-25, -25])).toBeCloseTo(0, 2)
+})
+
+test('M4: non-tram rail ending 10 cm from a flat inPlot building edge is rejected', () => {
+  // Plot & house cover world x in [20, 30], y in [4, 14].
+  // Rail runs from [45, 9] to [30.1, 9] — endpoint stops 10 cm from building east wall (< gauge/2 + 1.2 = 1.92 m)!
+  const house = makeBoxHouse(0, 0, 10, 10, 0)
+  const scenery = {
+    style,
+    ground: { size: 120 },
+    layout: {
+      square,
+      ways: [
+        {
+          name: 'High Street',
+          is: 'street' as const,
+          wide: 4,
+          line: [
+            [-62, 0],
+            [62, 0],
+          ] as P2[],
+        },
+      ],
+      rails: [
+        {
+          id: 'spur',
+          kind: 'rail' as const,
+          line: [
+            [50, 9],
+            [30.1, 9],
+          ] as P2[],
+        },
+      ],
+      plots: [{ id: 'b1', way: 'high-street', at: [25, 9] as P2, rotation: 0, half: [5, 5] as P2, height: 0 }],
+    },
+    changes: { b1: { house, inPlot: true } },
+  }
+  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => p.message.includes('free land beside its way'))).toBe(true)
+})
+
+test('M5: wholly outside road [55, 20]..[55, 42] on 100 m ground is rejected', () => {
+  const scenery = {
+    style,
+    ground: { size: 100 },
+    layout: {
+      square,
+      ways: [
+        {
+          name: 'Main Road',
+          is: 'street' as const,
+          wide: 4,
+          line: [
+            [-52, 0],
+            [52, 0],
+          ] as P2[],
+        },
+        {
+          name: 'Outside Way',
+          is: 'street' as const,
+          wide: 4,
+          through: true as const,
+          line: [
+            [55, 20],
+            [55, 42],
+          ] as P2[],
+        },
+      ],
+    },
+  }
+  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => JSON.stringify(p.path) === JSON.stringify(['layout', 'ways', 1, 'line']))).toBe(true)
+})
+
+test('M8 & M9: plaza walking distances, factsOf at:"square", and open-place district-change consistency', () => {
+  const open = [
+    { id: 'market', is: 'square' as const, outline: square },
+    {
+      id: 'east-yard',
+      is: 'yard' as const,
+      outline: [
+        [30, -6],
+        [44, -6],
+        [44, 6],
+        [30, 6],
+      ] as P2[],
+    },
+  ]
+  const ways: Way[] = [
+    {
+      id: 'broad',
+      name: 'Broad',
+      is: 'street',
+      wide: 6,
+      line: [
+        [-62, 0],
+        [-10, 0],
+        [10, 0],
+        [62, 0],
+      ],
+    },
+  ]
+  const walks = walksFrom(square, ways, open)
+  const atMarket = { id: 'p-market', way: 'market', at: [0, 14] as P2, rotation: 0, half: [4, 4] as P2, height: 0 }
+  const atEastYard = { id: 'p-yard', way: 'east-yard', at: [37, 12] as P2, rotation: 0, half: [4, 4] as P2, height: 0 }
+  const atUndefined = { id: 'p-undef', at: [0, 14] as P2, rotation: 0, half: [4, 4] as P2, height: 0 }
+  // M8: plot.way === open[0].id matches undefined (0 m), secondary open place gets finite walking distance via street.
+  expect(walks.far(atMarket)).toBe(0)
+  expect(walks.far(atMarket)).toBe(walks.far(atUndefined))
+  expect(Number.isFinite(walks.far(atEastYard))).toBe(true)
+  expect(walks.far(atEastYard)).toBeGreaterThan(15)
+  expect(walks.far(atEastYard)).toBeLessThan(35)
+
+  // M8: factsOf reports at: 'square' and edges.front: 'square' for plaza-fronting plots.
+  const scenery = {
+    version: 0 as const,
+    seed: 1,
+    style,
+    ground: { size: 120 },
+    layout: {
+      open,
+      ways: [
+        {
+          name: 'Broad',
+          is: 'street' as const,
+          wide: 6,
+          line: [
+            [-62, 0],
+            [62, 0],
+          ] as P2[],
+        },
+      ],
+      plots: [atMarket, atEastYard],
+    },
+    changes: { market: 'none' as const },
+  }
+  const builtLayout = layoutOf(scenery, ROOM, undefined, () => ROOM)
+  expect(factsOf(atMarket, builtLayout).at).toBe('square')
+  expect(factsOf(atMarket, builtLayout).edges.front).toBe('square')
+  expect(factsOf(atEastYard, builtLayout).at).toBe('square')
+
+  // M9: changes: { market: 'none' } must NOT suppress plots fronting open place 'market' (matches check.ts).
+  expect(isOpen(scenery, atMarket)).toBe(true)
+  expect(toldOf(scenery, atMarket)).toEqual([])
+  expect(checkScenery(scenery).some((p) => p.severity === 'warning' && p.message.includes('changes "market"'))).toBe(
+    true,
+  )
+})
+
+test('M10: off-origin square anchors its well/fountain and old linden inside paving', async () => {
+  const offSquare: P2[] = [
+    [20, 20],
+    [40, 20],
+    [40, 40],
+    [20, 40],
+  ]
+  const scenery = {
+    style,
+    seed: 2,
+    ground: { size: 140 },
+    layout: {
+      open: [{ id: 'north-plaza', is: 'square' as const, outline: offSquare }],
+      ways: [
+        {
+          name: 'Plaza Avenue',
+          is: 'street' as const,
+          wide: 6,
+          line: [
+            [-72, 20],
+            [72, 20],
+          ] as P2[],
+        },
+      ],
+      plots: [],
+    },
+  }
+  expect(checkScenery(scenery)).toEqual([])
+  const { grown, problems } = await growScenery(scenery)
+  expect(problems).toEqual([])
+  // Old linden must be inside offSquare (at [32.5, 31.5]), NOT at [2.5, 1.5]!
+  const oldTree = grown!.trees.find((t) => pointInPolygon(t.at, offSquare))
+  expect(oldTree).toBeDefined()
+  expect(oldTree!.at).toEqual([32.5, 31.5])
+  // Well/fountain must also be inside offSquare, NOT at [0, 0]!
+  const squareThing = grown!.outside!.things.find((t) => t.id === 'well' || t.id === 'fountain')
+  expect(squareThing).toBeDefined()
+  expect(pointInPolygon(squareThing!.at, offSquare)).toBe(true)
+})
+
+test('M11: out-of-bounds secondary open place is rejected by checkScenery', () => {
+  const scenery = {
+    style,
+    ground: { size: 100 },
+    layout: {
+      open: [
+        { id: 'square', is: 'square' as const, outline: square },
+        {
+          id: 'far-green',
+          is: 'green' as const,
+          outline: [
+            [45, 45],
+            [60, 45],
+            [60, 60],
+            [45, 60],
+          ] as P2[],
+        },
+      ],
+      ways: [
+        {
+          name: 'Main Road',
+          is: 'street' as const,
+          wide: 4,
+          line: [
+            [-52, 0],
+            [52, 0],
+          ] as P2[],
+        },
+      ],
+    },
+  }
+  const errors = checkScenery(scenery).filter((p) => p.severity === 'error')
+  expect(errors.some((p) => JSON.stringify(p.path) === JSON.stringify(['layout', 'open', 1, 'outline']))).toBe(true)
 })

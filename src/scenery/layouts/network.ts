@@ -11,6 +11,12 @@ import type { Plot, Way } from '../schema.js'
 export const keyOf = (p: P2) => p.join(',')
 const distance = (a: P2, b: P2) => reach(a[0] - b[0], a[1] - b[1])
 
+/** The original through way when both ends were cut. A way turned round at just one shore already had an `until`. */
+export function shoreToShore(way: Way, originals: readonly Way[]): Way | undefined {
+  if (way.through || way.until !== 'sea') return undefined
+  return originals.find((w) => w.id === way.id && w.through && !w.until)
+}
+
 /** Insert crossings even in a drawing that only gives the corners. */
 export function joinedWays<T extends Way>(ways: readonly T[]): T[] {
   const edges = ways.flatMap(({ line }) => line.slice(1).map((b, i) => ({ a: line[i]!, b, cuts: [] as P2[] })))
@@ -112,8 +118,58 @@ export function blocksIn(ways: readonly Way[]): P2[][] {
   return blocks
 }
 
+/** Whether a polyline enters the open ground interior (-half, half) x (-half, half). */
+export function entersGround(line: readonly P2[], half: number): boolean {
+  const eps = 1e-6
+  const lo = -half + eps
+  const hi = half - eps
+  for (const [x, y] of line) {
+    if (x > lo && x < hi && y > lo && y < hi) return true
+  }
+  for (let i = 1; i < line.length; i++) {
+    const [ax, ay] = line[i - 1]!
+    const [bx, by] = line[i]!
+    const dx = bx - ax
+    const dy = by - ay
+    let t0 = 0
+    let t1 = 1
+    const checks: [number, number][] = [
+      [-dx, ax - lo],
+      [dx, hi - ax],
+      [-dy, ay - lo],
+      [dy, hi - ay],
+    ]
+    let ok = true
+    for (const [p, q] of checks) {
+      if (Math.abs(p) < 1e-12) {
+        if (q < 0) {
+          ok = false
+          break
+        }
+      } else {
+        const r = q / p
+        if (p < 0) {
+          if (r > t1) {
+            ok = false
+            break
+          }
+          if (r > t0) t0 = r
+        } else {
+          if (r < t0) {
+            ok = false
+            break
+          }
+          if (r < t1) t1 = r
+        }
+      }
+    }
+    if (ok && t0 <= t1) return true
+  }
+  return false
+}
+
 /** Shortest walks from the square or a single junction. A front can be reached from either end of its segment. */
-export function walksFrom(square: P2[], ways: readonly Way[]) {
+export function walksFrom(square: P2[], ways: readonly Way[], openPlaces?: readonly { id: string; outline: P2[] }[]) {
   const nodes = graphOf(ways)
   const rim = [...square, square[0]!]
   const open = new Set<Node>()
@@ -144,13 +200,52 @@ export function walksFrom(square: P2[], ways: readonly Way[]) {
     open.delete(a!)
     for (const b of a!.next) visit(b, a!.far + distance(a!.at, b.at))
   }
+  const openFar = new Map<string, number>()
+  if (openPlaces?.length) {
+    openFar.set(openPlaces[0]!.id, 0)
+    for (const place of openPlaces.slice(1)) {
+      const placeRim = [...place.outline, place.outline[0]!]
+      let best = Infinity
+      for (const { id, line, wide } of ways) {
+        const route = routes.get(id)!
+        for (const [i, p] of line.entries()) {
+          if (pointInPolygon(p, place.outline) || nearestOn(placeRim, p).far <= wide / 2 + 0.001) {
+            const d = route.stops[i]!.node.far
+            if (d < best) best = d
+          }
+        }
+        for (const corner of place.outline) {
+          const near = nearestOn(line, corner)
+          if (near.far <= wide / 2 + 0.001) {
+            const pos = metresAt(route.line, route.lengths, near.at).at
+            const d = Math.min(...route.stops.map((stop) => stop.node.far + Math.abs(stop.at - pos)))
+            if (d < best) best = d
+          }
+        }
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1]!
+          const b = line[i]!
+          for (let j = 0; j < place.outline.length; j++) {
+            const hit = crossOf(a, b, place.outline[j]!, place.outline[(j + 1) % place.outline.length]!)
+            if (!hit) continue
+            const pos = route.lengths[i - 1]! + hit[0] * distance(a, b)
+            const d = Math.min(...route.stops.map((stop) => stop.node.far + Math.abs(stop.at - pos)))
+            if (d < best) best = d
+          }
+        }
+      }
+      openFar.set(place.id, best)
+    }
+  }
   const far = (plot: Plot) => {
     const { way, half } = plot
     if (!way) return 0
     const route = routes.get(way)
-    if (!route) return Infinity
-    const pos = metresAt(route.line, route.lengths, onPlan(plot, [0, -half[1]])).at
-    return Math.min(...route.stops.map((stop) => stop.node.far + Math.abs(stop.at - pos)))
+    if (route) {
+      const pos = metresAt(route.line, route.lengths, onPlan(plot, [0, -half[1]])).at
+      return Math.min(...route.stops.map((stop) => stop.node.far + Math.abs(stop.at - pos)))
+    }
+    return openFar.get(way) ?? Infinity
   }
   const apart = ways.filter(({ line }) => !Number.isFinite(nodes.get(keyOf(line[0]!))!.far))
   return { far, apart, nodes }

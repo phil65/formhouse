@@ -364,6 +364,28 @@ describe('is drawn', () => {
       }
   })
 
+  test('the bed fades with depth, red before blue, and ice stays opaque', async () => {
+    const winter = await grow({ ground: { kind: 'snow', size: 260 }, water: { river: true, lake: true } })
+    const built = buildScenery(winter, lib)
+    const meshes = meshesIn(built).filter(({ userData }) => userData.kind === 'water')
+    const colors = (id: string) => meshes.find((mesh) => mesh.name === id)!.geometry.getAttribute('color')
+    const river = colors('river')
+    let bank = 0
+    let deep = 0
+    for (let i = 1; i < river.count; i++) {
+      if (river.getW(i) < river.getW(bank)) bank = i
+      if (river.getW(i) > river.getW(deep)) deep = i
+    }
+    expect(river.getW(bank)).toBeLessThan(0.4)
+    expect(river.getW(deep)).toBeGreaterThan(0.8)
+    expect(river.getX(deep)).toBeLessThan(river.getY(deep))
+    expect(river.getY(deep)).toBeLessThan(river.getZ(deep))
+    expect(river.getZ(deep)).toBeLessThan(river.getZ(bank))
+    const ice = colors('lake')
+    expect(ice.array.every((value, i) => i % 4 !== 3 || value === 1)).toBe(true)
+    built.dispose()
+  })
+
   test('for a host with plain materials, too', () => {
     const plain = {
       get: (name: string) => Object.assign(new THREE.MeshBasicMaterial(), { name }),
@@ -399,9 +421,28 @@ test('a way that turns back where it is cut at the shore has no point twice', ()
   const sea = { into: ([x]: P2) => x - 80, cut: () => 0, water, bank: 26, clear: 9 }
   // The first look at which it is near enough is 20 cm behind the bend, on the point before it.
   const line: P2[] = [[-3.65, 0], [71.45, 0], [71.65, 0], [71.25, 0], [172, 0]] // prettier-ignore
-  const { way, jetty } = toShore({ id: 'broad', name: 'Broad', wide: 4, is: 'lane', line }, sea, [1, 0])
+  const { way, jetties } = toShore({ id: 'broad', name: 'Broad', wide: 4, is: 'lane', line }, sea, [1, 0])
   expect(way.line).toEqual([[-3.65, 0], [71.45, 0]]) // prettier-ignore
-  expect(jetty!.at.every(Number.isFinite)).toBe(true)
+  expect(jetties[0]!.at.every(Number.isFinite)).toBe(true)
+})
+
+test('a cut at the very last point keeps the full last leg', () => {
+  const water = { id: 'sea', kind: 'sea' as const, outline: [] }
+  const sea = { into: ([x]: P2) => x - 80, cut: () => 0, water, bank: 26, clear: 9 }
+  const line: P2[] = [[175, -90], [55, -40], [71.55, -40]] // prettier-ignore
+  const broad = { id: 'broad', name: 'Broad', wide: 4, line, through: true, is: 'lane' } as const
+  const { way, jetties } = toShore(broad, sea, [1, 0], true)
+  expect(way.line.slice(-2)).toEqual(line.slice(-2))
+  expect(jetties[0]!.at[0]).toBeGreaterThan(80)
+})
+
+test('cutting both ends preserves the bends in between, even a dip into the sea', () => {
+  const water = { id: 'sea', kind: 'sea' as const, outline: [] }
+  const sea = { into: ([x]: P2) => x - 80, cut: () => 0, water, bank: 26, clear: 9 }
+  const line: P2[] = [[172, -40], [0, -40], [90, 0], [0, 40], [172, 40]] // prettier-ignore
+  const broad = { id: 'broad', name: 'Broad', wide: 4, line, through: true, is: 'lane' } as const
+  const { way } = toShore(broad, sea, [1, 0], true)
+  expect(way.line).toEqual([[71.5, -40], ...line.slice(1, -1), [71.5, 40]]) // prettier-ignore
 })
 
 test('grown and built again it is as from scratch, also with other water', async () => {
