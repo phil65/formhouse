@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.40.0] - 2027-01-01
+
 - [`formhouse/geo`](docs/geo.md) no longer makes a gable of every roof the map doesn't name: one-storey buildings, garages and wide commercial buildings get a flat one, and all do where the named roofs are mostly flat or with `usualRoof: 'flat'`. `guessRoofs` is that step by itself, and `roof.guessed` says which ones are guesses. Flat roofs without a surface are gravel instead of tiles.
 - **Fixed**, [`formhouse/geo`](docs/geo.md): German LoD2 roof codes from 3400 on were read wrongly. Mixed roofs (5000) became barrel vaults, now their measured surfaces decide; mansard, tent, dome and vault are what they say.
 - **Fixed**, [`formhouse/geo`](docs/geo.md): no roof rises above its measured top (one sloping bay could make a building twice as high), and vaults are as high as measured.
