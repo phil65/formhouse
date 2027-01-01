@@ -14,7 +14,6 @@ import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { type Lettering, paintLettering } from './lettering.js'
 import { disposeModel, loadModel, type ModelDecoders } from './models.js'
-import { waterLight } from './scenery/water.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Field, Land, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
@@ -53,6 +52,22 @@ export function surfaceColor(surface: Surface): THREE.Color {
   const { name, tint } = splitSurface(surface)
   return (tint && parseColor(tint)) || new THREE.Color((TEXTURES[name] ?? FINISHES[name])?.tint ?? '#a9a9a9')
 }
+
+/** Schlick reflectance for air over water. Use the sky already sampled by the material, or the fill light without one. */
+const waterLight = `
+  float grazing = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+  float fresnel = mix(0.02037, 1.0, pow(grazing, 5.0));
+  #ifdef USE_ENVMAP
+    vec3 sky = radiance;
+  #else
+    vec3 sky = irradiance * RECIPROCAL_PI;
+  #endif
+  outgoingLight = reflectedLight.directSpecular + mix(totalDiffuse, 0.7 * sky, fresnel) + totalEmissiveRadiance;
+  #ifdef USE_COLOR_ALPHA
+    // Keep opacity outside the mix so a fully visible surface rounds as before.
+    diffuseColor.a = opacity * mix(vColor.a, 1.0, fresnel);
+  #endif
+  #include <opaque_fragment>`
 
 /** Multiplies the tint only where the texture's alpha says so, so mortar and joints keep their color. */
 class TintedMaterial extends THREE.MeshStandardMaterial {

@@ -10,19 +10,6 @@ import type { Materials } from '../types.js'
 /** Beyond this depth whole blocks of the bed can share a color. */
 const DEEP = 3.2
 
-/** Schlick reflectance for air over water. Use the sky already sampled by the material, or the fill light without one. */
-export const waterLight = `
-  float grazing = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
-  float fresnel = mix(0.02037, 1.0, pow(grazing, 5.0));
-  #ifdef USE_ENVMAP
-    vec3 sky = radiance;
-  #else
-    vec3 sky = irradiance * RECIPROCAL_PI;
-  #endif
-  outgoingLight = reflectedLight.directSpecular + mix(totalDiffuse, 0.7 * sky, fresnel);
-  diffuseColor.a = mix(diffuseColor.a, 1.0, fresnel);
-  #include <opaque_fragment>`
-
 /** So many cells of the ground a side are one where the water is deep all over. */
 const BLOCK = 4
 /** Before panes and after the ground with all that lies on it. */
