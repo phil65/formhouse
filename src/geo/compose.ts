@@ -3,7 +3,7 @@ import { innerPoint, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect } from '../house/schema.js'
 import { buildGeoHouse } from './house.js'
 import { cleanPolygon, dist, localToWgs84, pointsBounds, polygonArea, roundCm, wgs84ToLocal } from './project.js'
-import { absorbIntoShell } from './shell.js'
+import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
   GeoBuilding,
   GeoBuildingPart,
@@ -143,6 +143,7 @@ export function reprojectGeoScene(scene: GeoScene, targetOrigin: GeoOrigin): Geo
   const buildings: GeoBuilding[] = scene.buildings.map((b) => ({
     ...b,
     footprint: b.footprint.map(move),
+    ...(b.holes ? { holes: b.holes.map((h) => h.map(move)) } : {}),
     ...(b.ground !== undefined || dz !== 0 ? { ground: roundCm((b.ground ?? 0) + dz) } : {}),
     ...(b.parts
       ? {
@@ -752,13 +753,24 @@ export function importSingleHouse(
       : scene.buildings.findIndex((b) => b.id === buildingIdOrIndex)
   if (idx < 0 || idx >= scene.buildings.length) return undefined
 
-  const target = absorbIntoShell(scene.buildings[idx]!, scene.buildings)
-  const targetClean = cleanPolygon(target.footprint, 0.25, 0.04)
-  if (targetClean.length < 3) return undefined
+  const base = scene.buildings[idx]!
+  if (base.footprint.length < 3) return undefined
 
+  const candIdxs = shellAbsorptionPlan(scene.buildings, options).get(idx) ?? []
+  if (candIdxs.length) {
+    const merged = mergeAbsorbedBuilding(
+      base,
+      candIdxs.map((c) => scene.buildings[c]!),
+    )
+    const shell = buildGeoShell(merged, { index: 0, ways: scene.ways, options })
+    if (shell) return shell
+  }
+
+  const targetClean = cleanPolygon(base.footprint, 0.25, 0.04)
+  const targetRing = targetClean.length >= 3 ? targetClean : base.footprint
   const pad = options.neighborRadius ?? 40
-  const targetBounds = pointsBounds(targetClean)
-  const nearbyFootprints: P2[][] = [targetClean]
+  const targetBounds = pointsBounds(targetRing)
+  const nearbyFootprints: P2[][] = [targetRing]
   for (let i = 0; i < scene.buildings.length; i++) {
     if (i === idx) continue
     const other = scene.buildings[i]!
@@ -768,7 +780,7 @@ export function importSingleHouse(
     if (cleaned.length >= 3) nearbyFootprints.push(cleaned)
   }
 
-  return buildGeoHouse(target, {
+  return buildGeoHouse(base, {
     index: 0,
     allFootprints: nearbyFootprints,
     ways: scene.ways,

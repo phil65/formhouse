@@ -1044,4 +1044,52 @@ describe('CityJSON 2.0 import (transform, Solid, MultiSurface, BuildingParts, 3D
     expect(growth.style).toEqual([])
     expect(growth.grown?.houses.length).toBe(result.stats.placedInScenery)
   })
+
+  test('review #3: elevated LoD2 BuildingPart roof eaves and top are measured from building ground, not part ground', () => {
+    const vertices: [number, number, number][] = []
+    const geom = (z: number, top1: number, top2: number, fp: [number, number][]) => {
+      const poly = (vs: [number, number, number][]) => [vs.map((v) => vertices.push(v) - 1)]
+      return [
+        {
+          type: 'MultiSurface' as const,
+          lod: '2.2',
+          boundaries: [poly(fp.map(([x, y]) => [x, y, z])), poly(fp.map(([x, y], i) => [x, y, i < 2 ? top1 : top2]))],
+          semantics: { surfaces: [{ type: 'GroundSurface' }, { type: 'RoofSurface' }], values: [0, 1] },
+        },
+      ]
+    }
+    const cityDoc: CityJsonDocument = {
+      type: 'CityJSON',
+      version: '2.0',
+      vertices,
+      CityObjects: {
+        house: { type: 'Building', children: ['base', 'tower'] },
+        base: {
+          type: 'BuildingPart',
+          parents: ['house'],
+          geometry: geom(0, 20, 20, [
+            [-10, -10],
+            [10, -10],
+            [10, 10],
+            [-10, 10],
+          ]),
+        },
+        tower: {
+          type: 'BuildingPart',
+          parents: ['house'],
+          geometry: geom(20, 65, 70, [
+            [-8, -8],
+            [8, -8],
+            [8, 8],
+            [-8, 8],
+          ]),
+        },
+      },
+    }
+    const b = parseCityJson(cityDoc).buildings[0]!
+    const tower = b.parts!.find((p) => (p.minHeight ?? 0) === 20)!
+    expect(tower.height).toBe(70)
+    expect(tower.roof?.eaves).toBe(65)
+    expect(tower.roof?.top).toBe(70)
+  })
 })

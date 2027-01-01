@@ -1,5 +1,4 @@
-import { partBoxes, partsSize, turnedPart } from '../../house/catalog.js'
-import { area, groundFloor, innerPoint, pointInPolygon } from '../../house/plan.js'
+import { area, groundFloor, innerPoint, isShellHouse, pointInPolygon, shellPartPolys } from '../../house/plan.js'
 import { roofFootprint } from '../../house/roof.js'
 import type { House, P2 } from '../../house/schema.js'
 import { aheadOf, corners, meet, onPlan } from '../box.js'
@@ -199,95 +198,6 @@ function polysWithinMargin(
   return false
 }
 
-/** 2D counter-clockwise convex hull (Monotone Chain). */
-function convexHull2D(points: readonly P2[]): P2[] {
-  if (points.length < 3) return [...points]
-  const cross = (a: P2, b: P2, c: P2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  const lower: P2[] = []
-  for (const p of sorted) {
-    while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, p) <= 1e-6) lower.pop()
-    lower.push(p)
-  }
-  const upper: P2[] = []
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const p = sorted[i]!
-    while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, p) <= 1e-6) upper.pop()
-    upper.push(p)
-  }
-  lower.pop()
-  upper.pop()
-  return [...lower, ...upper]
-}
-
-/**
- * Plot-local 2D polygons of a shell house (one with no walls, rooms or roofs whose geometry lives in
- * outside custom objects). `groundOnly` keeps only parts touching ground level (falling back to the lowest parts).
- */
-function shellLocalPolys(house: House, groundOnly: boolean): P2[][] {
-  const items: { poly: P2[]; minZ: number }[] = []
-  for (const object of house.objects) {
-    if (object.floor !== undefined || object.type !== 'custom' || !object.parts?.length) continue
-    const natural = partsSize(object.parts)
-    const [sx, sy] = object.size ? [object.size[0] / natural[0], object.size[1] / natural[1]] : [1, 1]
-    const [oc, os] = towards(object.rotation)
-    const toPlot = ([x, y]: P2): P2 => [
-      object.position[0] + x * sx * oc - y * sy * os,
-      object.position[1] + x * sx * os + y * sy * oc,
-    ]
-    const lift = object.lift ?? 0
-    for (const part of object.parts) {
-      // Skip thin vertical facade panes (windows) so clearance and footprints track solid building masses.
-      if (part.shape === 'outline' && !part.flat) continue
-      if (
-        part.shape === 'box' &&
-        part.size &&
-        Math.min(part.size[0], part.size[1]) < 0.25 &&
-        (part.at?.[2] ?? 0) + lift > 0.2
-      ) {
-        continue
-      }
-      if (
-        part.shape === 'outline' &&
-        part.flat &&
-        part.outline &&
-        part.outline.length >= 3 &&
-        !part.repeat &&
-        !part.mirror &&
-        (part.rotate === undefined || typeof part.rotate === 'number')
-      ) {
-        const [pc, ps] = towards(part.rotate ?? 0)
-        const [ax, ay, az] = part.at ?? [0, 0, 0]
-        const poly = part.outline.map(([x, y]): P2 => toPlot([ax + x * pc - y * ps, ay + x * ps + y * pc]))
-        if (Math.abs(area(poly)) >= 0.2) items.push({ poly, minZ: az + lift })
-        continue
-      }
-      if (part.shape === 'hull' && part.points && part.points.length >= 4 && !part.repeat && !part.mirror) {
-        const pts = part.points.map((p) => turnedPart(part, p))
-        const minZ = Math.min(...pts.map((p) => p[2])) + lift
-        const hull = convexHull2D(pts.map(([x, y]): P2 => [x, y])).map(toPlot)
-        if (hull.length >= 3 && Math.abs(area(hull)) >= 0.2) items.push({ poly: hull, minZ })
-        continue
-      }
-      for (const { min, max } of partBoxes(part)) {
-        const poly: P2[] = [
-          [min[0], min[1]],
-          [max[0], min[1]],
-          [max[0], max[1]],
-          [min[0], max[1]],
-        ].map((p) => toPlot(p as P2))
-        if (Math.abs(area(poly)) >= 0.2) items.push({ poly, minZ: min[2] + lift })
-      }
-    }
-  }
-  if (!items.length) return []
-  if (!groundOnly) return items.map((item) => item.poly)
-  const ground = items.filter((item) => item.minZ <= 1.0)
-  if (ground.length) return ground.map((item) => item.poly)
-  const lowest = Math.min(...items.map((item) => item.minZ))
-  return items.filter((item) => item.minZ <= lowest + 1.0).map((item) => item.poly)
-}
-
 /**
  * Full world-space envelope of an `inPlot` house: every floor's exterior walls (expanded by `thickness / 2`),
  * every floor's rooms, and every roof rect (expanded by `overhang`), plus whether all geometry stays within the plot box.
@@ -345,8 +255,8 @@ export function houseWorldEnvelope(plot: Box, house: House): { polys: P2[][]; in
     ])
   }
 
-  if (!polys.length) {
-    for (const poly of shellLocalPolys(house, false)) addLocalPoly(poly)
+  if (!polys.length && isShellHouse(house)) {
+    for (const poly of shellPartPolys(house, false)) addLocalPoly(poly)
   }
 
   return { polys, insidePlot }
@@ -380,8 +290,8 @@ export function houseGroundFootprint(plot: Box, house: House): P2[][] {
       ),
     )
   }
-  if (!polys.length && !house.roofs.length && house.floors.every((f) => !f.walls.length && !f.rooms.length)) {
-    for (const poly of shellLocalPolys(house, true)) polys.push(ccw(poly.map(toWorld)))
+  if (!polys.length && isShellHouse(house)) {
+    for (const poly of shellPartPolys(house, true)) polys.push(ccw(poly.map(toWorld)))
   }
   return polys
 }

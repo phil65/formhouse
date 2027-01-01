@@ -2,6 +2,7 @@
  * German Open LoD2 importer (CityGML 1.0/2.0 XML + CityJSON 1.x/2.0) with 3D roof plane analysis
  * and pure German state open-data tile helpers. Zero network, zero filesystem, zero external dependencies.
  */
+import { convexHull2D } from '../house/plan.js'
 import type { P2, Roof, Surface } from '../house/schema.js'
 import {
   clamp,
@@ -1678,29 +1679,9 @@ function extractFootprint2d(b: RawBuildingData): P2[] {
     for (const ring of b.wallSurfaces) {
       for (const p of ring) pts.push([p[0], p[1]])
     }
-    return convexHull2d(pts)
+    return cleanPolygon(convexHull2D(pts), 0.1, 0.02)
   }
   return []
-}
-
-function convexHull2d(points: readonly P2[]): P2[] {
-  const pts = [...points].sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]))
-  if (pts.length < 3) return []
-  const cross = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-  const lower: P2[] = []
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, p) <= 0) lower.pop()
-    lower.push(p)
-  }
-  const upper: P2[] = []
-  for (let i = pts.length - 1; i >= 0; i--) {
-    const p = pts[i]!
-    while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, p) <= 0) upper.pop()
-    upper.push(p)
-  }
-  lower.pop()
-  upper.pop()
-  return cleanPolygon([...lower, ...upper], 0.1, 0.02)
 }
 
 function resolveRoofTypeHint(raw?: string): Roof['type'] | undefined {
@@ -1823,7 +1804,7 @@ function convertRawBuildingsToScene(
       if (fp.length < 3) continue
       partFootprints.push(fp)
       const partHint = resolveRoofTypeHint(part.roofTypeRaw) ?? parentRoofHint
-      const partRoofAnalysis = analyzeRoofSurfaces(part.roofSurfaces, partGroundZ, partHint, defaultRoofSurface)
+      const partRoofAnalysis = analyzeRoofSurfaces(part.roofSurfaces, groundZ, partHint, defaultRoofSurface)
       const partRoof: GeoRoofSpec | undefined =
         partRoofAnalysis?.roof ??
         (partHint ? { type: partHint, ...(defaultRoofSurface ? { surface: defaultRoofSurface } : {}) } : undefined)

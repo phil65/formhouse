@@ -1468,4 +1468,23 @@ describe('Public transport, surface railways and urban POIs', () => {
     expect(byId.get('node-5014')?.kind).toBe('bus_stop')
     expect(byId.size).toBe(8)
   })
+
+  test('review #7: roof:shape=cone keeps regular roof type gable as on main while setting shape="cone" for shells', () => {
+    const data: OverpassResponse = {
+      elements: [
+        {
+          type: 'way',
+          id: 9001,
+          geometry: rectGeom(0, 0, 10, 8),
+          tags: { building: 'yes', height: '12', 'roof:shape': 'cone', 'roof:height': '4' },
+        },
+      ],
+    }
+    const scene = parseOverpass(data, { origin: ORIGIN })
+    const b = scene.buildings[0]!
+    expect(b.roof?.type).toBe('gable')
+    expect(b.roof?.shape).toBe('cone')
+    expect(b.roof?.eaves).toBe(8)
+    expect(b.roof?.top).toBe(12)
+  })
 })

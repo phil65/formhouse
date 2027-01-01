@@ -226,6 +226,32 @@ export function cleanPolygon(points: readonly P2[], minEdge = 0.12, collinearTol
   return ensureCcw(ring)
 }
 
+/** True when a 2D polygon has at least 3 non-degenerate edges, area > 0.1 m², and no self-crossing edges. */
+export function isSimplePolygon(outline: readonly P2[]): boolean {
+  const n = outline.length
+  if (n < 3 || Math.abs(polygonArea(outline)) <= 0.1) return false
+  const cross = (a: P2, b: P2, c: P2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  const touches = (a: P2, b: P2, p: P2, q: P2): boolean => {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+    const [ex, ey] = [q[0] - p[0], q[1] - p[1]]
+    const denom = dx * ey - dy * ex
+    if (Math.abs(denom) < 1e-12) return false
+    const t = ((p[0] - a[0]) * ey - (p[1] - a[1]) * ex) / denom
+    const u = ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / denom
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 && Math.abs(cross(a, b, p)) + Math.abs(cross(a, b, q)) > 1e-12
+  }
+  for (let i = 0; i < n; i++) {
+    const a = outline[i]!
+    const b = outline[(i + 1) % n]!
+    if (dist(a, b) <= 0.01) return false
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue
+      if (touches(a, b, outline[j]!, outline[(j + 1) % n]!)) return false
+    }
+  }
+  return true
+}
+
 /** Axis-aligned bounding box [west, south, east, north] of 2D points. */
 export function pointsBounds(points: readonly P2[]): Rect {
   let w = Infinity
@@ -537,9 +563,6 @@ export function mapRoofType(raw?: string): Roof['type'] | undefined {
     case 'half_hipped':
     case 'side_hipped':
     case 'pyramidal':
-    case 'cone':
-    case 'conical':
-    case 'kegeldach':
     case 'walmdach':
     case 'krueppelwalmdach':
     case 'zeltdach':

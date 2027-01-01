@@ -65,6 +65,8 @@ export interface GeoBuilding {
   name?: string
   /** Outer footprint ring in local metres [east, north]. */
   footprint: P2[]
+  /** Optional interior courtyard holes in local metres [east, north] (from multipolygon inner rings). */
+  holes?: P2[][]
   /** Ground elevation above the scene's origin elevation, in metres. Default 0. */
   ground?: number
   /** Total height from ground to roof top, in metres. */
@@ -249,6 +251,7 @@ export interface GeoImportStats {
   importedHouses: number
   placedInScenery: number
   skippedBuildings: number
+  absorbedBuildings: number
   sourceWays: number
   importedWays: number
   openSpaces: number

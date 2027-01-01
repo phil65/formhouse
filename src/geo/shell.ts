@@ -3,34 +3,48 @@
  * a valid roomless House whose custom object carries extruded outlines, roof shapes and repeated facade openings.
  */
 import { hullOf } from '../house/hull.js'
-import { innerPoint, pointInPolygon } from '../house/plan.js'
-import type { House, P2, P3, Part, Rect, Repeat, Surface } from '../house/schema.js'
-import { classifyBuildingUse, dominantAngle, type FacadeArchetype, pickFrontRotation } from './house.js'
+import { pointInPolygon } from '../house/plan.js'
+import type { House, P2, P3, Part, Repeat, Surface } from '../house/schema.js'
+import { LONGEST_PART } from '../house/shapes.js'
 import {
-  clamp,
-  dist,
-  normalizeAngle,
-  pointsBounds,
-  polygonArea,
-  roundCm,
-  slugId,
-  stripClosingPoint,
-} from './project.js'
+  classifyBuildingUse,
+  cleanWorldRing,
+  clipConvexHalfPlane,
+  closestOnSegment,
+  cross2,
+  decomposeConvex,
+  dedupRing,
+  dominantAngle,
+  type FacadeArchetype,
+  interiorSample,
+  isConvexEnough,
+  type Obb,
+  obbOfRing,
+  overlapFraction,
+  pickFrontRotation,
+  ringCentroid,
+  rotatePoint,
+  simplifyRing,
+  weightedRoofSurface,
+} from './geom.js'
+import { clamp, dist, normalizeAngle, pointsBounds, polygonArea, roundCm, slugId } from './project.js'
 import type { GeoBuilding, GeoBuildingPart, GeoRoofSpec, GeoWay, ImportedHouse, ImportOptions } from './types.js'
 
 const DEG = Math.PI / 180
 const RAD = 180 / Math.PI
-/** Maximum eaves/floor elevation in the House schema (60 m; house.ts clamps eaves to 58 m). */
+/** Maximum eaves/elevation and storey count in the House format (house.ts clamps eaves to 58 m, floors to 18). */
 const MAX_HOUSE_EAVES = 58
-const MAX_HOUSE_TOP = 60
+const MAX_HOUSE_STOREYS = 18
 /** Maximum roof pitch in the House schema (75°). */
 const MAX_HOUSE_PITCH_TAN = Math.tan(75 * DEG)
-/** Safe limits inside SHAPES.part (200 outline/hull points, 400 m coordinates/extents). */
+/** Ignore tiny stray parts (under 1.5 m²) when deciding whether a building must be a shell. */
+const MIN_SIGNIFICANT_AREA = 1.5
 const MAX_RING_CORNERS = 190
 const MAX_HULL_RING = 95
-const MAX_PART_COORD = 395
-/** Stay comfortably below fit.ts's MOST = 1500 expanded parts cap. */
-const MAX_SHELL_EXPANDED = 1200
+const MAX_PART_COORD = LONGEST_PART
+/** Keep total expanded parts strictly below fit.ts's MOST = 1500 cap. */
+const MAX_SHELL_STRUCTURAL = 1400
+const MAX_SHELL_WINDOW_BUDGET = 1200
 
 const ONION_PROFILE: P2[] = [
   [0.86, 0],
@@ -46,149 +60,190 @@ const ONION_PROFILE: P2[] = [
 const clampCoord = (n: number): number => roundCm(clamp(n, -MAX_PART_COORD, MAX_PART_COORD))
 const clampExtent = (n: number): number => roundCm(clamp(n, 0.01, MAX_PART_COORD))
 
-function rotatePoint([x, y]: P2, angleDeg: number): P2 {
-  const rad = angleDeg * DEG
-  const c = Math.cos(rad)
-  const s = Math.sin(rad)
-  return [x * c - y * s, x * s + y * c]
-}
-
-function ringCentroid(ring: readonly P2[]): P2 {
-  let sx = 0
-  let sy = 0
-  for (const p of ring) {
-    sx += p[0]
-    sy += p[1]
+/** Clean, clamp and simplify an already-localized ring to at most `maxCorners` vertices. */
+function prepareLocalRing(raw: readonly P2[], maxCorners = MAX_RING_CORNERS): P2[] {
+  const dedup = dedupRing(raw.map(([x, y]): P2 => [clampCoord(x), clampCoord(y)]))
+  if (dedup.length < 3) return []
+  let tol = 0.08
+  let ring = simplifyRing(dedup, tol)
+  while (ring.length > maxCorners && tol < 50) {
+    tol *= 1.5
+    ring = simplifyRing(dedup, tol)
   }
-  const n = ring.length || 1
-  return [sx / n, sy / n]
+  if (ring.length > maxCorners) ring = ring.slice(0, maxCorners)
+  if (polygonArea(ring) < 0) ring.reverse()
+  return ring.length >= 3 && Math.abs(polygonArea(ring)) > 0.2 ? ring : []
 }
 
-function interiorSample(ring: P2[]): P2 {
-  const c = ringCentroid(ring)
-  return pointInPolygon(c, ring) ? c : innerPoint(ring)
+interface WorldPart {
+  part: GeoBuildingPart
+  ring: P2[]
+  area: number
+  from: number
+  to: number
 }
 
-interface Obb {
-  center: P2
-  width: number
-  depth: number
-  angleDeg: number
+interface PreparedBuilding {
+  parentRing: P2[]
+  parentArea: number
+  parentTop?: number
+  parts: WorldPart[]
 }
 
-/** Minimum-area oriented bounding box of a 2D ring. */
-function obbOfRing(ring: readonly P2[], preferredAngle?: number): Obb {
-  const candidates: number[] = []
-  if (preferredAngle !== undefined && Number.isFinite(preferredAngle)) candidates.push(preferredAngle)
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!
-    const b = ring[(i + 1) % ring.length]!
-    if (dist(a, b) < 0.05) continue
-    candidates.push(Math.atan2(b[1] - a[1], b[0] - a[0]) * RAD)
-  }
-  if (!candidates.length) {
+/** Clean parent & part rings, drop unusable/far/heightless-floating parts, and resolve heights using `storeyH`. */
+function prepareWorldParts(building: GeoBuilding, storeyH: number): PreparedBuilding | undefined {
+  const parentRing = cleanWorldRing(building.footprint)
+  if (parentRing.length < 3) return undefined
+  const parentArea = Math.abs(polygonArea(parentRing))
+  const [pw, ps, pe, pn] = pointsBounds(parentRing)
+  const parentTop =
+    building.height ?? building.roof?.top ?? (building.floors ? roundCm(building.floors * storeyH) : undefined)
+
+  const parts: WorldPart[] = []
+  for (const part of building.parts ?? []) {
+    const ring = cleanWorldRing(part.footprint)
+    if (ring.length < 3) continue
     const [w, s, e, n] = pointsBounds(ring)
-    return {
-      center: [(w + e) / 2, (s + n) / 2],
-      width: Math.max(0.05, e - w),
-      depth: Math.max(0.05, n - s),
-      angleDeg: 0,
+    if (Math.max(Math.max(pe, e) - Math.min(pw, w), Math.max(pn, n) - Math.min(ps, s)) > 390) continue
+    const area = Math.abs(polygonArea(ring))
+    const from = roundCm(clamp(part.minHeight ?? 0, 0, MAX_PART_COORD - 0.5))
+
+    let rawTop = part.height ?? part.roof?.top
+    if (rawTop === undefined && part.floors !== undefined && part.floors >= 1) {
+      rawTop = roundCm(from + part.floors * storeyH)
     }
-  }
-  let bestAngle = candidates[0]!
-  let bestArea = Infinity
-  let bestBounds: Rect = [0, 0, 1, 1]
-  for (const angle of candidates) {
-    const rot = ring.map((p) => rotatePoint(p, -angle))
-    const b = pointsBounds(rot)
-    const a = (b[2] - b[0]) * (b[3] - b[1])
-    if (a < bestArea - 1e-4) {
-      bestArea = a
-      bestAngle = angle
-      bestBounds = b
+    if (rawTop === undefined && part.roof?.eaves !== undefined && part.roof.eaves > from + 0.3) {
+      rawTop = part.roof.eaves
     }
+    if (rawTop === undefined) {
+      if (from > 0.05) {
+        // Elevated part without height needs a credible parent top above its base; otherwise drop it.
+        if (parentTop !== undefined && parentTop > from + 0.3 && area >= 0.1 * parentArea) rawTop = parentTop
+        else continue
+      } else {
+        // Only substantial ground parts inherit parent height; small untagged details never become parent-tall spikes.
+        rawTop = parentTop !== undefined && area >= 0.5 * parentArea ? parentTop : Math.min(parentTop ?? 6, 6)
+      }
+    }
+    if (rawTop <= from + 0.05) continue
+    const to = roundCm(clamp(Math.max(rawTop, from + 0.3), from + 0.3, MAX_PART_COORD))
+    parts.push({ part, ring, area, from, to })
   }
-  const [w, s, e, n] = bestBounds
-  const center = rotatePoint([(w + e) / 2, (s + n) / 2], bestAngle)
-  return {
-    center,
-    width: Math.max(0.05, e - w),
-    depth: Math.max(0.05, n - s),
-    angleDeg: normalizeAngle(bestAngle),
+  return { parentRing, parentArea, ...(parentTop !== undefined ? { parentTop } : {}), parts }
+}
+
+function effectiveEaves(
+  eaves: number | undefined,
+  top: number | undefined,
+  floors: number | undefined,
+  roof: GeoRoofSpec | undefined,
+  storeyH: number,
+  from = 0,
+): number {
+  if (eaves !== undefined) return eaves
+  if (!roof || roof.type === 'flat') return top ?? (floors ? from + floors * storeyH : 0)
+  if (top !== undefined) return top - clamp(top * 0.28, 1.2, 4.5)
+  return floors ? from + floors * storeyH : 0
+}
+
+function roofRunFor(ring: readonly P2[], roof: GeoRoofSpec): number {
+  const projectSpan = (dir: P2): number => {
+    let lo = Infinity
+    let hi = -Infinity
+    for (const [x, y] of ring) {
+      const v = x * dir[0] + y * dir[1]
+      if (v < lo) lo = v
+      if (v > hi) hi = v
+    }
+    return Math.max(0.05, hi - lo)
   }
+  if (roof.type === 'shed' && roof.fallAngle !== undefined && Number.isFinite(roof.fallAngle)) {
+    const a = roof.fallAngle * DEG
+    return projectSpan([Math.sin(a), -Math.cos(a)])
+  }
+  if (
+    roof.type !== 'shed' &&
+    roof.ridgeAngle !== undefined &&
+    Number.isFinite(roof.ridgeAngle) &&
+    roof.shape !== 'cone' &&
+    roof.shape !== 'pyramidal' &&
+    roof.shape !== 'dome' &&
+    roof.shape !== 'onion'
+  ) {
+    const a = roof.ridgeAngle * DEG
+    return projectSpan([-Math.sin(a), Math.cos(a)]) / 2
+  }
+  const obb = obbOfRing(ring)
+  const span = Math.min(obb.width, obb.depth)
+  return roof.type === 'shed' ? span : span / 2
 }
 
 /**
- * Decide from building geometry and part metadata alone whether a building cannot be represented
+ * Decide from usable building geometry and part metadata whether a building cannot be represented
  * by the storey-and-roof House format and should be built as a shell instead.
- *
- * A building without `parts` always stays a regular house. With `parts`, it becomes a shell when:
- * 1. Any part exceeds the House format's 60 m height / 58 m eaves / elevation limit.
- * 2. Any significant part (area >= 4 m², roof rise >= 3 m) has a roof steeper than the format's 75° pitch limit.
- * 3. The building has no storey count of its own and its non-storey parts stack three or more tiers high
- *    (e.g. drum -> dome -> lantern, tower -> belfry -> spire).
  */
-export function shellReason(building: GeoBuilding): string | undefined {
-  const parts = building.parts
-  if (!parts?.length) return undefined
+export function shellReason(building: GeoBuilding, options?: Pick<ImportOptions, 'storeyHeight'>): string | undefined {
+  if (!building.parts?.length) return undefined
+  const storeyH = clamp(options?.storeyHeight ?? 3.0, 2.4, 4.5)
+  const prep = prepareWorldParts(building, storeyH)
+  if (!prep || !prep.parts.length) return undefined
+  const totalPartArea = prep.parts.reduce((s, p) => s + p.area, 0)
+  if (totalPartArea < MIN_SIGNIFICANT_AREA) return undefined
 
-  // 1. Height / eaves beyond the storey format's 60 m ceiling.
+  // 1. Eaves, elevated base, or storey count beyond the House format's limits (pitched roof tops above 60 m stay houses).
+  const bEaves = effectiveEaves(
+    building.eaves ?? building.roof?.eaves,
+    building.height ?? building.roof?.top,
+    building.floors,
+    building.roof,
+    storeyH,
+  )
   if (
-    (building.height ?? 0) > MAX_HOUSE_TOP ||
-    (building.eaves ?? 0) > MAX_HOUSE_EAVES ||
-    (building.roof?.eaves ?? 0) > MAX_HOUSE_EAVES
+    bEaves > MAX_HOUSE_EAVES ||
+    (building.eaves === undefined && building.roof?.eaves === undefined && (building.floors ?? 0) > MAX_HOUSE_STOREYS)
   ) {
     return 'exceeds storey height limit'
   }
-  for (const p of parts) {
-    const top = p.height ?? p.roof?.top ?? 0
-    const eaves = p.roof?.eaves ?? (p.roof?.type === 'flat' ? p.height : undefined) ?? 0
-    const minH = p.minHeight ?? 0
-    if (top > MAX_HOUSE_TOP || eaves > MAX_HOUSE_EAVES || minH > MAX_HOUSE_EAVES) {
+  const sig = prep.parts.filter((p) => p.area >= MIN_SIGNIFICANT_AREA)
+  if (!sig.length) return undefined
+  for (const p of sig) {
+    const pEaves = effectiveEaves(p.part.roof?.eaves, p.to, p.part.floors, p.part.roof, storeyH, p.from)
+    if (
+      pEaves > MAX_HOUSE_EAVES ||
+      p.from > MAX_HOUSE_EAVES ||
+      (p.part.roof?.eaves === undefined && (p.part.floors ?? 0) > MAX_HOUSE_STOREYS)
+    ) {
       return 'exceeds storey height limit'
     }
   }
 
-  // 2. Roof steeper than the House format's 75° pitch limit by more than 2 m of height.
-  for (const p of parts) {
-    if (!p.roof || p.roof.type === 'flat' || p.footprint.length < 3) continue
-    const top = p.height ?? p.roof.top
-    const eaves = p.roof.eaves
-    if (top === undefined || eaves === undefined) continue
-    const rise = top - eaves
+  // 2. Roof steeper than the House format's 75° pitch limit by more than 0.5 m of rise.
+  for (const p of sig) {
+    const roof = p.part.roof
+    if (!roof || roof.type === 'flat' || roof.eaves === undefined || p.area < 4) continue
+    const rise = p.to - roof.eaves
     if (rise < 3) continue
-    if (Math.abs(polygonArea(p.footprint)) < 4) continue
-    const obb = obbOfRing(p.footprint)
-    const span = Math.min(obb.width, obb.depth)
-    const run = p.roof.type === 'shed' ? span : span / 2
-    if (rise - run * MAX_HOUSE_PITCH_TAN > 2) {
-      return 'roof steeper than 75°'
-    }
+    if (rise - roofRunFor(p.ring, roof) * MAX_HOUSE_PITCH_TAN > 0.5) return 'roof steeper than 75°'
   }
 
-  // 3. Three or more vertically stacked tiers of parts without storey counts.
+  // 3. Three or more vertically stacked tiers standing on top of each other without building storey counts.
   if (building.floors === undefined) {
-    const valid = parts.filter((p) => p.footprint.length >= 3)
-    const order = valid.map((_, i) => i).sort((a, b) => (valid[a]!.minHeight ?? 0) - (valid[b]!.minHeight ?? 0))
-    const tiers = valid.map(() => 1)
-    const samples = valid.map((p) => interiorSample(p.footprint))
+    const order = sig.map((_, i) => i).sort((a, b) => sig[a]!.from - sig[b]!.from)
+    const tiers = sig.map(() => 1)
+    const samples = sig.map((p) => interiorSample(p.ring))
     for (const i of order) {
-      const a = valid[i]!
-      if (a.floors !== undefined) continue
-      const minA = a.minHeight ?? 0
-      if (minA < 1.5) continue
+      const a = sig[i]!
+      if (a.from < 1.5) continue
       const sampleA = samples[i]!
       for (const j of order) {
         if (i === j) continue
-        const b = valid[j]!
-        const minB = b.minHeight ?? 0
-        const topB = b.height ?? b.roof?.top ?? 0
-        if (topB <= minB + 0.5) continue
-        if (minA >= minB + 1.5 && minA <= topB + 1.5 && pointInPolygon(sampleA, b.footprint)) {
-          if (tiers[j]! === 1 || b.floors === undefined) {
-            tiers[i] = Math.max(tiers[i]!, tiers[j]! + 1)
-            if (tiers[i]! >= 3) return 'stacked non-storey parts'
-          }
+        const b = sig[j]!
+        const bEaves = Math.min(b.part.roof?.eaves ?? b.to, b.to)
+        if (a.from < b.from + 1.5 || a.from < bEaves - 1.5 || a.from > b.to + 1.5 || a.to <= b.to + 0.5) continue
+        if (a.part.floors !== undefined && (b.part.floors !== undefined || tiers[j]! < 2)) continue
+        if (pointInPolygon(sampleA, b.ring)) {
+          tiers[i] = Math.max(tiers[i]!, tiers[j]! + 1)
+          if (tiers[i]! >= 3) return 'stacked non-storey parts'
         }
       }
     }
@@ -198,49 +253,45 @@ export function shellReason(building: GeoBuilding): string | undefined {
 }
 
 /** True when `building` cannot be represented as a storeyed house and should become a shell. */
-export function shouldBeShell(building: GeoBuilding): boolean {
-  return shellReason(building) !== undefined
+export function shouldBeShell(building: GeoBuilding, options?: Pick<ImportOptions, 'storeyHeight'>): boolean {
+  return shellReason(building, options) !== undefined
 }
 
-/** Fraction of `inner`'s interior area lying inside `outer` (0 when two footprints only touch). */
-function interiorOverlapFraction(inner: P2[], outer: P2[]): number {
-  if (inner.length < 3 || outer.length < 3) return 0
-  const [w, s, e, n] = pointsBounds(inner)
-  const [ow, os, oe, on] = pointsBounds(outer)
-  if (e <= ow || w >= oe || n <= os || s >= on) return 0
-  const steps = 16
-  const dx = (e - w) / steps
-  const dy = (n - s) / steps
-  if (dx < 1e-4 || dy < 1e-4) return 0
-  let inInner = 0
-  let inBoth = 0
-  for (let ix = 0; ix < steps; ix++) {
-    const x = w + (ix + 0.5) * dx
-    for (let iy = 0; iy < steps; iy++) {
-      const y = s + (iy + 0.5) * dy
-      const pt: P2 = [x, y]
-      if (!pointInPolygon(pt, inner)) continue
-      inInner++
-      if (pointInPolygon(pt, outer)) inBoth++
-    }
+function rebaseRoof(roof: GeoRoofSpec | undefined, dz: number, minH: number): GeoRoofSpec | undefined {
+  if (!roof) return undefined
+  if (dz === 0) return { ...roof }
+  return {
+    ...roof,
+    ...(roof.eaves !== undefined ? { eaves: roundCm(Math.max(minH, roof.eaves + dz)) } : {}),
+    ...(roof.top !== undefined ? { top: roundCm(Math.max(minH + 0.3, roof.top + dz)) } : {}),
   }
-  return inInner > 0 ? inBoth / inInner : 0
 }
 
-/** Convert a contained building into parts so it can be merged into its enclosing shell. */
-function buildingAsParts(b: GeoBuilding): GeoBuildingPart[] {
+/** Convert a contained building into parts rebased to its enclosing host's ground level (`dz = cand.ground - host.ground`). */
+function buildingAsParts(b: GeoBuilding, dz = 0): GeoBuildingPart[] {
   if (b.parts?.length) {
-    return b.parts.map((part) => ({
-      ...part,
-      wallSurface: part.wallSurface ?? b.wallSurface,
-      roofSurface: part.roofSurface ?? b.roofSurface,
-    }))
+    return b.parts.map((part) => {
+      const minH = roundCm(Math.max(0, (part.minHeight ?? 0) + dz))
+      const roof = rebaseRoof(part.roof, dz, minH)
+      return {
+        ...part,
+        ...(minH > 0 ? { minHeight: minH } : {}),
+        ...(part.height !== undefined ? { height: roundCm(Math.max(minH + 0.3, part.height + dz)) } : {}),
+        ...(roof ? { roof } : {}),
+        wallSurface: part.wallSurface ?? b.wallSurface,
+        roofSurface: part.roofSurface ?? b.roofSurface,
+      }
+    })
   }
-  const roof: GeoRoofSpec | undefined = b.roof ?? (b.eaves !== undefined ? { type: 'flat', eaves: b.eaves } : undefined)
+  const minH = roundCm(Math.max(0, dz))
+  const rawRoof: GeoRoofSpec | undefined =
+    b.roof ?? (b.eaves !== undefined ? { type: 'flat', eaves: b.eaves } : undefined)
+  const roof = rebaseRoof(rawRoof, dz, minH)
   return [
     {
       footprint: b.footprint,
-      ...(b.height !== undefined ? { height: b.height } : {}),
+      ...(minH > 0 ? { minHeight: minH } : {}),
+      ...(b.height !== undefined ? { height: roundCm(Math.max(minH + 0.3, b.height + dz)) } : {}),
       ...(b.floors !== undefined ? { floors: b.floors } : {}),
       ...(roof ? { roof } : {}),
       ...(b.wallSurface ? { wallSurface: b.wallSurface } : {}),
@@ -250,273 +301,103 @@ function buildingAsParts(b: GeoBuilding): GeoBuildingPart[] {
 }
 
 /**
- * Fold any building lying mostly (>= 50% interior area) inside a larger shell's outline into that shell's parts.
- * Two buildings that merely touch along a boundary have 0% interior overlap and stay separate.
+ * Compute a deterministic single-owner absorption map (`hostIdx -> candidate indices[]`), independent of input order.
+ * Only candidates with a strict majority (> 50%) of their area inside a larger shell host (excluding courtyard holes)
+ * are assigned to their single best owner.
  */
-export function absorbContainedBuildings(buildings: readonly GeoBuilding[]): {
-  buildings: GeoBuilding[]
-  absorbed: Set<number>
-} {
-  const areas = buildings.map((b) => (b.footprint.length >= 3 ? Math.abs(polygonArea(b.footprint)) : 0))
-  const shellIndices = buildings
-    .map((b, i) => ({ i, area: areas[i]!, shell: shouldBeShell(b) }))
-    .filter((entry) => entry.shell && entry.area > 0)
-    .sort((a, b) => b.area - a.area)
+export function shellAbsorptionPlan(
+  buildings: readonly GeoBuilding[],
+  options?: Pick<ImportOptions, 'storeyHeight'>,
+): Map<number, number[]> {
+  const rings = buildings.map((b) => cleanWorldRing(b.footprint))
+  const areas = rings.map((r) => (r.length >= 3 ? Math.abs(polygonArea(r)) : 0))
+  const shellHosts = buildings
+    .map((b, i) => ({ i, area: areas[i]!, id: b.id, shell: areas[i]! > 0 && shouldBeShell(b, options) }))
+    .filter((entry) => entry.shell)
+    .sort((a, b) => b.area - a.area || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
+  const plan = new Map<number, number[]>()
+  if (!shellHosts.length) return plan
+
+  // First exclude shell hosts that are themselves strictly contained inside a larger shell host.
+  const absorbedHosts = new Set<number>()
+  for (let a = 0; a < shellHosts.length; a++) {
+    const host = shellHosts[a]!
+    if (absorbedHosts.has(host.i)) continue
+    for (let b = a + 1; b < shellHosts.length; b++) {
+      const inner = shellHosts[b]!
+      if (absorbedHosts.has(inner.i) || inner.area >= host.area) continue
+      if (overlapFraction(rings[inner.i]!, rings[host.i]!, buildings[host.i]!.holes) > 0.5 + 1e-6) {
+        absorbedHosts.add(inner.i)
+      }
+    }
+  }
+  const topHosts = shellHosts.filter((h) => !absorbedHosts.has(h.i))
+
+  for (let j = 0; j < buildings.length; j++) {
+    const candArea = areas[j]!
+    if (candArea <= 0) continue
+    let bestHost = -1
+    let bestFrac = 0.5 + 1e-6
+    let bestArea = -1
+    let bestId = ''
+    for (const host of topHosts) {
+      if (host.i === j || candArea >= host.area) continue
+      const frac = overlapFraction(rings[j]!, rings[host.i]!, buildings[host.i]!.holes)
+      if (frac <= 0.5 + 1e-6) continue
+      const better =
+        frac > bestFrac + 1e-6 ||
+        (Math.abs(frac - bestFrac) <= 1e-6 &&
+          (host.area > bestArea + 1e-4 || (Math.abs(host.area - bestArea) <= 1e-4 && host.id < bestId)))
+      if (better) {
+        bestHost = host.i
+        bestFrac = frac
+        bestArea = host.area
+        bestId = host.id
+      }
+    }
+    if (bestHost >= 0) {
+      const list = plan.get(bestHost)
+      if (list) list.push(j)
+      else plan.set(bestHost, [j])
+    }
+  }
+  return plan
+}
+
+/** Merge `candidates` into `host`, rebasing heights only when both carry explicit source grounds. */
+export function mergeAbsorbedBuilding(host: GeoBuilding, candidates: readonly GeoBuilding[]): GeoBuilding {
+  if (!candidates.length) return host
+  const extra = candidates.flatMap((cand) => {
+    const dz =
+      host.ground !== undefined &&
+      cand.ground !== undefined &&
+      Number.isFinite(host.ground) &&
+      Number.isFinite(cand.ground)
+        ? roundCm(cand.ground - host.ground)
+        : 0
+    return buildingAsParts(cand, dz)
+  })
+  return { ...host, parts: [...(host.parts ?? []), ...extra] }
+}
+
+/** Fold strictly-contained buildings (> 50% area, outside courtyard holes) into their single deterministic shell owner. */
+export function absorbContainedBuildings(
+  buildings: readonly GeoBuilding[],
+  options?: Pick<ImportOptions, 'storeyHeight'>,
+): { buildings: GeoBuilding[]; absorbed: Set<number> } {
+  const plan = shellAbsorptionPlan(buildings, options)
   const absorbed = new Set<number>()
-  if (!shellIndices.length) return { buildings: [...buildings], absorbed }
-
-  const out: GeoBuilding[] = buildings.map((b) => (b.parts ? { ...b, parts: [...b.parts] } : b))
-  for (const { i: hostIdx, area: hostArea } of shellIndices) {
-    if (absorbed.has(hostIdx)) continue
-    const host = out[hostIdx]!
-    for (let j = 0; j < buildings.length; j++) {
-      if (j === hostIdx || absorbed.has(j)) continue
-      const candArea = areas[j]!
-      if (candArea <= 0 || candArea >= hostArea) continue
-      const cand = buildings[j]!
-      if (interiorOverlapFraction(cand.footprint, host.footprint) >= 0.5) {
-        host.parts = [...(host.parts ?? []), ...buildingAsParts(cand)]
-        absorbed.add(j)
-      }
-    }
+  if (!plan.size) return { buildings: [...buildings], absorbed }
+  const out = [...buildings]
+  for (const [hostIdx, candIdxs] of plan) {
+    out[hostIdx] = mergeAbsorbedBuilding(
+      buildings[hostIdx]!,
+      candIdxs.map((c) => buildings[c]!),
+    )
+    for (const c of candIdxs) absorbed.add(c)
   }
-
   return { buildings: out, absorbed }
-}
-
-/** Fold any smaller building lying mostly inside `target` (when `target` is a shell) for single-house imports. */
-export function absorbIntoShell(target: GeoBuilding, allBuildings: readonly GeoBuilding[]): GeoBuilding {
-  if (!shouldBeShell(target) || target.footprint.length < 3) return target
-  const hostArea = Math.abs(polygonArea(target.footprint))
-  const extra: GeoBuildingPart[] = []
-  for (const other of allBuildings) {
-    if (other === target || other.id === target.id || other.footprint.length < 3) continue
-    const candArea = Math.abs(polygonArea(other.footprint))
-    if (candArea <= 0 || candArea >= hostArea) continue
-    if (interiorOverlapFraction(other.footprint, target.footprint) >= 0.5) {
-      extra.push(...buildingAsParts(other))
-    }
-  }
-  return extra.length ? { ...target, parts: [...(target.parts ?? []), ...extra] } : target
-}
-
-/** Douglas-Peucker simplification on a closed ring, deterministic without Math.hypot. */
-function simplifyClosedRing(ring: P2[], tolerance: number): P2[] {
-  const n = ring.length
-  if (n <= 4) return [...ring]
-  const run = (a: number, b: number): P2[] => {
-    const p = ring[a]!
-    const q = ring[b % n]!
-    const l = dist(p, q)
-    let far = 0
-    let at = -1
-    for (let i = a + 1; i < b; i++) {
-      const r = ring[i]!
-      const d = l < 0.01 ? dist(p, r) : Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) / l
-      if (d > far) {
-        far = d
-        at = i
-      }
-    }
-    return far > tolerance && at !== -1 ? [...run(a, at), ...run(at, b)] : [p]
-  }
-  let half = 1
-  let bestD = -1
-  for (let i = 1; i < n; i++) {
-    const d = dist(ring[0]!, ring[i]!)
-    if (d > bestD) {
-      bestD = d
-      half = i
-    }
-  }
-  return [...run(0, half), ...run(half, n)]
-}
-
-/** Clean and simplify a local polygon ring to stay within `maxCorners` and `[-MAX_PART_COORD, MAX_PART_COORD]`. */
-function prepareRing(raw: readonly P2[], maxCorners = MAX_RING_CORNERS): P2[] {
-  const open = stripClosingPoint(raw, 0.01).map(([x, y]): P2 => [clampCoord(x), clampCoord(y)])
-  const dedup: P2[] = []
-  for (const p of open) {
-    if (!dedup.length || dist(p, dedup.at(-1)!) >= 0.02) dedup.push(p)
-  }
-  while (dedup.length > 2 && dist(dedup[0]!, dedup.at(-1)!) < 0.02) dedup.pop()
-  if (dedup.length < 3) return []
-  let tol = 0.08
-  let ring = simplifyClosedRing(dedup, tol)
-  while (ring.length > maxCorners && tol < 50) {
-    tol *= 1.5
-    ring = simplifyClosedRing(dedup, tol)
-  }
-  if (ring.length > maxCorners) ring = ring.slice(0, maxCorners)
-  if (polygonArea(ring) < 0) ring.reverse()
-  return ring.length >= 3 && Math.abs(polygonArea(ring)) > 0.2 ? ring : []
-}
-
-function cross2(a: P2, b: P2, c: P2): number {
-  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-}
-
-/** 2D counter-clockwise convex hull (Monotone Chain). */
-function convexHull2D(points: readonly P2[]): P2[] {
-  if (points.length < 3) return [...points]
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  const lower: P2[] = []
-  for (const p of sorted) {
-    while (lower.length >= 2 && cross2(lower.at(-2)!, lower.at(-1)!, p) <= 1e-6) lower.pop()
-    lower.push(p)
-  }
-  const upper: P2[] = []
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const p = sorted[i]!
-    while (upper.length >= 2 && cross2(upper.at(-2)!, upper.at(-1)!, p) <= 1e-6) upper.pop()
-    upper.push(p)
-  }
-  lower.pop()
-  upper.pop()
-  return [...lower, ...upper]
-}
-
-/** True when a CCW ring has no visible concavity relative to its convex hull. */
-function isConvexEnough(ring: readonly P2[]): boolean {
-  if (ring.length <= 3) return true
-  const hull = convexHull2D(ring)
-  const ringArea = Math.abs(polygonArea(ring))
-  const hullArea = Math.abs(polygonArea(hull))
-  if (hullArea > 1e-4 && ringArea < hullArea * 0.96) return false
-  for (let i = 0; i < ring.length; i++) {
-    const prev = ring[(i - 1 + ring.length) % ring.length]!
-    const curr = ring[i]!
-    const next = ring[(i + 1) % ring.length]!
-    if (cross2(prev, curr, next) < -0.05) {
-      // Check how far this reflex vertex sits inside the convex hull boundary.
-      let minD = Infinity
-      for (let j = 0; j < hull.length; j++) {
-        const a = hull[j]!
-        const b = hull[(j + 1) % hull.length]!
-        const l = dist(a, b)
-        const d = l < 1e-6 ? dist(curr, a) : Math.abs(cross2(a, b, curr)) / l
-        if (d < minD) minD = d
-      }
-      if (minD > 0.35) return false
-    }
-  }
-  return true
-}
-
-function pointInTri(p: P2, a: P2, b: P2, c: P2): boolean {
-  const c1 = cross2(a, b, p)
-  const c2 = cross2(b, c, p)
-  const c3 = cross2(c, a, p)
-  return c1 >= -1e-6 && c2 >= -1e-6 && c3 >= -1e-6
-}
-
-/** Ear-clip a simple CCW polygon into CCW triangles, then merge adjacent convex pairs (Hertel-Mehlhorn). */
-function decomposeConvex(ring: P2[]): P2[][] {
-  if (ring.length <= 3 || isConvexEnough(ring)) return [ring]
-
-  // 1. Ear clipping into index triangles.
-  const idx = ring.map((_, i) => i)
-  const tris: number[][] = []
-  let guard = idx.length * idx.length + 10
-  while (idx.length > 3 && guard-- > 0) {
-    let clipped = false
-    for (let i = 0; i < idx.length; i++) {
-      const iPrev = idx[(i - 1 + idx.length) % idx.length]!
-      const iCurr = idx[i]!
-      const iNext = idx[(i + 1) % idx.length]!
-      const a = ring[iPrev]!
-      const b = ring[iCurr]!
-      const c = ring[iNext]!
-      if (cross2(a, b, c) <= 1e-6) continue
-      let hasInside = false
-      for (let k = 0; k < idx.length; k++) {
-        const iv = idx[k]!
-        if (iv === iPrev || iv === iCurr || iv === iNext) continue
-        if (pointInTri(ring[iv]!, a, b, c)) {
-          hasInside = true
-          break
-        }
-      }
-      if (hasInside) continue
-      tris.push([iPrev, iCurr, iNext])
-      idx.splice(i, 1)
-      clipped = true
-      break
-    }
-    if (!clipped) break
-  }
-  if (idx.length === 3) tris.push([...idx])
-  if (!tris.length) return [ring]
-
-  // 2. Greedily merge polygons sharing a directed opposite edge whenever the union stays convex.
-  const polys: number[][] = tris
-  let merged = true
-  while (merged) {
-    merged = false
-    outer: for (let i = 0; i < polys.length; i++) {
-      const pa = polys[i]!
-      for (let j = i + 1; j < polys.length; j++) {
-        const pb = polys[j]!
-        for (let ea = 0; ea < pa.length; ea++) {
-          const u = pa[ea]!
-          const v = pa[(ea + 1) % pa.length]!
-          for (let eb = 0; eb < pb.length; eb++) {
-            if (pb[eb] === v && pb[(eb + 1) % pb.length] === u) {
-              const pbRest: number[] = []
-              for (let s = 2; s < pb.length; s++) pbRest.push(pb[(eb + s) % pb.length]!)
-              const cand = [...pa.slice(0, ea + 1), ...pbRest, ...pa.slice(ea + 1)]
-              let ok = cand.length >= 3
-              for (let k = 0; ok && k < cand.length; k++) {
-                const p0 = ring[cand[(k - 1 + cand.length) % cand.length]!]!
-                const p1 = ring[cand[k]!]!
-                const p2 = ring[cand[(k + 1) % cand.length]!]!
-                if (cross2(p0, p1, p2) < -1e-5) ok = false
-              }
-              if (ok) {
-                polys[i] = cand
-                polys.splice(j, 1)
-                merged = true
-                break outer
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return polys
-    .map((indices) => indices.map((i) => ring[i]!))
-    .filter((poly) => poly.length >= 3 && Math.abs(polygonArea(poly)) > 0.15)
-}
-
-/** Clip a convex 2D polygon against half-plane `(p - origin) · normal >= 0`. */
-function clipConvexHalfPlane(poly: readonly P2[], origin: P2, normal: P2): P2[] {
-  const signed = (p: P2) => (p[0] - origin[0]) * normal[0] + (p[1] - origin[1]) * normal[1]
-  const out: P2[] = []
-  for (let i = 0; i < poly.length; i++) {
-    const prev = poly[(i - 1 + poly.length) % poly.length]!
-    const curr = poly[i]!
-    const dp = signed(prev)
-    const dc = signed(curr)
-    if (dc >= -1e-6) {
-      if (dp < -1e-6) {
-        const t = dp / (dp - dc)
-        out.push([clampCoord(prev[0] + (curr[0] - prev[0]) * t), clampCoord(prev[1] + (curr[1] - prev[1]) * t)])
-      }
-      out.push(curr)
-    } else if (dp >= -1e-6) {
-      const t = dp / (dp - dc)
-      out.push([clampCoord(prev[0] + (curr[0] - prev[0]) * t), clampCoord(prev[1] + (curr[1] - prev[1]) * t)])
-    }
-  }
-  const dedup: P2[] = []
-  for (const p of out) {
-    if (!dedup.length || dist(dedup.at(-1)!, p) > 0.01) dedup.push(p)
-  }
-  if (dedup.length > 1 && dist(dedup[0]!, dedup.at(-1)!) <= 0.01) dedup.pop()
-  return dedup.length >= 3 && Math.abs(polygonArea(dedup)) > 0.08 ? dedup : []
 }
 
 /** Build a validated hull part with <= 200 clamped points, or undefined if points are degenerate/coplanar. */
@@ -532,8 +413,7 @@ function makeHullPart(rawPoints: P3[], surface: Surface): Part | undefined {
       points.push(p)
     }
   }
-  if (points.length < 4 || points.length > 200) return undefined
-  if (!hullOf(points).length) return undefined
+  if (points.length < 4 || points.length > 200 || !hullOf(points).length) return undefined
   return { shape: 'hull', points, surface }
 }
 
@@ -550,25 +430,6 @@ interface ShellPart {
   top: Surface
 }
 
-function dominantRoofSurface(parts: readonly GeoBuildingPart[]): Surface | undefined {
-  const weights = new Map<Surface, number>()
-  for (const part of parts) {
-    const surface = part.roof?.surface ?? part.roofSurface
-    if (!surface || part.footprint.length < 3) continue
-    const w = Math.abs(polygonArea(part.footprint))
-    weights.set(surface, (weights.get(surface) ?? 0) + w)
-  }
-  let best: Surface | undefined
-  let bestW = 0
-  for (const [s, w] of weights) {
-    if (best === undefined || w > bestW + 1e-6 || (Math.abs(w - bestW) <= 1e-6 && s < best)) {
-      bestW = w
-      best = s
-    }
-  }
-  return best
-}
-
 function emitRoofParts(p: ShellPart, rotation: number, wallsOut: Part[], roofsOut: Part[]): void {
   const rise = p.to - p.eaves
   if (rise <= 0.05) return
@@ -576,68 +437,52 @@ function emitRoofParts(p: ShellPart, rotation: number, wallsOut: Part[], roofsOu
   const type = roof?.type ?? 'hip'
   const shape = roof?.shape
   const { obb } = p
+  const fill = p.area / Math.max(0.01, obb.width * obb.depth)
+  const aspect = Math.max(obb.width, obb.depth) / Math.max(0.01, Math.min(obb.width, obb.depth))
+  const convex = isConvexEnough(p.ring)
+  const roundEnough = convex && fill >= 0.72 && aspect <= 1.8
 
-  // 1. Curved & conical shapes supported natively by Part shapes.
-  if (shape === 'dome') {
-    roofsOut.push({
-      shape: 'sphere',
-      half: true,
-      size: [clampExtent(obb.width), clampExtent(obb.depth), clampExtent(rise)],
-      at: [clampCoord(obb.center[0]), clampCoord(obb.center[1]), clampCoord(p.eaves)],
+  // 1. Curved & conical shapes only when the outline is convex, round and full enough.
+  if (roundEnough && (shape === 'dome' || shape === 'onion' || shape === 'cone')) {
+    const common = {
+      size: [clampExtent(obb.width), clampExtent(obb.depth), clampExtent(rise)] as P3,
+      at: [clampCoord(obb.center[0]), clampCoord(obb.center[1]), clampCoord(p.eaves)] as P3,
       rotate: roundCm(obb.angleDeg),
       surface: p.top,
-    })
-    return
-  }
-  if (shape === 'onion') {
-    roofsOut.push({
-      shape: 'turned',
-      profile: ONION_PROFILE,
-      size: [clampExtent(obb.width), clampExtent(obb.depth), clampExtent(rise)],
-      at: [clampCoord(obb.center[0]), clampCoord(obb.center[1]), clampCoord(p.eaves)],
-      rotate: roundCm(obb.angleDeg),
-      surface: p.top,
-    })
-    return
-  }
-  if (shape === 'cone') {
-    roofsOut.push({
-      shape: 'cone',
-      size: [clampExtent(obb.width), clampExtent(obb.depth), clampExtent(rise)],
-      at: [clampCoord(obb.center[0]), clampCoord(obb.center[1]), clampCoord(p.eaves)],
-      rotate: roundCm(obb.angleDeg),
-      surface: p.top,
-    })
-    return
-  }
-  if (type === 'barrel' || shape === 'round') {
-    const fill = p.area / Math.max(0.01, obb.width * obb.depth)
-    if (fill >= 0.72) {
-      let ridge: 'x' | 'y' = obb.width >= obb.depth ? 'x' : 'y'
-      if (roof?.ridgeAngle !== undefined && Number.isFinite(roof.ridgeAngle)) {
-        const rel = Math.abs(normalizeAngle(roof.ridgeAngle - rotation - obb.angleDeg)) % 180
-        ridge = rel <= 45 || rel >= 135 ? 'x' : 'y'
-      }
-      roofsOut.push({
-        shape: 'roof',
-        form: 'barrel',
-        ridge,
-        size: [clampExtent(obb.width), clampExtent(obb.depth), clampExtent(rise)],
-        at: [clampCoord(obb.center[0]), clampCoord(obb.center[1]), clampCoord(p.eaves)],
-        rotate: roundCm(obb.angleDeg),
-        surface: p.top,
-      })
-      return
     }
+    roofsOut.push(
+      shape === 'dome'
+        ? { shape: 'sphere', half: true, ...common }
+        : shape === 'onion'
+          ? { shape: 'turned', profile: ONION_PROFILE, ...common }
+          : { shape: 'cone', ...common },
+    )
+    return
+  }
+  if ((type === 'barrel' || shape === 'round') && convex && fill >= 0.72) {
+    let ridge: 'x' | 'y' = obb.width >= obb.depth ? 'x' : 'y'
+    if (roof?.ridgeAngle !== undefined && Number.isFinite(roof.ridgeAngle)) {
+      const rel = Math.abs(normalizeAngle(roof.ridgeAngle - rotation - obb.angleDeg)) % 180
+      ridge = rel <= 45 || rel >= 135 ? 'x' : 'y'
+    }
+    roofsOut.push({
+      shape: 'roof',
+      form: 'barrel',
+      ridge,
+      size: [clampExtent(obb.width), clampExtent(obb.depth), clampExtent(rise)],
+      at: [clampCoord(obb.center[0]), clampCoord(obb.center[1]), clampCoord(p.eaves)],
+      rotate: roundCm(obb.angleDeg),
+      surface: p.top,
+    })
+    return
   }
 
   // Prepare simplified convex pieces so no concave notch is bridged by a 3D hull.
-  const baseRing = p.ring.length > MAX_HULL_RING ? prepareRing(p.ring, MAX_HULL_RING) : p.ring
+  const baseRing = p.ring.length > MAX_HULL_RING ? prepareLocalRing(p.ring, MAX_HULL_RING) : p.ring
   if (baseRing.length < 3) return
   const pieces = decomposeConvex(baseRing)
   const at3 = (q: P2, z: number): P3 => [clampCoord(q[0]), clampCoord(q[1]), clampCoord(z)]
 
-  // Determine ridge / fall direction in house-local coordinates.
   let long: P2 = [1, 0]
   let bestLen = 0
   for (let i = 0; i < baseRing.length; i++) {
@@ -660,23 +505,24 @@ function emitRoofParts(p: ShellPart, rotation: number, wallsOut: Part[], roofsOu
     }
     const alongOf = (q: P2) => (q[0] - mid[0]) * lowDir[0] + (q[1] - mid[1]) * lowDir[1]
     const vals = baseRing.map(alongOf)
-    const a0 = Math.min(...vals)
-    const a1 = Math.max(...vals)
+    const [a0, a1] = [Math.min(...vals), Math.max(...vals)]
     const span = a1 - a0 || 1
     for (const poly of pieces) {
-      const sub = poly.length > MAX_HULL_RING ? prepareRing(poly, MAX_HULL_RING) : poly
+      const sub = poly.length > MAX_HULL_RING ? prepareLocalRing(poly, MAX_HULL_RING) : poly
       if (sub.length < 3) continue
-      const pts: P3[] = [
-        ...sub.map((q) => at3(q, p.eaves)),
-        ...sub.map((q) => at3(q, p.eaves + Math.max(0.04, (rise * (a1 - alongOf(q))) / span))),
-      ]
-      const hull = makeHullPart(pts, p.top)
+      const hull = makeHullPart(
+        [
+          ...sub.map((q) => at3(q, p.eaves)),
+          ...sub.map((q) => at3(q, p.eaves + Math.max(0.04, (rise * (a1 - alongOf(q))) / span))),
+        ],
+        p.top,
+      )
       if (hull) roofsOut.push(hull)
     }
     return
   }
 
-  // 3. Gable / gambrel roof: masonry gables + roof slab between them when convex; split along ridge when non-convex.
+  // 3. Gable / gambrel roof: clip ridge to polygon boundary on convex outlines; split along ridge when non-convex.
   if (type === 'gable' || type === 'gambrel') {
     if (roof?.ridgeAngle !== undefined && Number.isFinite(roof.ridgeAngle)) {
       const a = (roof.ridgeAngle - rotation) * DEG
@@ -694,51 +540,64 @@ function emitRoofParts(p: ShellPart, rotation: number, wallsOut: Part[], roofsOu
 
     if (pieces.length === 1) {
       const poly = pieces[0]!
+      const hits: number[] = []
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i]!
+        const b = poly[(i + 1) % poly.length]!
+        const da = acrossOf(a) - w
+        const db = acrossOf(b) - w
+        if (Math.abs(da) <= 1e-6) hits.push(alongOf(a))
+        if ((da < -1e-6 && db > 1e-6) || (da > 1e-6 && db < -1e-6)) {
+          hits.push(alongOf(a) + ((alongOf(b) - alongOf(a)) * da) / (da - db))
+        }
+      }
+      const [r0, r1] = hits.length ? [Math.min(...hits), Math.max(...hits)] : [a0, a1]
       const ridgePt = (k: number, z: number): P3 =>
         at3([mid[0] + long[0] * k + acrossDir[0] * w, mid[1] + long[1] * k + acrossDir[1] * w], z)
       const low = poly.map((q) => at3(q, p.eaves))
-      const inset = Math.min(0.35, (a1 - a0) / 8)
+      const inset = Math.min(0.35, (r1 - r0) / 8)
       const lift = Math.min(0.15, rise * 0.2)
-      if (rise > 0.3 && a1 - a0 > 0.8 && inset > 0.05) {
-        const gableWall = makeHullPart([...low, ridgePt(a0, p.to - lift), ridgePt(a1, p.to - lift)], p.wall)
+      const insideConvex = (pt: P2) => poly.every((u, k) => cross2(u, poly[(k + 1) % poly.length]!, pt) >= -1e-4)
+      if (rise > 0.3 && r1 - r0 > 0.8 && inset > 0.05) {
+        const gableWall = makeHullPart([...low, ridgePt(r0, p.to - lift), ridgePt(r1, p.to - lift)], p.wall)
         if (gableWall) wallsOut.push(gableWall)
         const pulled = poly.map((q) => {
           const al = alongOf(q)
           const shift = clamp(al, a0 + inset, a1 - inset) - al
-          return at3([q[0] + long[0] * shift, q[1] + long[1] * shift], p.eaves + lift)
+          const cand: P2 = [q[0] + long[0] * shift, q[1] + long[1] * shift]
+          return at3(insideConvex(cand) ? cand : q, p.eaves + lift)
         })
-        const cover = makeHullPart([...pulled, ridgePt(a0 + inset, p.to), ridgePt(a1 - inset, p.to)], p.top)
+        const cover = makeHullPart([...pulled, ridgePt(r0 + inset, p.to), ridgePt(r1 - inset, p.to)], p.top)
         if (cover) roofsOut.push(cover)
         return
       }
-      const simple = makeHullPart([...low, ridgePt(a0, p.to), ridgePt(a1, p.to)], p.top)
+      const ridgeTops = r1 - r0 > 0.1 ? [ridgePt(r0, p.to), ridgePt(r1, p.to)] : [ridgePt((r0 + r1) / 2, p.to)]
+      const simple = makeHullPart([...low, ...ridgeTops], p.top)
       if (simple) roofsOut.push(simple)
       return
     }
 
-    // Non-convex outline: split each convex piece along the ridge line so each slope is a true convex prism.
     const ridgeOrigin: P2 = [mid[0] + acrossDir[0] * w, mid[1] + acrossDir[1] * w]
     const heightAt = (q: P2) => p.eaves + rise * Math.max(0, 1 - Math.abs(acrossOf(q) - w) / halfSpan)
     for (const poly of pieces) {
       for (const sign of [1, -1] as const) {
         const half = clipConvexHalfPlane(poly, ridgeOrigin, [acrossDir[0] * sign, acrossDir[1] * sign])
-        if (half.length < 3) continue
-        const sub = half.length > MAX_HULL_RING ? prepareRing(half, MAX_HULL_RING) : half
+        if (half.length < 3 || Math.abs(polygonArea(half)) <= 0.08) continue
+        const sub = half.length > MAX_HULL_RING ? prepareLocalRing(half, MAX_HULL_RING) : half
         if (sub.length < 3) continue
-        const pts: P3[] = [
-          ...sub.map((q) => at3(q, p.eaves)),
-          ...sub.map((q) => at3(q, Math.max(p.eaves + 0.03, heightAt(q)))),
-        ]
-        const hull = makeHullPart(pts, p.top)
+        const hull = makeHullPart(
+          [...sub.map((q) => at3(q, p.eaves)), ...sub.map((q) => at3(q, Math.max(p.eaves + 0.03, heightAt(q))))],
+          p.top,
+        )
         if (hull) roofsOut.push(hull)
       }
     }
     return
   }
 
-  // 4. Hip / pyramidal / mansard (and non-rectangular barrel fallback) over each convex piece.
+  // 4. Hip / pyramidal / mansard (and non-round fallback) over each convex piece.
   for (const poly of pieces) {
-    const sub = poly.length > MAX_HULL_RING ? prepareRing(poly, MAX_HULL_RING) : poly
+    const sub = poly.length > MAX_HULL_RING ? prepareLocalRing(poly, MAX_HULL_RING) : poly
     if (sub.length < 3) continue
     const low = sub.map((q) => at3(q, p.eaves))
     const pObb = obbOfRing(sub)
@@ -773,41 +632,37 @@ function emitRoofParts(p: ShellPart, rotation: number, wallsOut: Part[], roofsOu
   }
 }
 
-interface WallFaceCandidate {
-  part: ShellPart
-  q: P2
-  dir: P2
-  out: P2
-  len: number
-  wallH: number
-  rotDeg: number
-  score: number
-}
-
-/** Generate facade openings for a shell using `FacadeArchetype` and `repeat`, skipping occluded bays. */
+/** Generate facade openings for a shell using `FacadeArchetype` and `repeat.to` (no cumulative slant drift). */
 function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype, budget: number): Part[] {
   if (archetype === 'garage' || budget <= 0) return []
   const isChurch = archetype === 'church'
   const minWallH = isChurch ? 5.0 : 2.8
   const minEdgeLen = isChurch ? 3.0 : 2.4
 
-  const candidates: WallFaceCandidate[] = []
+  const candidates: {
+    part: ShellPart
+    q: P2
+    dir: P2
+    out: P2
+    len: number
+    wallH: number
+    rotDeg: number
+    score: number
+  }[] = []
   for (const p of all) {
     const wallH = p.eaves - p.from
     if (wallH < minWallH || p.area < 4) continue
-    const n = p.ring.length
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < p.ring.length; i++) {
       const q = p.ring[i]!
-      const r = p.ring[(i + 1) % n]!
+      const r = p.ring[(i + 1) % p.ring.length]!
       const len = dist(q, r)
       if (len < minEdgeLen) continue
       const dir: P2 = [(r[0] - q[0]) / len, (r[1] - q[1]) / len]
-      const out: P2 = [dir[1], -dir[0]]
       candidates.push({
         part: p,
         q,
         dir,
-        out,
+        out: [dir[1], -dir[0]],
         len,
         wallH,
         rotDeg: roundCm(Math.atan2(dir[1], dir[0]) * RAD),
@@ -816,8 +671,6 @@ function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype
     }
   }
   if (!candidates.length) return []
-
-  // Prioritize larger facades when a very complex shell must respect the total expanded-part budget.
   candidates.sort((a, b) => b.score - a.score)
 
   const glass: Part[] = []
@@ -827,17 +680,11 @@ function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype
   const isOccluded = (self: ShellPart, x: number, y: number, out: P2, z: number, tall: number): boolean => {
     const probe: P2 = [x + out[0] * 0.45, y + out[1] * 0.45]
     const zMid = z + tall * 0.5
-    for (const o of all) {
-      if (o === self) continue
-      if (o.from < z + tall && o.to > zMid && pointInPolygon(probe, o.ring)) return true
-    }
-    return false
+    return all.some((o) => o !== self && o.from < z + tall && o.to > zMid && pointInPolygon(probe, o.ring))
   }
 
-  for (const face of candidates) {
+  for (const { part: p, q, dir, out, len, wallH, rotDeg } of candidates) {
     if (expandedUsed >= budget) break
-    const { part: p, q, dir, out, len, wallH, rotDeg } = face
-
     let rows: number
     let rowH: number
     let cols: number
@@ -870,11 +717,9 @@ function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype
         sillOff = rowH * 0.28
       }
     }
-
     if (tall < 0.5 || wide < 0.4) continue
     const stepX = len / cols
 
-    // Build visibility grid [row][col].
     const vis: boolean[][] = []
     let visibleCount = 0
     for (let j = 0; j < rows; j++) {
@@ -882,9 +727,7 @@ function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype
       const z = p.from + rowH * j + sillOff
       for (let k = 0; k < cols; k++) {
         const m = ((k + 0.5) / cols) * len
-        const x = q[0] + dir[0] * m
-        const y = q[1] + dir[1] * m
-        const ok = !isOccluded(p, x, y, out, z, tall)
+        const ok = !isOccluded(p, q[0] + dir[0] * m, q[1] + dir[1] * m, out, z, tall)
         rowVis.push(ok)
         if (ok) visibleCount++
       }
@@ -892,8 +735,12 @@ function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype
     }
     if (!visibleCount || expandedUsed + visibleCount > budget) continue
 
-    const makeWindow = (x: number, y: number, z: number, repeat?: Repeat | Repeat[]): Part => {
-      const at: P3 = [clampCoord(x), clampCoord(y), clampCoord(z)]
+    const spotAt = (m: number, z: number): P3 => [
+      clampCoord(q[0] + dir[0] * m),
+      clampCoord(q[1] + dir[1] * m),
+      clampCoord(z),
+    ]
+    const makeWindow = (at: P3, repeat?: Repeat | Repeat[]): Part => {
       if (isChurch) {
         const archH = Math.min(wide, tall * 0.45)
         const outline: P2[] = [
@@ -925,25 +772,17 @@ function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype
       }
     }
 
-    const colStep: P3 = [roundCm(dir[0] * stepX), roundCm(dir[1] * stepX), 0]
-    const rowStep: P3 = [0, 0, roundCm(rowH)]
-
-    // Full unobstructed wall -> one Part with 1D or 2D repeat.
     if (visibleCount === rows * cols) {
-      const m0 = 0.5 * stepX
-      const x0 = q[0] + dir[0] * m0
-      const y0 = q[1] + dir[1] * m0
       const z0 = p.from + sillOff
+      const at = spotAt(0.5 * stepX, z0)
       const steps: Repeat[] = []
-      if (cols > 1) steps.push({ count: cols, step: colStep })
-      if (rows > 1) steps.push({ count: rows, step: rowStep })
-      const repeat = steps.length === 2 ? steps : steps[0]
-      glass.push(makeWindow(x0, y0, z0, repeat))
+      if (cols > 1) steps.push({ count: cols, to: spotAt((cols - 0.5) * stepX, z0) })
+      if (rows > 1) steps.push({ count: rows, to: [at[0], at[1], clampCoord(z0 + (rows - 1) * rowH)] })
+      glass.push(makeWindow(at, steps.length === 2 ? steps : steps[0]))
       expandedUsed += visibleCount
       continue
     }
 
-    // Partially occluded wall -> one Part per contiguous visible run per row.
     for (let j = 0; j < rows; j++) {
       const z = p.from + rowH * j + sillOff
       const rowVis = vis[j]!
@@ -956,17 +795,84 @@ function emitShellOpenings(all: readonly ShellPart[], archetype: FacadeArchetype
         const start = k
         while (k < cols && rowVis[k]) k++
         const count = k - start
-        const m0 = (start + 0.5) * stepX
-        const x0 = q[0] + dir[0] * m0
-        const y0 = q[1] + dir[1] * m0
-        const repeat: Repeat | undefined = count > 1 ? { count, step: colStep } : undefined
-        glass.push(makeWindow(x0, y0, z, repeat))
+        const at = spotAt((start + 0.5) * stepX, z)
+        const repeat: Repeat | undefined =
+          count > 1 ? { count, to: spotAt((start + count - 0.5) * stepX, z) } : undefined
+        glass.push(makeWindow(at, repeat))
         expandedUsed += count
       }
     }
   }
-
   return glass
+}
+
+function unionCoverage(baseRing: P2[], parts: readonly ShellPart[]): number {
+  if (!parts.length) return 0
+  const [w, s, e, n] = pointsBounds(baseRing)
+  const steps = 16
+  const dx = (e - w) / steps
+  const dy = (n - s) / steps
+  if (dx < 1e-4 || dy < 1e-4) return 0
+  let inBase = 0
+  let covered = 0
+  for (let ix = 0; ix < steps; ix++) {
+    const x = w + (ix + 0.5) * dx
+    for (let iy = 0; iy < steps; iy++) {
+      const pt: P2 = [x, s + (iy + 0.5) * dy]
+      if (!pointInPolygon(pt, baseRing)) continue
+      inBase++
+      if (parts.some((p) => pointInPolygon(pt, p.ring))) covered++
+    }
+  }
+  return inBase > 0 ? covered / inBase : 0
+}
+
+function overlapsInPlan(a: ShellPart, b: ShellPart): boolean {
+  return (
+    pointInPolygon(interiorSample(a.ring), b.ring) ||
+    a.ring.some((pt) => pointInPolygon(pt, b.ring)) ||
+    pointInPolygon(interiorSample(b.ring), a.ring)
+  )
+}
+
+function ringsTouchOrOverlap(a: ShellPart, b: ShellPart, tol = 0.25): boolean {
+  const [aw, as, ae, an] = pointsBounds(a.ring)
+  const [bw, bs, be, bn] = pointsBounds(b.ring)
+  if (ae + tol < bw || aw - tol > be || an + tol < bs || as - tol > bn) return false
+  if (overlapsInPlan(a, b)) return true
+  for (const pt of a.ring) {
+    for (let i = 0; i < b.ring.length; i++) {
+      if (dist(pt, closestOnSegment(pt, b.ring[i]!, b.ring[(i + 1) % b.ring.length]!)) <= tol) return true
+    }
+  }
+  for (const pt of b.ring) {
+    for (let i = 0; i < a.ring.length; i++) {
+      if (dist(pt, closestOnSegment(pt, a.ring[i]!, a.ring[(i + 1) % a.ring.length]!)) <= tol) return true
+    }
+  }
+  return false
+}
+
+/** Parts transitively held by the ground: standing on or leaning beside a supported part at its height. */
+function supportedParts(all: readonly ShellPart[]): Set<ShellPart> {
+  const supported = new Set<ShellPart>(all.filter((p) => p.from < 1.0))
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const e of all) {
+      if (supported.has(e)) continue
+      for (const q of supported) {
+        const under = q.from < e.from && q.to >= e.from - 0.5 && overlapsInPlan(e, q)
+        const beside = q.from < e.to - 0.1 && q.to > e.from + 0.1 && ringsTouchOrOverlap(e, q)
+        if (under || beside) {
+          supported.add(e)
+          changed = true
+          break
+        }
+      }
+    }
+  }
+  return supported
 }
 
 export interface BuildShellContext {
@@ -977,33 +883,31 @@ export interface BuildShellContext {
 
 /** Convert a complex multi-part GeoBuilding into a validated roomless shell House. */
 export function buildGeoShell(building: GeoBuilding, ctx: BuildShellContext): ImportedHouse | undefined {
-  const worldRing = prepareRing(building.footprint)
-  if (worldRing.length < 3 || Math.abs(polygonArea(worldRing)) < 3) return undefined
-  const rawParts = building.parts
-  if (!rawParts?.length) return undefined
-
   const { options, ways, index } = ctx
+  const storeyH = clamp(options.storeyHeight ?? 3.0, 2.4, 4.5)
+  const prep = prepareWorldParts(building, storeyH)
+  if (!prep || prep.parentArea < 3 || !prep.parts.length) return undefined
+
   const defaultWall: Surface = building.wallSurface ?? options.wallSurface ?? 'plaster:#ece6da'
   const defaultRoof: Surface =
     building.roof?.surface ??
     building.roofSurface ??
-    dominantRoofSurface(rawParts) ??
+    weightedRoofSurface(
+      prep.parts.map((p) => ({ area: p.area, surface: p.part.roof?.surface ?? p.part.roofSurface })),
+    ) ??
     options.roofSurface ??
     'rooftiles'
 
-  const baseAngle = dominantAngle(worldRing, building.roof?.ridgeAngle)
-  const preRot = worldRing.map((p) => rotatePoint(p, -baseAngle))
+  const baseAngle = dominantAngle(prep.parentRing, building.roof?.ridgeAngle)
+  const preRot = prep.parentRing.map((p) => rotatePoint(p, -baseAngle))
   const [pw, ps, pe, pn] = pointsBounds(preRot)
   const approxCenter = rotatePoint([(pw + pe) / 2, (ps + pn) / 2], baseAngle)
-  const approxHalf: P2 = [(pe - pw) / 2, (pn - ps) / 2]
+  const rotation = pickFrontRotation(approxCenter, [(pe - pw) / 2, (pn - ps) / 2], baseAngle, building.frontAngle, ways)
 
-  const rotation = pickFrontRotation(approxCenter, approxHalf, baseAngle, building.frontAngle, ways)
-
-  const rotatedMain = worldRing.map((p) => rotatePoint(p, -rotation))
-  const validRawParts = rawParts.filter((p) => p.footprint.length >= 3)
+  const rotatedMain = prep.parentRing.map((p) => rotatePoint(p, -rotation))
   const allRotPts: P2[] = [...rotatedMain]
-  for (const part of validRawParts) {
-    for (const p of part.footprint) allRotPts.push(rotatePoint(p, -rotation))
+  for (const { ring } of prep.parts) {
+    for (const p of ring) allRotPts.push(rotatePoint(p, -rotation))
   }
   const [rw, rs, re, rn] = pointsBounds(allRotPts)
   const localMid: P2 = [(rw + re) / 2, (rs + rn) / 2]
@@ -1015,15 +919,16 @@ export function buildGeoShell(building: GeoBuilding, ctx: BuildShellContext): Im
   }
 
   const all: ShellPart[] = []
-  const pushPart = (part: GeoBuildingPart) => {
-    const ring = prepareRing(part.footprint.map(toLocal))
+  const pushPart = (
+    worldRing: readonly P2[],
+    from: number,
+    to: number,
+    part: Pick<GeoBuildingPart, 'floors' | 'roof' | 'wallSurface' | 'roofSurface'>,
+  ) => {
+    const ring = prepareLocalRing(worldRing.map(toLocal))
     if (ring.length < 3) return
     const partArea = Math.abs(polygonArea(ring))
-    if (partArea <= 0.2) return
     const obb = obbOfRing(ring)
-    const from = roundCm(clamp(part.minHeight ?? 0, 0, MAX_PART_COORD - 5))
-    const rawTop = part.height ?? part.roof?.top ?? (part.floors ? from + part.floors * 3 : 6)
-    const to = roundCm(clamp(Math.max(rawTop, from + 0.3), from + 0.3, MAX_PART_COORD))
     const roof = part.roof
     let eaves: number
     if (!roof || roof.type === 'flat') {
@@ -1057,40 +962,60 @@ export function buildGeoShell(building: GeoBuilding, ctx: BuildShellContext): Im
     })
   }
 
-  for (const part of validRawParts) pushPart(part)
+  for (const p of prep.parts) pushPart(p.ring, p.from, p.to, p.part)
   if (!all.length) return undefined
 
-  // If every part starts above the ground, include the building's base footprint so nothing floats.
-  if (!all.some((p) => p.from < 1.0)) {
-    const lowest = Math.min(...all.map((p) => p.from))
-    pushPart({
-      footprint: building.footprint,
-      minHeight: 0,
-      height: Math.max(lowest, 1.5),
-      roof: { type: 'flat' },
-      wallSurface: defaultWall,
-      roofSurface: defaultRoof,
+  // Ensure the parent body is present when ground parts cover little of it, and support truly floating parts.
+  const localParent = prepareLocalRing(prep.parentRing.map(toLocal))
+  const groundParts = all.filter((p) => p.from < 1.0)
+  const coverage = localParent.length >= 3 ? unionCoverage(localParent, groundParts) : 1
+  let supported = supportedParts(all)
+  const unsupported = all.filter((p) => !supported.has(p))
+  const maxGroundTop = groundParts.length ? Math.max(...groundParts.map((p) => p.to)) : 0
+  const maxAllTop = Math.max(...all.map((p) => p.to))
+
+  if (coverage < 0.5 && unsupported.length && maxGroundTop < Math.min(...unsupported.map((p) => p.from))) {
+    const baseH = roundCm(clamp(Math.max(Math.min(...unsupported.map((p) => p.from)), 1.5), 0.3, MAX_PART_COORD))
+    pushPart(prep.parentRing, 0, baseH, { roof: { type: 'flat' } })
+    supported = supportedParts(all)
+  } else if (
+    (coverage < 0.2 || (coverage < 0.5 && maxAllTop < (prep.parentTop ?? 0) * 0.75)) &&
+    prep.parentTop !== undefined &&
+    prep.parentTop > 0.3
+  ) {
+    pushPart(prep.parentRing, 0, roundCm(clamp(prep.parentTop, 0.3, MAX_PART_COORD)), {
+      ...(building.roof ? { roof: building.roof } : { roof: { type: 'flat' } }),
     })
+    supported = supportedParts(all)
+  }
+  for (const e of all) {
+    if (supported.has(e)) continue
+    let highest = 0
+    for (const q of all) {
+      if (q !== e && q.from < e.from && q.to > highest && overlapsInPlan(e, q)) highest = q.to
+    }
+    e.from = roundCm(highest)
   }
 
-  // A roof without an explicit height is flat when another substantial part stands directly on top of it.
+  // A heightless roof is flat up to any upper part standing on it (whatever that upper part's area share).
   for (const p of all) {
     if (!p.roof || p.roof.type === 'flat' || p.roof.eaves !== undefined) continue
-    const supported = all.some(
-      (o) =>
-        o !== p &&
-        Math.abs(o.from - p.to) < 1.0 &&
-        o.area > 0.25 * p.area &&
-        pointInPolygon(interiorSample(o.ring), p.ring),
-    )
-    if (supported) p.eaves = p.to
+    for (const o of all) {
+      if (o === p || o.from <= p.eaves + 0.5 || o.from > p.to + 1.0 || !overlapsInPlan(o, p)) continue
+      p.eaves = Math.abs(o.from - p.to) < 1.0 ? p.to : Math.max(p.eaves, Math.min(p.to, o.from))
+    }
   }
 
+  // Prioritize largest & tallest volumes when capping total structural parts below `fit.ts`'s MOST limit.
+  const ordered = [...all].sort((a, b) => b.area * (b.to - b.from) - a.area * (a.to - a.from) || b.to - a.to)
   const walls: Part[] = []
   const roofs: Part[] = []
-  for (const p of all) {
+  const kept: ShellPart[] = []
+  for (const p of ordered) {
+    const pWalls: Part[] = []
+    const pRoofs: Part[] = []
     if (p.eaves - p.from > 0.05) {
-      walls.push({
+      pWalls.push({
         shape: 'outline',
         flat: true,
         outline: p.ring,
@@ -1099,21 +1024,24 @@ export function buildGeoShell(building: GeoBuilding, ctx: BuildShellContext): Im
         surface: p.wall,
       })
     }
-    emitRoofParts(p, rotation, walls, roofs)
+    emitRoofParts(p, rotation, pWalls, pRoofs)
+    if (walls.length + roofs.length + pWalls.length + pRoofs.length > MAX_SHELL_STRUCTURAL) continue
+    walls.push(...pWalls)
+    roofs.push(...pRoofs)
+    kept.push(p)
   }
 
   const structuralCount = walls.length + roofs.length
   const archetype = classifyBuildingUse(building.use)
   const glass =
     options.openings !== false
-      ? emitShellOpenings(all, archetype, Math.max(0, MAX_SHELL_EXPANDED - structuralCount))
+      ? emitShellOpenings(kept, archetype, Math.max(0, MAX_SHELL_WINDOW_BUDGET - structuralCount))
       : []
 
   const parts: Part[] = [...walls, ...roofs, ...glass]
   if (!parts.length) return undefined
 
-  const allLocalPts: P2[] = all.flatMap((p) => p.ring)
-  const [lw, ls, le, ln] = pointsBounds(allLocalPts)
+  const [lw, ls, le, ln] = pointsBounds(kept.flatMap((p) => p.ring))
   const half: P2 = [
     roundCm(Math.max((re - rw) / 2, Math.abs(lw), Math.abs(le))),
     roundCm(Math.max((rn - rs) / 2, Math.abs(ls), Math.abs(ln))),
@@ -1121,13 +1049,6 @@ export function buildGeoShell(building: GeoBuilding, ctx: BuildShellContext): Im
   if (half[0] < 1.0 || half[1] < 1.0 || half[0] > 195 || half[1] > 195) return undefined
 
   const pad = Math.max(1.5, Math.min(4, Math.max(half[0], half[1]) * 0.2))
-  const plotRect: Rect = [
-    roundCm(-half[0] - pad),
-    roundCm(-half[1] - pad),
-    roundCm(half[0] + pad),
-    roundCm(half[1] + pad),
-  ]
-
   const id = slugId(building.id, `house-${index + 1}`)
   const name = building.name?.trim() || `Building ${index + 1}`
 
@@ -1139,31 +1060,13 @@ export function buildGeoShell(building: GeoBuilding, ctx: BuildShellContext): Im
       season: 'summer',
       snowfall: false,
       ground: 'grass',
-      plot: plotRect,
+      plot: [roundCm(-half[0] - pad), roundCm(-half[1] - pad), roundCm(half[0] + pad), roundCm(half[1] + pad)],
       zones: [],
     },
     materials: {},
-    floors: [
-      {
-        id: 'ground',
-        name: 'Ground floor',
-        height: 3,
-        walls: [],
-        rooms: [],
-      },
-    ],
+    floors: [{ id: 'ground', name: 'Ground floor', height: 3, walls: [], rooms: [] }],
     roofs: [],
-    objects: [
-      {
-        id: 'shell',
-        type: 'custom',
-        name,
-        position: [0, 0],
-        rotation: 0,
-        solid: false,
-        parts,
-      },
-    ],
+    objects: [{ id: 'shell', type: 'custom', name, position: [0, 0], rotation: 0, solid: false, parts }],
   }
 
   return {

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   area,
   checkHouse,
+  houseBounds,
   houseDigest,
   houseTopology,
   objectSize,
@@ -12,14 +13,17 @@ import {
   buildGeoHouse,
   buildGeoScenery,
   importSingleHouse,
+  parseOverpass,
   shellReason,
   shouldBeShell,
   type GeoBuilding,
   type GeoScene,
   type GeoWay,
 } from '../src/geo/index.js'
+import { absorbContainedBuildings } from '../src/geo/shell.js'
 import { expanded } from '../src/house/expand.js'
 import type { Opening, P2, Rect, Wall } from '../src/house/schema.js'
+import { misfit, wallless, wallsOf } from '../src/scenery/fit.js'
 import { checkScenery, growScenery, sceneryDigest, sceneryTopology } from '../src/scenery/index.js'
 import { houseGroundFootprint, houseWorldEnvelope } from '../src/scenery/layouts/plots.js'
 
@@ -1608,5 +1612,568 @@ describe('Stage 3: shell buildings for non-storeyed multi-part structures', () =
     expect(problems).toEqual([])
     expect(style).toEqual([])
     expect(grown!.footprints?.[plot.id]?.length).toBeGreaterThanOrEqual(1)
+  })
+
+  test('review #1: unusable, stray, far, and self-crossing parts are ignored before shellReason and fallback stays regular', () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    const base: GeoBuilding = { id: 'a', footprint: fp, floors: 4, height: 12, roof: { type: 'flat' } }
+    const ctxOf = (b: GeoBuilding) => ({
+      index: 0,
+      allFootprints: [b.footprint],
+      ways: [],
+      options: { openings: false },
+    })
+
+    // Tiny stray, degenerate collinear, self-crossing, and far-away parts never trigger a shell.
+    for (const part of [
+      { footprint: rectPoly(0, 0, 0.4, 0.4), height: 88 },
+      {
+        footprint: [
+          [0, 0],
+          [1, 1],
+          [2, 2],
+        ] as P2[],
+        height: 80,
+      },
+      {
+        footprint: [
+          [-8, -8],
+          [8, 8],
+          [-8, 8],
+          [6, -8],
+        ] as P2[],
+        height: 80,
+      },
+      { footprint: rectPoly(500, 500, 502, 502), height: 88 },
+    ]) {
+      const b: GeoBuilding = { ...base, parts: [part] }
+      expect(shellReason(b)).toBeUndefined()
+    }
+    const crossingBuilt = buildGeoHouse(
+      {
+        ...base,
+        parts: [
+          {
+            footprint: [
+              [-8, -8],
+              [8, 8],
+              [-8, 8],
+              [6, -8],
+            ],
+            height: 80,
+          },
+        ],
+      },
+      ctxOf(base),
+    )!
+    expect(crossingBuilt.house.objects).toHaveLength(0)
+    expect(crossingBuilt.house.floors.length).toBe(4)
+    expect(validateHouse(crossingBuilt.house)).toEqual([])
+  })
+
+  test('review #2: missing heights inherit parent/floors with storeyHeight, small annexes keep parent body, minHeight-only drops', () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    const small = rectPoly(-2, -2, 2, 2)
+    const opts = { storeyHeight: 4, openings: false }
+    const ctxOf = (b: GeoBuilding) => ({ index: 0, allFootprints: [b.footprint], ways: [], options: opts })
+
+    // Heightless full-area part inherits 80 m parent; floors-only respects storeyHeight = 4 (20 * 4 = 80).
+    for (const b of [
+      {
+        id: 'missing',
+        footprint: fp,
+        height: 80,
+        floors: 20,
+        roof: { type: 'flat' as const },
+        parts: [{ footprint: fp }],
+      },
+      {
+        id: 'floors',
+        footprint: fp,
+        height: 80,
+        roof: { type: 'flat' as const },
+        parts: [{ footprint: fp, floors: 20 }],
+      },
+      {
+        id: 'annex',
+        footprint: fp,
+        height: 80,
+        roof: { type: 'flat' as const },
+        parts: [{ footprint: small, height: 5 }],
+      },
+    ]) {
+      const built = buildGeoHouse(b, ctxOf(b))!
+      expect(validateHouse(built.house)).toEqual([])
+      expect(objectSize(built.house.objects[0]!)[2]).toBeCloseTo(80, 1)
+    }
+
+    // Small untagged ground part on 65 m parent never inherits 65 m; minHeight-only above parent is dropped.
+    const minOnly: GeoBuilding = {
+      id: 'min-only',
+      footprint: fp,
+      height: 12,
+      roof: { type: 'flat' },
+      parts: [
+        { footprint: fp, height: 40 },
+        { footprint: small, minHeight: 62 },
+      ],
+    }
+    expect(shellReason(minOnly, opts)).toBeUndefined()
+    const palasSpike: GeoBuilding = {
+      id: 'palas-like',
+      footprint: fp,
+      height: 65,
+      parts: [
+        { footprint: fp, height: 40, roof: { type: 'flat' } },
+        { footprint: rectPoly(0, 0, 1, 0.8) },
+        { footprint: small, minHeight: 40, height: 65, roof: { type: 'hip', shape: 'cone', eaves: 53, top: 65 } },
+      ],
+    }
+    const builtPalas = buildGeoHouse(palasSpike, ctxOf(palasSpike))!
+    const tinyPart = builtPalas.house.objects[0]!.parts!.find(
+      (p) => p.shape === 'outline' && p.outline!.length === 4 && (p.thick as number) <= 6.5,
+    )
+    expect(tinyPart).toBeDefined()
+    expect(tinyPart!.thick).toBeLessThanOrEqual(6)
+  })
+
+  test('review #4: nothing floats — off-centre tower flattens heightless pyramid base and per-part support holds with annex', () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    const off = rectPoly(-8, -8, -4, -4)
+    const smallSpire: GeoBuilding = {
+      id: 'spire',
+      footprint: fp,
+      height: 80,
+      parts: [
+        { footprint: fp, height: 30, roof: { type: 'hip', shape: 'pyramidal' } },
+        { footprint: off, minHeight: 30, height: 80 },
+      ],
+    }
+    const built = buildGeoHouse(smallSpire, { index: 0, allFootprints: [fp], ways: [], options: { openings: false } })!
+    const basePart = built.house.objects[0]!.parts!.find((p) => p.shape === 'outline' && p.at?.[2] === 0)!
+    expect(basePart.thick).toBe(30)
+
+    const raised: GeoBuilding = {
+      id: 'raised',
+      footprint: fp,
+      height: 80,
+      parts: [{ footprint: off, minHeight: 20, height: 80 }],
+    }
+    const annex: GeoBuilding = { id: 'annex', footprint: rectPoly(4, 4, 8, 8), height: 6 }
+    const scene: GeoScene = {
+      origin: { lon: 7, lat: 51, elevation: 0 },
+      buildings: [raised, annex],
+      open: [],
+      ways: [
+        {
+          name: 'Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-90, -15],
+            [90, -15],
+          ],
+        },
+      ],
+    }
+    const single = importSingleHouse(scene, 'raised', { openings: false })!
+    expect(single.house.objects[0]!.parts!.some((p) => p.at?.[2] === 0 && p.thick === 20)).toBe(true)
+  })
+
+  test('review #5: strict majority absorption, deterministic owner, ground rebasing, courtyard holes, and stats.absorbedBuildings', () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    const host: GeoBuilding = {
+      id: 'host',
+      footprint: fp,
+      ground: 2,
+      height: 80,
+      parts: [{ footprint: rectPoly(-2, -2, 2, 2), height: 80 }],
+    }
+    const cand = (x: number): GeoBuilding => ({
+      id: `c-${x}`,
+      footprint: rectPoly(x, 0, x + 10, 5),
+      ground: 9,
+      height: 12,
+      roof: { type: 'flat' },
+    })
+
+    // 51% absorbs; 50% tie and 49% do not.
+    expect(absorbContainedBuildings([host, cand(4.9)]).absorbed.has(1)).toBe(true)
+    expect(absorbContainedBuildings([host, cand(5.0)]).absorbed.size).toBe(0)
+    expect(absorbContainedBuildings([host, cand(5.1)]).absorbed.size).toBe(0)
+
+    // Rebased minHeight (9 - 2 = 7) and stats add up (sourceBuildings = importedHouses + skippedBuildings + absorbedBuildings).
+    const inner: GeoBuilding = {
+      id: 'inner',
+      footprint: rectPoly(3, -3, 9, 3),
+      ground: 9,
+      height: 12,
+      roof: { type: 'flat' },
+    }
+    const res = buildGeoScenery(
+      {
+        origin: { lon: 7, lat: 51, elevation: 0 },
+        buildings: [inner, host],
+        open: [],
+        ways: [
+          {
+            name: 'Road',
+            is: 'street',
+            wide: 6,
+            line: [
+              [-90, -15],
+              [90, -15],
+            ],
+          },
+        ],
+      },
+      { openings: false },
+    )
+    expect(res.stats.absorbedBuildings).toBe(1)
+    expect(res.stats.importedHouses + res.stats.skippedBuildings + res.stats.absorbedBuildings).toBe(
+      res.stats.sourceBuildings,
+    )
+    const rebased = res.houses[0]!.house.objects[0]!.parts!.find((p) => p.at?.[2] === 7 && p.thick === 12)
+    expect(rebased).toBeDefined()
+
+    // Courtyard building inside a multipolygon inner ring stays separate.
+    const ring = (w: number, s: number, e: number, n: number) =>
+      [
+        [w, s],
+        [e, s],
+        [e, n],
+        [w, n],
+        [w, s],
+      ].map(([x, y]) => ({ lon: 7 + x! / 70000, lat: 51 + y! / 111000 }))
+    const mpScene = parseOverpass(
+      {
+        elements: [
+          {
+            type: 'relation',
+            id: 10,
+            tags: { type: 'multipolygon', building: 'yes', name: 'Hall', height: '80' },
+            members: [
+              { type: 'way', ref: 1, role: 'outer', geometry: ring(-20, -20, 20, 20) },
+              { type: 'way', ref: 2, role: 'inner', geometry: ring(-8, -8, 8, 8) },
+            ],
+          },
+          { type: 'way', id: 3, tags: { building: 'yes', height: '8', name: 'Kiosk' }, geometry: ring(-3, -3, 3, 3) },
+          { type: 'way', id: 4, tags: { 'building:part': 'yes', height: '80' }, geometry: ring(-20, -20, 20, -8) },
+        ],
+      },
+      { origin: { lon: 7, lat: 51, elevation: 0 } },
+    )
+    expect(mpScene.buildings.find((b) => b.name === 'Hall')?.holes?.length).toBe(1)
+    expect(absorbContainedBuildings(mpScene.buildings).absorbed.size).toBe(0)
+  })
+
+  test('review #6: shellReason excludes pitched tops with eaves <= 58 m, uses ridgeAngle run, and ignores nested non-stacked parts', () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    // Eaves 51 m, ridge 63 m -> stays a regular house.
+    expect(
+      shellReason({
+        id: 'tallroof',
+        footprint: fp,
+        height: 63,
+        eaves: 51,
+        floors: 16,
+        roof: { type: 'gable', eaves: 51, top: 63 },
+        parts: [{ footprint: fp, height: 63, floors: 16, roof: { type: 'gable', eaves: 51, top: 63 } }],
+      }),
+    ).toBeUndefined()
+
+    // Ridge runs N-S (90°) across 20x2 m strip -> run is 10 m, pitch ~39° -> stays a regular house.
+    expect(
+      shellReason({
+        id: 'across',
+        footprint: rectPoly(-10, -1, 10, 1),
+        height: 20,
+        parts: [
+          {
+            footprint: rectPoly(-10, -1, 10, 1),
+            height: 20,
+            roof: { type: 'gable', ridgeAngle: 90, eaves: 12, top: 20 },
+          },
+        ],
+      }),
+    ).toBeUndefined()
+
+    // Nested overlapping intervals (0..16, 3..12, 6..9) are NOT stacked tiers.
+    expect(
+      shellReason({
+        id: 'nested',
+        footprint: fp,
+        height: 16,
+        parts: [
+          { footprint: fp, height: 16 },
+          { footprint: rectPoly(-6, -6, 6, 6), minHeight: 3, height: 12 },
+          { footprint: rectPoly(-2, -2, 2, 2), minHeight: 6, height: 9 },
+        ],
+      }),
+    ).toBeUndefined()
+
+    // Floors-only part exceeding 58 m triggers shellReason.
+    expect(
+      shellReason({ id: 'levels', footprint: fp, parts: [{ footprint: fp, floors: 25, roof: { type: 'flat' } }] }),
+    ).toBe('exceeds storey height limit')
+  })
+
+  test('review #8: garden with custom bench is not treated as a shell by houseBounds, wallsOf, or wallless', () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    const built = buildGeoHouse(
+      { id: 's', footprint: fp, height: 80, parts: [{ footprint: fp, height: 80 }] },
+      { index: 0, allFootprints: [fp], ways: [], options: { openings: false } },
+    )!
+    expect(wallless(built.house)).toBeUndefined()
+    expect(houseBounds(built.house)).toEqual([-10, -10, 10, 10])
+
+    const garden = structuredClone(built.house)
+    garden.objects = [
+      {
+        id: 'bench',
+        type: 'custom',
+        name: 'Bench',
+        position: [5, 5],
+        rotation: 0,
+        parts: [{ shape: 'box', size: [2, 1, 1], surface: 'wood' }],
+      },
+    ]
+    expect(houseBounds(garden)).toEqual([0, 0, 0, 0])
+    expect(wallless(garden)).toBeDefined()
+    expect(wallsOf(garden)[0]).toBe(Infinity)
+  })
+
+  test('review #9: shell geometry handles L-shaped domes, triangle ridges, long slanted walls, local clamping, 400 m height, and 260-corner circles', () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    const ctxOf = (b: GeoBuilding, openings = false) => ({
+      index: 0,
+      allFootprints: [b.footprint],
+      ways: [],
+      options: { openings },
+    })
+
+    // L-shaped dome falls back to hull pieces instead of a single bounding sphere.
+    const lRing: P2[] = [
+      [-10, -10],
+      [10, -10],
+      [10, -4],
+      [-4, -4],
+      [-4, 10],
+      [-10, 10],
+    ]
+    const lDome = buildGeoHouse(
+      {
+        id: 'ldome',
+        footprint: fp,
+        height: 80,
+        parts: [{ footprint: lRing, height: 80, roof: { type: 'barrel', shape: 'dome', eaves: 70 } }],
+      },
+      ctxOf({ id: 'ldome', footprint: fp }),
+    )!
+    expect(lDome.house.objects[0]!.parts!.some((p) => p.shape === 'sphere')).toBe(false)
+
+    // Triangle gable ridge ends on the triangle outline (x <= 0 at y = 0).
+    const tri: P2[] = [
+      [-10, -10],
+      [10, -10],
+      [-10, 10],
+    ]
+    const triGable = buildGeoHouse(
+      {
+        id: 'tri',
+        footprint: fp,
+        height: 80,
+        parts: [{ footprint: tri, height: 80, roof: { type: 'gable', eaves: 70, ridgeAngle: 0 } }],
+      },
+      ctxOf({ id: 'tri', footprint: fp }),
+    )!
+    const roofHull = triGable.house.objects[0]!.parts!.find((p) => p.shape === 'hull')!
+    for (const [x, y, z] of roofHull.points!) {
+      if (z === 80) expect(x + y).toBeLessThanOrEqual(0.05)
+    }
+
+    // Long 160 m slanted wall windows stay within 2 cm of the wall line.
+    const longWall: P2[] = [
+      [-80, -20],
+      [80, 0.6],
+      [80, 10],
+      [-80, -10.6],
+    ]
+    const slanted = buildGeoHouse(
+      {
+        id: 'slanted',
+        footprint: rectPoly(-80, -20, 80, 20),
+        height: 80,
+        parts: [
+          { footprint: longWall, height: 12 },
+          { footprint: rectPoly(-2, -2, 2, 2), height: 80 },
+        ],
+      },
+      ctxOf({ id: 'slanted', footprint: rectPoly(-80, -20, 80, 20) }, true),
+    )!
+    const winPart = slanted.house.objects[0]!.parts!.find((p) => p.shape === 'box')!
+    const lastWin = expanded(winPart).at(-1)!.at!
+    const slope = 20.6 / 160
+    const gap = Math.abs(lastWin[1] + 20 - (lastWin[0] + 80) * slope) / Math.sqrt(1 + slope * slope)
+    expect(gap).toBeLessThan(0.02)
+
+    // Coordinates far from origin are localized before clamping; 400 m height & 260-corner circle work in importSingleHouse.
+    const circle260: P2[] = Array.from({ length: 260 }, (_, i) => [
+      500 + Math.cos((2 * Math.PI * i) / 260) * 14,
+      Math.sin((2 * Math.PI * i) / 260) * 14,
+    ])
+    const tallRound: GeoBuilding = {
+      id: 'round-400',
+      footprint: circle260,
+      height: 400,
+      parts: [{ footprint: circle260, height: 400, roof: { type: 'hip', eaves: 180 } }],
+    }
+    const single = importSingleHouse(
+      { origin: { lon: 7, lat: 51, elevation: 0 }, buildings: [tallRound], open: [], ways: [] },
+      'round-400',
+      { openings: false },
+    )!
+    expect(single).toBeDefined()
+    expect(validateHouse(single.house)).toEqual([])
+    expect(objectSize(single.house.objects[0]!)[2]).toBeCloseTo(400, 1)
+    expect(single.at[0]).toBeCloseTo(500, 1)
+  })
+
+  test('review #10: structural part budget caps huge shells below misfit limit so growScenery keeps the shell', async () => {
+    const fp = rectPoly(-10, -10, 10, 10)
+    const many: GeoBuilding = {
+      id: 'many',
+      footprint: fp,
+      height: 80,
+      parts: Array.from({ length: 1501 }, (_, i) => ({
+        footprint: rectPoly(
+          -10 + (i % 40) * 0.5,
+          -10 + Math.floor(i / 40) * 0.5,
+          -9.5 + (i % 40) * 0.5,
+          -9.5 + Math.floor(i / 40) * 0.5,
+        ),
+        height: 80,
+      })),
+    }
+    const res = buildGeoScenery(
+      {
+        origin: { lon: 7, lat: 51, elevation: 0 },
+        buildings: [many],
+        open: [],
+        ways: [
+          {
+            name: 'Road',
+            is: 'street',
+            wide: 6,
+            line: [
+              [-90, -15],
+              [90, -15],
+            ],
+          },
+        ],
+      },
+      { openings: false },
+    )
+    expect(res.stats.placedInScenery).toBe(1)
+    const built = res.houses[0]!
+    expect(validateHouse(built.house)).toEqual([])
+    expect(built.house.objects[0]!.parts!.length).toBeLessThanOrEqual(1400)
+    const placed = Object.values(res.scenery.changes!)[0]!
+    expect(typeof placed === 'object' && placed.house).toBeTruthy()
+    expect(
+      misfit((placed as { house: typeof built.house }).house, { wide: 20, deep: 20 } as Parameters<typeof misfit>[1]),
+    ).toBeUndefined()
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown?.houses[0]?.house.objects[0]?.id).toBe('shell')
+  })
+
+  test('review2 #1: DEM-sampled grounds do not rebase absorbed shell parts while source-provided grounds do', () => {
+    const fp = rectPoly(-30, -15, 30, 15)
+    const towerFp = rectPoly(-28, -10, -18, 10)
+    const base: GeoBuilding = {
+      id: 'dom',
+      footprint: fp,
+      height: 157,
+      parts: [
+        { footprint: fp, height: 45, roof: { type: 'flat' } },
+        { footprint: rectPoly(18, -10, 28, 10), height: 157, roof: { type: 'flat' } },
+      ],
+    }
+    const northTower: GeoBuilding = {
+      id: 'north',
+      footprint: towerFp,
+      height: 157,
+      roof: { type: 'flat' },
+    }
+    // No source `ground` on either building; sloped elevationAt differs by ~2.3 m between centroid and west tower.
+    const res = buildGeoScenery(
+      {
+        origin: { lon: 7, lat: 51, elevation: 0 },
+        buildings: [base, northTower],
+        open: [],
+        ways: [
+          {
+            name: 'Domplatz',
+            is: 'street',
+            wide: 6,
+            line: [
+              [-90, -24],
+              [90, -24],
+            ],
+          },
+        ],
+      },
+      { openings: false, elevationAt: (e) => 10 - e * 0.1 },
+    )
+    expect(res.stats.absorbedBuildings).toBe(1)
+    expect(objectSize(res.houses[0]!.house.objects[0]!)[2]).toBeCloseTo(157, 1)
+  })
+
+  test('review2 #2: gable roof with ridge cut inside polygon bounds still emits masonry gable wall and roof cover', () => {
+    // Slightly skewed trapezoid (like Palas) where the ridge intersects the sloped end walls inside [a0, a1].
+    const skewed: P2[] = [
+      [-14, 6],
+      [-10, -14],
+      [12, -14],
+      [8, 10],
+    ]
+    const b: GeoBuilding = {
+      id: 'palas-gable',
+      footprint: skewed,
+      height: 65,
+      wallSurface: 'stone:#ddd',
+      roofSurface: 'slate:#222',
+      parts: [{ footprint: skewed, height: 65, roof: { type: 'gable', eaves: 53, top: 65 } }],
+    }
+    const built = buildGeoHouse(b, { index: 0, allFootprints: [skewed], ways: [], options: { openings: false } })!
+    const hulls = built.house.objects[0]!.parts!.filter((p) => p.shape === 'hull')
+    expect(hulls.some((h) => h.surface === 'stone:#ddd')).toBe(true)
+    expect(hulls.some((h) => h.surface === 'slate:#222')).toBe(true)
+    expect(validateHouse(built.house)).toEqual([])
+  })
+
+  test('review2 #3: cantilevered bay leaning on a grounded wall keeps its minHeight while a detached part gets support', () => {
+    const mainFp = rectPoly(-10, -6, 10, 6)
+    const bayFp = rectPoly(-3, -9, 3, -6) // shares y = -6 edge with mainFp (0..46)
+    const detachedFp = rectPoly(14, -2, 18, 2) // 4 m away from mainFp, floating at 15..23
+    const b: GeoBuilding = {
+      id: 'palas-bay',
+      footprint: rectPoly(-10, -9, 18, 6),
+      height: 65,
+      parts: [
+        { footprint: mainFp, height: 65, roof: { type: 'flat' } },
+        { footprint: bayFp, minHeight: 15, height: 23, roof: { type: 'flat' } },
+        { footprint: detachedFp, minHeight: 15, height: 23, roof: { type: 'flat' } },
+      ],
+    }
+    const built = buildGeoHouse(b, { index: 0, allFootprints: [b.footprint], ways: [], options: { openings: false } })!
+    const outlines = built.house.objects[0]!.parts!.filter((p) => p.shape === 'outline')
+    // Bay (area 18 m²) stays cantilevered at z = 15 with height 8 m.
+    const bay = outlines.find((p) => p.at?.[2] === 15 && p.thick === 8)
+    expect(bay).toBeDefined()
+    // Detached floating part (area 16 m²) is extended down to z = 0 (thick = 23 m).
+    const groundedDetached = outlines.find((p) => p.at?.[2] === 0 && p.thick === 23)
+    expect(groundedDetached).toBeDefined()
   })
 })

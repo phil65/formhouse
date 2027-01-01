@@ -3,158 +3,23 @@ import { floorElevation, hasFloorAbove, wallJunctions, wallPoint } from '../hous
 import { roofAt } from '../house/roof.js'
 import type { Floor, House, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
 import { PLINTH, SLAB } from '../house/schema.js'
+import {
+  classifyBuildingUse,
+  closestOnSegment,
+  dominantAngle,
+  type FacadeArchetype,
+  pickFrontRotation,
+  rotatePoint,
+  weightedRoofSurface,
+} from './geom.js'
 import { clamp, cleanPolygon, dist, normalizeAngle, pointsBounds, polygonArea, roundCm, slugId } from './project.js'
 import { buildGeoShell, shouldBeShell } from './shell.js'
 import type { GeoBuilding, GeoBuildingPart, GeoRoofSpec, GeoWay, ImportedHouse, ImportOptions } from './types.js'
 
+export { classifyBuildingUse, dominantAngle, type FacadeArchetype, pickFrontRotation }
+
 const DEG = Math.PI / 180
 const RAD = 180 / Math.PI
-
-function rotatePoint([x, y]: P2, angleDeg: number): P2 {
-  const rad = angleDeg * DEG
-  const c = Math.cos(rad)
-  const s = Math.sin(rad)
-  return [x * c - y * s, x * s + y * c]
-}
-
-/** Find the orientation (degrees CCW) that yields the minimum-area bounding box of a polygon. */
-export function dominantAngle(ring: readonly P2[], preferredAngle?: number): number {
-  const candidates: number[] = []
-  if (preferredAngle !== undefined && Number.isFinite(preferredAngle)) candidates.push(preferredAngle)
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!
-    const b = ring[(i + 1) % ring.length]!
-    if (dist(a, b) < 0.2) continue
-    candidates.push(Math.atan2(b[1] - a[1], b[0] - a[0]) * RAD)
-  }
-  if (!candidates.length) return 0
-
-  let bestAngle = 0
-  let bestArea = Infinity
-  for (const angle of candidates) {
-    const rotated = ring.map((p) => rotatePoint(p, -angle))
-    const [w, s, e, n] = pointsBounds(rotated)
-    const boxArea = (e - w) * (n - s)
-    if (boxArea < bestArea - 1e-4) {
-      bestArea = boxArea
-      bestAngle = angle
-    }
-  }
-  return normalizeAngle(bestAngle)
-}
-
-/** Choose a rotation in 90° steps from `baseAngle` so the house front (-y) faces the nearest street curb or plaza. */
-export function pickFrontRotation(
-  center: P2,
-  half: P2,
-  baseAngle: number,
-  frontAngle: number | undefined,
-  ways: readonly GeoWay[],
-): number {
-  // At rotation R, local front (0, -1) points in world direction (sin R, -cos R).
-  if (frontAngle !== undefined && Number.isFinite(frontAngle)) {
-    const r = frontAngle * DEG
-    const targetVec: P2 = [Math.sin(r), -Math.cos(r)]
-    let bestRot = baseAngle
-    let bestDot = -Infinity
-    for (let k = 0; k < 4; k++) {
-      const rot = normalizeAngle(baseAngle + k * 90)
-      const rad = rot * DEG
-      const dot = Math.sin(rad) * targetVec[0] - Math.cos(rad) * targetVec[1]
-      if (dot > bestDot) {
-        bestDot = dot
-        bestRot = rot
-      }
-    }
-    return bestRot
-  }
-
-  if (!ways.length) return normalizeAngle(baseAngle)
-
-  const nearestTo = (pt: P2, way: GeoWay): { point: P2; dist: number } | undefined => {
-    let bestDist = Infinity
-    let bestPt: P2 | undefined
-    for (let i = 1; i < way.line.length; i++) {
-      const p = closestOnSegment(pt, way.line[i - 1]!, way.line[i]!)
-      const d = dist(pt, p)
-      if (d < bestDist) {
-        bestDist = d
-        bestPt = p
-      }
-    }
-    return bestPt ? { point: bestPt, dist: bestDist } : undefined
-  }
-
-  // Evaluate each of the 4 candidate front faces against curb clearance (`dist - wide / 2`) so a wide road
-  // straight ahead beats a diagonal square corner, matching `attachPlotToStreet`'s forward reachability.
-  let bestFaceRot: number | undefined
-  let bestCurb = Infinity
-  let bestLat = Infinity
-  for (let k = 0; k < 4; k++) {
-    const rot = normalizeAngle(baseAngle + k * 90)
-    const rad = rot * DEG
-    const fx = Math.sin(rad)
-    const fy = -Math.cos(rad)
-    const frontHalf = k % 2 === 0 ? half[1] : half[0]
-    const frontMid: P2 = [center[0] + fx * frontHalf, center[1] + fy * frontHalf]
-
-    for (const way of ways) {
-      const nearFront = nearestTo(frontMid, way)
-      if (!nearFront || nearFront.dist >= 80) continue
-      const nearCenter = nearestTo(center, way)
-      if (!nearCenter || nearCenter.dist <= nearFront.dist + 0.05) continue
-      const dx = nearFront.point[0] - frontMid[0]
-      const dy = nearFront.point[1] - frontMid[1]
-      const fwd = dx * fx + dy * fy
-      const lat = Math.abs(dx * -fy + dy * fx)
-      const halfWide = (way.wide ?? 0) / 2
-      if (fwd < -0.1 || lat > halfWide + 3.8) continue
-      const curb = Math.max(0, nearFront.dist - halfWide)
-      if (curb < bestCurb - 0.05 || (Math.abs(curb - bestCurb) <= 0.05 && lat < bestLat - 0.05)) {
-        bestCurb = curb
-        bestLat = lat
-        bestFaceRot = rot
-      }
-    }
-  }
-  if (bestFaceRot !== undefined) return bestFaceRot
-
-  // Fallback when no road/plaza lies directly ahead of a face: orient toward the nearest curb from the center.
-  let bestCurbCenter = Infinity
-  let targetVec: P2 | undefined
-  for (const way of ways) {
-    const near = nearestTo(center, way)
-    if (!near || near.dist <= 0.1 || near.dist >= 80) continue
-    const curb = Math.max(0, near.dist - (way.wide ?? 0) / 2)
-    if (curb < bestCurbCenter) {
-      bestCurbCenter = curb
-      targetVec = [(near.point[0] - center[0]) / near.dist, (near.point[1] - center[1]) / near.dist]
-    }
-  }
-  if (!targetVec) return normalizeAngle(baseAngle)
-
-  let bestRot = baseAngle
-  let bestDot = -Infinity
-  for (let k = 0; k < 4; k++) {
-    const rot = normalizeAngle(baseAngle + k * 90)
-    const rad = rot * DEG
-    const dot = Math.sin(rad) * targetVec[0] - Math.cos(rad) * targetVec[1]
-    if (dot > bestDot) {
-      bestDot = dot
-      bestRot = rot
-    }
-  }
-  return bestRot
-}
-
-function closestOnSegment(p: P2, a: P2, b: P2): P2 {
-  const dx = b[0] - a[0]
-  const dy = b[1] - a[1]
-  const len2 = dx * dx + dy * dy
-  if (len2 < 1e-9) return a
-  const t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2, 0, 1)
-  return [a[0] + t * dx, a[1] + t * dy]
-}
 
 function closestOnSegmentWithT(p: P2, a: P2, b: P2): { point: P2; t: number } {
   const dx = b[0] - a[0]
@@ -1032,134 +897,6 @@ function makeRoof(
   return roof
 }
 
-export type FacadeArchetype = 'commercial' | 'garage' | 'church' | 'civic' | 'industrial' | 'residential'
-
-const CHURCH_PHRASES = new Set(['place_of_worship', 'religious'])
-const CHURCH_TOKENS = new Set([
-  'church',
-  'chapel',
-  'cathedral',
-  'mosque',
-  'synagogue',
-  'temple',
-  'basilica',
-  'abbey',
-  'monastery',
-  'shrine',
-  'worship',
-])
-const GARAGE_PHRASES = new Set(['farm_auxiliary', 'car_port', 'bicycle_parking'])
-const GARAGE_TOKENS = new Set([
-  'garage',
-  'garages',
-  'carport',
-  'shed',
-  'hut',
-  'barn',
-  'stable',
-  'cowshed',
-  'sty',
-  'outbuilding',
-  'boathouse',
-  'cabin',
-])
-const INDUSTRIAL_TOKENS = new Set([
-  'industrial',
-  'warehouse',
-  'factory',
-  'hangar',
-  'manufacture',
-  'manufacturing',
-  'workshop',
-  'depot',
-  'silo',
-])
-const COMMERCIAL_PHRASES = new Set(['department_store', 'shopping_mall', 'fast_food', 'convenience_store'])
-const COMMERCIAL_TOKENS = new Set([
-  'commercial',
-  'retail',
-  'shop',
-  'shops',
-  'store',
-  'cafe',
-  'coffee',
-  'restaurant',
-  'bakery',
-  'supermarket',
-  'kiosk',
-  'bar',
-  'pub',
-  'hotel',
-  'motel',
-  'hostel',
-  'bank',
-  'pharmacy',
-  'mall',
-  'market',
-  'cinema',
-  'bistro',
-  'boutique',
-])
-const CIVIC_PHRASES = new Set([
-  'public_building',
-  'train_station',
-  'town_hall',
-  'city_hall',
-  'fire_station',
-  'police_station',
-  'post_office',
-  'community_centre',
-  'community_center',
-  'civic_centre',
-  'civic_center',
-  'sports_hall',
-])
-const CIVIC_TOKENS = new Set([
-  'school',
-  'university',
-  'college',
-  'office',
-  'offices',
-  'civic',
-  'public',
-  'hospital',
-  'clinic',
-  'kindergarten',
-  'townhall',
-  'library',
-  'museum',
-  'courthouse',
-  'government',
-  'ministry',
-  'embassy',
-  'station',
-  'terminal',
-  'theatre',
-  'theater',
-  'opera',
-  'stadium',
-])
-
-export function classifyBuildingUse(use?: string): FacadeArchetype {
-  if (!use) return 'residential'
-  const lower = use.trim().toLowerCase()
-  if (!lower) return 'residential'
-  const segments = lower
-    .split(/[,;/|]+/)
-    .map((s) => s.trim().replace(/[\s-]+/g, '_'))
-    .filter(Boolean)
-  const tokens = lower.split(/[\s,;/_|-]+/).filter(Boolean)
-  const hasAny = (phrases: ReadonlySet<string>, words: ReadonlySet<string>) =>
-    segments.some((s) => phrases.has(s)) || tokens.some((t) => words.has(t))
-
-  if (hasAny(CHURCH_PHRASES, CHURCH_TOKENS)) return 'church'
-  if (hasAny(GARAGE_PHRASES, GARAGE_TOKENS)) return 'garage'
-  if (tokens.some((t) => INDUSTRIAL_TOKENS.has(t))) return 'industrial'
-  if (hasAny(COMMERCIAL_PHRASES, COMMERCIAL_TOKENS)) return 'commercial'
-  if (hasAny(CIVIC_PHRASES, CIVIC_TOKENS)) return 'civic'
-  return 'residential'
-}
-
 /** Push an opening only if it satisfies all schema & non-overlap bounds on its wall. */
 function tryPushOpening(list: Opening[], wallLength: number, floorHeight: number, opening: Opening): boolean {
   const { at, width, height, sill } = opening
@@ -1822,28 +1559,16 @@ function clampOpeningsToRoofs(house: House): void {
 
 /** Choose the dominant explicit roof surface among accepted parts, weighted by footprint area with deterministic tie-breaking. */
 function dominantPartRoofSurface(accepted: readonly ResolvedPart[]): Surface | undefined {
-  if (!accepted.length) return undefined
-  const weights = new Map<Surface, number>()
-  for (const item of accepted) {
-    const surface = item.part.roof?.surface ?? item.part.roofSurface
-    if (!surface) continue
-    weights.set(surface, (weights.get(surface) ?? 0) + item.area)
-  }
-  let best: Surface | undefined
-  let bestWeight = 0
-  for (const [surface, weight] of weights) {
-    if (best === undefined || weight > bestWeight + 1e-6 || (Math.abs(weight - bestWeight) <= 1e-6 && surface < best)) {
-      bestWeight = weight
-      best = surface
-    }
-  }
-  return best
+  return weightedRoofSurface(
+    accepted.map((item) => ({ area: item.area, surface: item.part.roof?.surface ?? item.part.roofSurface })),
+  )
 }
 
 /** Convert a single normalized GeoBuilding into an ImportedHouse. Returns undefined if the footprint is degenerate. */
 export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): ImportedHouse | undefined {
-  if (shouldBeShell(building)) {
-    return buildGeoShell(building, { index: ctx.index, ways: ctx.ways, options: ctx.options })
+  if (shouldBeShell(building, ctx.options)) {
+    const shell = buildGeoShell(building, { index: ctx.index, ways: ctx.ways, options: ctx.options })
+    if (shell) return shell
   }
   const worldRing = cleanPolygon(building.footprint, 0.25, 0.04)
   if (worldRing.length < 3) return undefined

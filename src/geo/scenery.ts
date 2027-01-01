@@ -21,13 +21,14 @@ import {
   clipPolygon,
   clipPolyline,
   dist,
+  isSimplePolygon,
   pointsBounds,
   roundCm,
   roundMm,
   simplifyPolyline,
   slugId,
 } from './project.js'
-import { absorbContainedBuildings } from './shell.js'
+import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
   GeoImportResult,
   GeoOpen,
@@ -333,23 +334,6 @@ function chainWays(rawWays: readonly GeoWay[], open: Streets['open'], half: numb
   }
 
   return out
-}
-
-function isSimplePolygon(outline: readonly P2[]): boolean {
-  if (outline.length < 3 || Math.abs(area(outline as P2[])) <= 0.1) return false
-  const n = outline.length
-  for (let i = 0; i < n; i++) {
-    const a = outline[i]!
-    const b = outline[(i + 1) % n]!
-    if (dist(a, b) <= 0.01) return false
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue
-      const p = outline[j]!
-      const q = outline[(j + 1) % n]!
-      if (crossOf(a, b, p, q)) return false
-    }
-  }
-  return true
 }
 
 function polygonsOverlap(a: readonly P2[], b: readonly P2[]): boolean {
@@ -2282,28 +2266,49 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     }
   }
 
-  const { buildings: mergedActive, absorbed } = absorbContainedBuildings(activeBuildings)
-  const effectiveFootprints = allFootprints.map((fp, idx) => (absorbed.has(idx) ? [] : fp))
-
   const drivableWays = ways.filter((w) => isDrivableKind(w.is))
   const openFronts: GeoWay[] = open
     .filter((o) => o.is === 'square' || o.is === 'yard')
     .map((o) => ({ name: o.id, line: [...o.outline, o.outline[0]!] }))
   const orientWays: GeoWay[] = [...(drivableWays.length ? drivableWays : ways), ...openFronts]
+
+  // Only commit absorption once the merged shell actually succeeds; otherwise build host and candidates separately.
+  const absorptionPlan = shellAbsorptionPlan(activeBuildings, options)
+  const prebuiltShells = new Map<number, ImportedHouse>()
+  const absorbed = new Set<number>()
+  for (const [hostIdx, candIdxs] of absorptionPlan) {
+    // Rebase absorbed parts only between source-provided grounds (e.g. LoD2), not relief grounds sampled above.
+    const rawHost = waysFlattened ? { ...rawActiveBuildings[hostIdx]!, ground: 0 } : rawActiveBuildings[hostIdx]!
+    const rawCands = candIdxs.map((c) =>
+      waysFlattened ? { ...rawActiveBuildings[c]!, ground: 0 } : rawActiveBuildings[c]!,
+    )
+    const mergedRaw = mergeAbsorbedBuilding(rawHost, rawCands)
+    const hostGround = activeBuildings[hostIdx]!.ground
+    const mergedHost = hostGround !== undefined ? { ...mergedRaw, ground: hostGround } : mergedRaw
+    const builtShell = buildGeoShell(mergedHost, { index: hostIdx, ways: orientWays, options })
+    if (builtShell) {
+      prebuiltShells.set(hostIdx, builtShell)
+      for (const c of candIdxs) absorbed.add(c)
+    }
+  }
+  const effectiveFootprints = allFootprints.map((fp, idx) => (absorbed.has(idx) ? [] : fp))
+
   const houses: ImportedHouse[] = []
   const houseMeta = new Map<ImportedHouse, { explicitName?: string; area: number; inSquare: boolean }>()
   const unplaced: UnplacedBuilding[] = []
   let skippedBuildings = scene.buildings.length - activeBuildings.length
-  for (let i = 0; i < mergedActive.length; i++) {
+  for (let i = 0; i < activeBuildings.length; i++) {
     if (absorbed.has(i)) continue
-    const raw = mergedActive[i]!
+    const raw = activeBuildings[i]!
     const inSquare = touchesSquare(raw)
-    const built = buildGeoHouse(raw, {
-      index: i,
-      allFootprints: effectiveFootprints,
-      ways: orientWays,
-      options,
-    })
+    const built =
+      prebuiltShells.get(i) ??
+      buildGeoHouse(raw, {
+        index: i,
+        allFootprints: effectiveFootprints,
+        ways: orientWays,
+        options,
+      })
     const ring = effectiveFootprints[i]!
     const rawArea =
       ring.length >= 3 ? Math.abs(area(ring)) : raw.footprint.length >= 3 ? Math.abs(area(raw.footprint)) : 0
@@ -2751,6 +2756,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       importedHouses: houses.length,
       placedInScenery: layout.plots?.length ?? 0,
       skippedBuildings,
+      absorbedBuildings: absorbed.size,
       sourceWays: scene.ways.length,
       importedWays: layout.ways.length,
       openSpaces: open.length,
