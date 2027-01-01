@@ -525,9 +525,10 @@ export class Reel {
       appearance: appearanceIn(changes, (k) => k >= far),
       weight: (i ? far : 1) - (steps[i] ?? 0),
     }))
-    // Snow lies outside of what is beneath: it is laid over it, not the other way round.
-    const isSnowy = (one: (typeof all)[number]) => one.appearance.season === 'winter'
-    return [...all.filter((one) => !isSnowy(one)), ...all.filter(isSnowy)]
+    // Snow covers most things. Grass and leaves instead stand out beyond the snow or bare branches and must fade over them.
+    const bare = piece.id === '~ground' || piece.object?.type === 'tree'
+    const onTop = (one: (typeof all)[number]) => (one.appearance.season === 'winter') !== bare
+    return [...all.filter((one) => !onTop(one)), ...all.filter(onTop)]
   }
 
   /** Builds what a thing may look like while several changes are under way: between two pictures one can overtake another. */

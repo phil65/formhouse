@@ -18,12 +18,16 @@ function mixed(a: Mood, b: Mood, k: number): Mood {
   if (k >= 1) return b
   const [from, to] = [a.sun, b.sun]
   // The sun and the moon don't slide into each other: the one goes, then the other comes.
-  const swaps = Math.hypot(...from.from.map((v, i) => v - to.from[i]!)) > 0.2
+  const swaps = Boolean(a.stars) !== Boolean(b.stars)
   const sun = swaps
     ? k < 0.5
       ? { ...from, intensity: from.intensity * (1 - 2 * k) }
       : { ...to, intensity: to.intensity * (2 * k - 1) }
-    : { color: blended(from.color, to.color, k), intensity: between(from.intensity, to.intensity, k), from: from.from }
+    : {
+        color: blended(from.color, to.color, k),
+        intensity: between(from.intensity, to.intensity, k),
+        from: from.from.map((v, i) => between(v, to.from[i]!, k)) as Mood['sun']['from'],
+      }
   return {
     sky: a.sky.map((color, i) => blended(color, b.sky[i]!, k)) as Mood['sky'],
     sun,

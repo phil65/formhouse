@@ -810,3 +810,34 @@ for (const [what, keys] of [
     film.dispose()
   }, 30_000)
 }
+
+test('summer grass and the apple crown fade over winter in daylight', () => {
+  const { reel, drawn } = stage()
+  const film = reel([[{ focus: 'house', from: 'south-west' }, { seconds: 4 }]], {
+    things: [{ what: 'scene', keys: [{ season: 'summer' }, { season: 'winter', seconds: 4 }] }],
+  })
+  film.prepare()
+  film.draw(0, FRAME)
+  const [x, y] = house.objects.find(({ id }) => id === 'apple-tree')!.position
+  type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>
+  const grass: Mesh[] = []
+  const tree: Mesh[] = []
+  drawn.at(-1)!.traverseVisible((node) => {
+    if (!(node instanceof THREE.Mesh)) return
+    if (node.material.name === 'grass') grass.push(node)
+    const at = node.getWorldPosition(new THREE.Vector3())
+    if (at.x === x && at.z === -y) tree.push(node)
+  })
+  film.draw(2, FRAME)
+  const sun = drawn.at(-1)!.children.find((node) => node instanceof THREE.DirectionalLight)!
+  expect(sun.intensity).toBeCloseTo(2.9)
+  expect(tree.length).toBeGreaterThan(0)
+  for (const mesh of [...grass, ...tree]) expect(mesh.material.opacity).toBeCloseTo(0.5)
+  const ground = grass.find(({ material }) => material.polygonOffset && material.polygonOffsetUnits > 0)!
+  const mask = ground.children.find(
+    (child): child is Mesh => child instanceof THREE.Mesh && !child.material.colorWrite,
+  )!
+  expect(mask.material.polygonOffsetFactor).toBeGreaterThanOrEqual(ground.material.polygonOffsetFactor)
+  expect(mask.material.polygonOffsetUnits).toBeGreaterThanOrEqual(ground.material.polygonOffsetUnits)
+  film.dispose()
+}, 30_000)
