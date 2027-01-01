@@ -442,10 +442,11 @@ export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Gro
     yield
   }
   const group = b.group('outside', 'outside')
-  if (regions)
+  if (regions || grown.paving)
     yield* cutSurfaces(
-      regions,
+      regions ?? [],
       (group.children as THREE.Mesh[]).map((m) => m.geometry),
+      grown.paving,
     )
   return group
 }

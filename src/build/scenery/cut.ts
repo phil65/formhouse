@@ -15,9 +15,19 @@ interface Cut {
   planes: Half[]
 }
 
-// Store the overlapping tiles for a cell together. Most triangles fit in one cell.
-function indexOf(regions: Region[]) {
+// The land and paving round their vertices to floats separately, up to 530 m from the origin.
+// Leave 0.05 mm so the higher side never pokes through the lower one.
+const allowance = 0.00005
+
+function indexOf(regions: Region[], paving?: Grown['paving']) {
   const tiles = regions.flatMap((r) => r.pieces.map((poly) => ({ box: bounds(poly), planes: edges(poly) })))
+  for (const { outline } of paving?.pieces ?? []) {
+    const [w, s, e, n] = bounds(outline)
+    tiles.push({
+      box: [w - allowance, s - allowance, e + allowance, n + allowance],
+      planes: edges(outline, () => -allowance),
+    })
+  }
   const cells = new Map<number, Cut[]>()
   function visit([w, s, e, n]: Rect, add: (key: number) => void) {
     for (let i = Math.floor(w / 12); i <= Math.floor(e / 12); i++)
@@ -131,8 +141,8 @@ function* cutGeometry(geometry: THREE.BufferGeometry, cuts: Nearby): Steps {
   geometry.setIndex(indices)
 }
 
-export function* cutSurfaces(regions: Region[], surfaces: THREE.BufferGeometry[]): Steps {
-  const cuts = indexOf(regions)
+export function* cutSurfaces(regions: Region[], surfaces: THREE.BufferGeometry[], paving?: Grown['paving']): Steps {
+  const cuts = indexOf(regions, paving)
   for (const geometry of surfaces) yield* cutGeometry(geometry, cuts)
 }
 

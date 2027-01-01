@@ -139,6 +139,7 @@ function* scenerySteps(
       grown.square,
       grown.ways,
       grown.paths,
+      ...(grown.paving ? [grown.paving] : []),
       grown.city,
       grown.rails,
       ...(grown.rails?.length ? [grown.layout?.open, grown.fronts, grown.plots] : []),

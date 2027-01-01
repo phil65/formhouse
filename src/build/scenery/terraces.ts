@@ -4,7 +4,7 @@ import { corners, onPlan } from '../../scenery/box.js'
 import { reach } from '../../scenery/dice.js'
 import { flight, frontAt } from '../../scenery/grades.js'
 import { landAt } from '../../scenery/ground.js'
-import { groundSurfaces } from '../../scenery/kinds.js'
+import { groundSurfaces, roadSurface } from '../../scenery/kinds.js'
 import type { Grown, Way } from '../../scenery/schema.js'
 import { drawnLine, PAVED, WAY } from '../../scenery/stand.js'
 import { Builder } from '../geometry.js'
@@ -79,7 +79,7 @@ export function terraces(b: Builder, grown: Grown, lib: Materials) {
 }
 
 export function raisedWay(b: Builder, way: Way, grown: Grown, lib: Materials, over: (a: P2, b: P2) => boolean): void {
-  const paving = lib.get(groundSurfaces(grown.ground).square)
+  const paving = lib.get(roadSurface(grown, way))
   const wall = lib.get(STONE)
   const cap = lib.get(CAP)
   const points = drawnLine(way)

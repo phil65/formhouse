@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { P2 } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
 import { corners, onPlan } from '../../scenery/box.js'
+import { isRoad } from '../../scenery/paved.js'
 import { isGraded } from '../../scenery/grades.js'
 import { BEYOND, heightAt } from '../../scenery/ground.js'
 import { groundSurfaces, patchesOf } from '../../scenery/kinds.js'
@@ -79,6 +80,7 @@ function* bareOf(grown: Grown, lib: Materials): Steps<Bare> {
   }
   for (const site of grown.layout?.sites ?? []) areas.push([corners(site), WALL])
   for (const region of grown.regions ?? []) for (const piece of region.pieces) areas.push([piece, WALL])
+  for (const piece of grown.paving?.pieces ?? []) areas.push([piece.outline, JOINT])
   for (const one of housesOf(grown)) {
     areas.push(...groundsOf(one, lib))
     yield
@@ -99,7 +101,9 @@ function* bareOf(grown: Grown, lib: Materials): Steps<Bare> {
     areas,
     lines: [
       ...banks,
-      ...ways.map((way): [P2[], number] => [drawnLine(way), drawnWidth(grown, way) / 2]),
+      ...ways
+        .filter((way) => !grown.paving || !isRoad(grown, way))
+        .map((way): [P2[], number] => [drawnLine(way), drawnWidth(grown, way) / 2]),
       ...paths.map(({ line, wide }): [P2[], number] => [line, wide / 2]),
     ],
   }
@@ -159,6 +163,7 @@ function* hemsOf(grown: Grown, field: GrassField): Steps<THREE.BufferGeometry | 
     yield
   }
   for (const way of grown.ways) {
+    if (grown.paving && isRoad(grown, way)) continue
     const { points, gaps } = rowsOf(grown, way)
     yield
     const row = ACROSS.length
@@ -212,7 +217,7 @@ export function* meadowSteps(
     const field = yield* fieldOf(grown, bare)
     const bareLand = grown.regions ? { ...grown, regions: undefined } : grown
     const hem = isAll ? yield* hemsOf(bareLand, field) : undefined
-    if (hem && grown.regions) yield* cutSurfaces(grown.regions, [hem])
+    if (hem && (grown.regions || grown.paving)) yield* cutSurfaces(grown.regions ?? [], [hem], grown.paving)
     made.set(key, (meadow = { field, hem }))
   }
   const { field, hem } = meadow

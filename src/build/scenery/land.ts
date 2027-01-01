@@ -1,13 +1,13 @@
 /** What the houses stand on: the ground with its hills, the paved square and the ways. */
 import * as THREE from 'three'
 import type { P2, Surface } from '../../house/schema.js'
-import { farFrom, onPlan } from '../../scenery/box.js'
+import { onPlan } from '../../scenery/box.js'
 import { reach, towards } from '../../scenery/dice.js'
 import { canalMeshes, cutGround } from './canals.js'
 import { cutsOf, heightAt, landAt, nearestOn } from '../../scenery/ground.js'
-import { type GroundKind, groundSurfaces, KINDS, patchesOf } from '../../scenery/kinds.js'
+import { type GroundKind, groundSurfaces, roadSurface, patchesOf } from '../../scenery/kinds.js'
 import type { Box, Grown, Way } from '../../scenery/schema.js'
-import { drawnLine, drawnWidth, EDGE, LEVEL, outOf, SQUARE, wayUp } from '../../scenery/stand.js'
+import { drawnLine, drawnWidth, EDGE, LEVEL, outOf, overBridge, SQUARE, wayUp } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
 import { Builder } from '../geometry.js'
 import { hillside } from '../materials.js'
@@ -17,6 +17,8 @@ import { cutSurfaces, foundations } from './cut.js'
 import { horizonOf } from './horizon.js'
 import { outskirtsMeshes } from './outskirts.js'
 import { railSteps } from './rails.js'
+import { isRoad, pavingAt } from '../../scenery/paved.js'
+import { streetMeshes } from './paving.js'
 import { raisedWay } from './terraces.js'
 import { waterOf } from './water.js'
 import { housesOf } from './winter.js'
@@ -64,12 +66,6 @@ function skin(
   return mesh
 }
 
-/** Whether a piece of a way is on one of its bridges. */
-function overBridge({ water }: Grown, way: Way): (a: P2, b: P2) => boolean {
-  const decks = (water?.bridges ?? []).filter((deck) => deck.way === way.id)
-  return (a, b) => decks.some((deck) => farFrom(deck, a) + farFrom(deck, b) === 0)
-}
-
 /** Whether a piece of a way of a city is on one that crosses it and comes before it: that is drawn there. */
 function inAnother({ city, ways }: Grown, way: Way): (a: P2, b: P2) => boolean {
   const before = city ? ways.slice(0, ways.indexOf(way)) : []
@@ -112,7 +108,7 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const line = cutsOf(grown.ground)
   const under = new Set<number>()
   for (const way of grown.ways) {
-    if (way.levels) continue
+    if (way.levels || (grown.paving && isRoad(grown, way))) continue
     for (const i of underWay({ ...way, wide: drawnWidth(grown, way) }, line, overBridge(grown, way), grown.city))
       under.add(i)
     yield
@@ -184,6 +180,7 @@ export function coverOf(grown: Grown, cover: (p: P2) => number): (point: [number
     }
   })
   return ([x, y, z]) => {
+    if (pavingAt(grown.paving, [x, y])) return -1
     // Nothing grows where the ground goes down to water.
     let most = water ? Math.min(cover([x, y]), (z - water.level - DRY) / 0.3) : cover([x, y])
     let limit = most * 2 + CLEAR
@@ -375,13 +372,6 @@ export function rowsOf(grown: Grown, way: Way): Rows {
   return { points, uvs, gaps }
 }
 
-function waySurface(grown: Grown, way: Way, lib: Materials): THREE.Material {
-  const surfaces = groundSurfaces(grown.ground, grown.city)
-  const isAsphalt = grown.layout?.frontage === 'garden' && !grown.ground.unpaved
-  const road = isAsphalt ? KINDS[grown.ground.kind ?? 'meadow'].city.way : surfaces.square
-  return lib.get(!way.is || way.is === 'footpath' || grown.paths?.includes(way.id) ? surfaces.way : road)
-}
-
 /** The direction to the right of a line at one of its points. */
 function across(line: P2[], i: number): P2 {
   const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!]
@@ -414,16 +404,24 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const { regions } = grown
   if (regions) grown = { ...grown, regions: undefined }
   const meshes = yield* groundOf(grown, lib)
+  const groundCount = grown.paving ? meshes.length : 0
+  if (grown.paving)
+    yield* cutSurfaces(
+      regions ?? [],
+      meshes.map((m) => m.geometry),
+      grown.paving,
+    )
   const raised = new Builder()
   const ways = new Map<THREE.Material, Rows>()
   for (const way of grown.ways) {
+    if (grown.paving && isRoad(grown, way)) continue
     if (way.levels) raisedWay(raised, way, grown, lib, overBridge(grown, way))
     else {
       const { points, uvs, gaps } = rowsOf(grown, way)
       // Row by row to the right-hand side of the one before: seen from above.
       const few = thinned(points, ACROSS.length, uvs, gaps)
       if (few.points.length) {
-        const material = waySurface(grown, way, lib)
+        const material = lib.get(roadSurface(grown, way))
         let all = ways.get(material)
         if (!all) ways.set(material, (all = { points: [], uvs: [], gaps: [] }))
         const base = all.points.length
@@ -447,10 +445,11 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   if (regions) {
     yield* cutSurfaces(
       regions,
-      [...meshes, ...flat].map((m) => m.geometry),
+      [...meshes.slice(groundCount), ...flat].map((m) => m.geometry),
     )
     flat.push(...foundations(regions, grown, lib, SUNK))
   }
+  if (grown.paving) flat.push(...streetMeshes(grown.paving, grown.ground, meshes[0]!, lib))
   if (grown.rails?.length) flat.push(...(yield* railSteps(grown, lib)))
   return [...meshes, ...flat, ...(yield* horizonOf(grown, lib))]
 }
