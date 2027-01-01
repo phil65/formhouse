@@ -67,7 +67,7 @@ function coveredBy(house: House, object: HouseObject): Rect[] {
 }
 
 /** The one people come in by: at the street, or else at a side. Without one, the gate of a barn. */
-function frontDoor(house: House): Door | undefined {
+export function frontDoor(house: House): Door | undefined {
   const floor = streetFloor(house)
   if (!floor) return undefined
   const all = floor.walls.flatMap((wall) => {

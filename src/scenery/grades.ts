@@ -144,12 +144,25 @@ export function squareElevation(ways: readonly Way[], paving?: P2[]): number {
 }
 
 /** Distance from `p` to the nearest point inside or on the boundary of `polys` (0 when inside). */
-export function farFromPolys(polys: readonly P2[][], p: P2): number {
+export function farFromPolys(polys: readonly P2[][], p: P2, limit = Infinity): number {
   let best = Infinity
+  const [x, y] = p
   for (const poly of polys) {
     if (poly.length < 3) continue
+    if (limit < Infinity) {
+      let w = Infinity,
+        s = Infinity,
+        e = -Infinity,
+        n = -Infinity
+      for (const [px, py] of poly) {
+        if (px < w) w = px
+        if (px > e) e = px
+        if (py < s) s = py
+        if (py > n) n = py
+      }
+      if (x < w - limit || x > e + limit || y < s - limit || y > n + limit) continue
+    }
     if (pointInPolygon(p, poly)) return 0
-    const [x, y] = p
     for (let i = 0; i < poly.length; i++) {
       const [ax, ay] = poly[i]!
       const [bx, by] = poly[(i + 1) % poly.length]!
@@ -247,7 +260,7 @@ export function* terraced(
     const polys = plot.id ? footprints?.[plot.id] : undefined
     if (polys?.length) {
       visit(x, y, radius, radius, (p, h) => {
-        if (h <= height - 0.035 || farFromPolys(polys, p) > margin) return h
+        if (h <= height - 0.035 || farFromPolys(polys, p, margin) > margin) return h
         return height - 0.035
       })
     } else {
@@ -270,7 +283,8 @@ export function frontAt(front: NonNullable<Grown['fronts']>[number], p: P2) {
   const [w, d] = front.half
   const [x, y] = seenFrom(front, p)
   const t = (d - y) / (2 * d)
-  return door + Math.max(0, t + Math.abs(x) / w - 1) * ((x < 0 ? left : right) - door)
+  const mid = (left + right) / 2
+  return door + t * (mid - door) + Math.max(0, t + Math.abs(x) / w - 1) * ((x < 0 ? left : right) - mid)
 }
 
 /** On the face of a terrace or a road the grid below it doesn't decide where one stands. */
@@ -283,7 +297,7 @@ export function terraceAt(
   for (const plot of plots ?? []) {
     if (Math.abs(p[0] - plot.at[0]) + Math.abs(p[1] - plot.at[1]) > 2 * (plot.half[0] + plot.half[1])) continue
     const polys = footprints?.[plot.id]
-    if (polys?.length ? farFromPolys(polys, p) < 0.0001 : farFrom(plot, p) < 0.0001) return plot.height
+    if (polys?.length ? farFromPolys(polys, p, 0.0001) < 0.0001 : farFrom(plot, p) < 0.0001) return plot.height
   }
   for (const front of fronts ?? []) {
     if (Math.abs(p[0] - front.at[0]) + Math.abs(p[1] - front.at[1]) > 2 * (front.half[0] + front.half[1])) continue

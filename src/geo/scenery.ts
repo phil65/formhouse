@@ -4,11 +4,11 @@ import type { House, P2, Rect } from '../house/schema.js'
 import { corners, farFrom, meet, onPlan } from '../scenery/box.js'
 import { checkScenery } from '../scenery/check.js'
 import { LARGEST_SIZE, MOST_CHANGES } from '../scenery/fields.js'
-import { flight } from '../scenery/grades.js'
+import { flight, hillOf, isGraded } from '../scenery/grades.js'
 import { nearestOn } from '../scenery/ground.js'
 import { isThingId, thingHalf } from '../scenery/outside/ids.js'
 import { entersGround, joinedWays, keyOf, walksFrom } from '../scenery/layouts/network.js'
-import { clearFootprintOf, clearOf, houseWorldEnvelope } from '../scenery/layouts/plots.js'
+import { clearFootprintOf, clearOf, houseWorldEnvelope, plotClearance } from '../scenery/layouts/plots.js'
 import type { Drawn, PlacedThing, PlacedTree, RailTrack, Streets } from '../scenery/layouts/types.js'
 import type { Plot, PlotChange, Scenery } from '../scenery/schema.js'
 import { HABITS, isSpecies, type Species } from '../scenery/species.js'
@@ -1309,9 +1309,11 @@ function houseInPlot(house: House, shiftX: number, shiftY: number): House {
 
 type DropReason =
   | 'on a street or square'
+  | 'on a railway'
   | 'beyond the edge'
   | 'no street beside it'
   | 'overlaps another'
+  | 'could not be built'
   | 'house limit'
 
 interface UnplacedBuilding {
@@ -1322,9 +1324,11 @@ interface UnplacedBuilding {
 
 const REASON_ORDER: readonly DropReason[] = [
   'on a street or square',
+  'on a railway',
   'beyond the edge',
   'no street beside it',
   'overlaps another',
+  'could not be built',
   'house limit',
 ]
 
@@ -1354,8 +1358,17 @@ function attachPlotToStreet(
   ways: Streets['ways'],
   open: Streets['open'],
   halfSize: number,
-  isFootprintClear: (box: { at: P2; rotation: number; half: P2 }, worldPolys: readonly (readonly P2[])[]) => boolean,
-  isRectClear: (box: { at: P2; rotation: number; half: P2 }) => boolean,
+  graded: boolean,
+  isFootprintClear: (
+    box: { at: P2; rotation: number; half: P2; height?: number },
+    worldPolys: readonly (readonly P2[])[],
+  ) => boolean,
+  isRectClear: (box: { at: P2; rotation: number; half: P2; height?: number }) => boolean,
+  isFootprintClearNoRails: (
+    box: { at: P2; rotation: number; half: P2; height?: number },
+    worldPolys: readonly (readonly P2[])[],
+  ) => boolean,
+  isRectClearNoRails: (box: { at: P2; rotation: number; half: P2; height?: number }) => boolean,
   existingPlots: Plot[],
 ):
   | {
@@ -1387,8 +1400,11 @@ function attachPlotToStreet(
     corners(box).every((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < halfSize - 1)
   const isEnvelopeClear = (box: { at: P2; rotation: number; half: P2 }, frontYard: number) => {
     const placed = houseInPlot(imported.house, box.half[0], box.half[1] + frontYard / 2)
-    const envelope = houseWorldEnvelope(box, placed)
-    return envelope.polys.length > 0 ? envelope.insidePlot && isFootprintClear(box, envelope.polys) : isRectClear(box)
+    return plotClearance({ ...box, height: imported.height }, placed, {
+      graded,
+      isRectClear,
+      isFootprintClear,
+    }).clear
   }
   const inBoundsAndClear = (box: { at: P2; rotation: number; half: P2 }, frontYard: number) =>
     inBounds(box) && isEnvelopeClear(box, frontYard)
@@ -1455,7 +1471,15 @@ function attachPlotToStreet(
     }
   }
   if (!inBounds(baseBox)) return { ok: false, reason: 'beyond the edge' }
-  if (!isEnvelopeClear(baseBox, 0)) return { ok: false, reason: 'on a street or square' }
+  if (!isEnvelopeClear(baseBox, 0)) {
+    const placed0 = houseInPlot(imported.house, baseBox.half[0], baseBox.half[1])
+    const clearNoRails = plotClearance({ ...baseBox, height: imported.height }, placed0, {
+      graded,
+      isRectClear: isRectClearNoRails,
+      isFootprintClear: isFootprintClearNoRails,
+    }).clear
+    return { ok: false, reason: clearNoRails ? 'on a railway' : 'on a street or square' }
+  }
   if (!snugBox) return { ok: false, reason: 'overlaps another' }
   return { ok: false, reason: 'no street beside it' }
 }
@@ -1510,24 +1534,40 @@ function polylineMeetsPolygon(line: readonly P2[], poly: readonly P2[]): boolean
   return false
 }
 
-/** Compute a common vertical offset so relative road/rail levels and building grounds stay inside formhouse's [0, 60] / [-2, 60] limits. */
+/** Compute a common vertical offset so relative road/rail levels and building grounds stay inside formhouse's [0, 60] / [-2, 60] limits whenever one exists. */
 function verticalOffsetFor(
   scene: GeoScene,
   buildingGrounds: readonly (number | undefined)[],
   elevationAt: ((east: number, north: number) => number) | undefined,
+  wayClipRect: Rect,
+  half: number,
+  fallbackLine: readonly P2[],
 ): number {
   let minRoadZ = Infinity
   let maxRoadZ = -Infinity
   const wantLevels = scene.ways.some((w) => w.levels?.length || w.is === 'stairs') || Boolean(elevationAt)
+  let hasWayInGround = false
   if (wantLevels) {
     for (const w of scene.ways) {
-      const zs =
+      const rawLevels =
         w.levels && w.levels.length === w.line.length
           ? w.levels
           : elevationAt
             ? w.line.map(([x, y]) => elevationAt(x, y))
-            : []
-      for (const z of zs) {
+            : undefined
+      for (const run of clipPolyline(w.line, wayClipRect, rawLevels)) {
+        if (run.line.length < 2 || !entersGround(run.line, half)) continue
+        hasWayInGround = true
+        for (const z of run.levels ?? []) {
+          if (!Number.isFinite(z)) continue
+          if (z < minRoadZ) minRoadZ = z
+          if (z > maxRoadZ) maxRoadZ = z
+        }
+      }
+    }
+    if (!hasWayInGround && elevationAt) {
+      for (const [x, y] of fallbackLine) {
+        const z = elevationAt(x, y)
         if (!Number.isFinite(z)) continue
         if (z < minRoadZ) minRoadZ = z
         if (z > maxRoadZ) maxRoadZ = z
@@ -1536,10 +1576,12 @@ function verticalOffsetFor(
   }
   for (const r of scene.railways ?? []) {
     if (!r.levels || r.levels.length !== r.line.length) continue
-    for (const z of r.levels) {
-      if (!Number.isFinite(z)) continue
-      if (z < minRoadZ) minRoadZ = z
-      if (z > maxRoadZ) maxRoadZ = z
+    for (const run of clipPolyline(r.line, wayClipRect, r.levels)) {
+      for (const z of run.levels ?? []) {
+        if (!Number.isFinite(z)) continue
+        if (z < minRoadZ) minRoadZ = z
+        if (z > maxRoadZ) maxRoadZ = z
+      }
     }
   }
 
@@ -1551,11 +1593,17 @@ function verticalOffsetFor(
     if (z > maxBldgZ) maxBldgZ = z
   }
 
-  const roadOut = Number.isFinite(minRoadZ) && (minRoadZ < 0 || maxRoadZ > 60)
-  const bldgOut = Number.isFinite(minBldgZ) && (minBldgZ < -2 || maxBldgZ > 60)
-  if (!roadOut && !bldgOut) return 0
+  const hasRoad = Number.isFinite(minRoadZ)
+  const hasBldg = Number.isFinite(minBldgZ)
+  if (!hasRoad && !hasBldg) return 0
+
+  // Solve 0 <= roadZ - off <= 60 and -2 <= bldgZ - off <= 60 simultaneously: off in [lo, hi].
+  const lo = Math.max(hasRoad ? maxRoadZ - 60 : -Infinity, hasBldg ? maxBldgZ - 60 : -Infinity)
+  const hi = Math.min(hasRoad ? minRoadZ : Infinity, hasBldg ? minBldgZ + 2 : Infinity)
+  if (lo <= 0 && 0 <= hi) return 0
   const minAll = Math.min(minRoadZ, minBldgZ)
-  return Number.isFinite(minAll) ? roundCm(minAll) : 0
+  if (lo <= hi) return roundCm(clamp(minAll, lo, hi))
+  return roundCm(hi)
 }
 
 /** Normalize an angle in degrees to [0, 360) rounded to 0.01 deg. */
@@ -2057,35 +2105,38 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     const [w, s, e, n] = pointsBounds(b.footprint)
     return e >= -keepBound && w <= keepBound && n >= -keepBound && s <= keepBound
   }
+  const touchesSquare = (b: GeoScene['buildings'][number]) => {
+    if (b.footprint.length < 3) return false
+    const [w, s, e, n] = pointsBounds(b.footprint)
+    return e >= -half && w <= half && n >= -half && s <= half
+  }
   const rawActiveBuildings = options.includeOutsideHouses ? scene.buildings : scene.buildings.filter(inArea)
-
-  // Sample ground elevations for buildings without explicit `ground` when `elevationAt` is provided,
-  // and include buildings in the vertical offset calculation so ways and houses share one vertical frame.
-  const rawBuildingGrounds = rawActiveBuildings.map((b) =>
-    b.ground !== undefined && Number.isFinite(b.ground)
-      ? b.ground
-      : options.elevationAt
-        ? sampleFootprintElevation(b.footprint, options.elevationAt)
-        : undefined,
-  )
-  const areaBuildingGrounds = options.includeOutsideHouses
-    ? rawActiveBuildings.map((b, i) => (inArea(b) ? rawBuildingGrounds[i] : undefined))
-    : rawBuildingGrounds
-  const zOffset = verticalOffsetFor(scene, areaBuildingGrounds, options.elevationAt)
-  const shiftedWays =
-    zOffset !== 0
-      ? scene.ways.map((w) => (w.levels ? { ...w, levels: w.levels.map((z) => roundCm(z - zOffset)) } : w))
-      : scene.ways
-  const shiftedRailways =
-    zOffset !== 0 && scene.railways
-      ? scene.railways.map((r) => (r.levels ? { ...r, levels: r.levels.map((z) => roundCm(z - zOffset)) } : r))
-      : scene.railways
-  const shiftedElevationAt =
-    options.elevationAt && zOffset !== 0
-      ? (east: number, north: number) => roundCm(options.elevationAt!(east, north) - zOffset)
-      : options.elevationAt
-
   const allFootprints = rawActiveBuildings.map((b) => cleanPolygon(b.footprint, 0.25, 0.04))
+
+  // Land elevation in the raw scene frame so rail viaduct checks (> 4 m above land) stay invariant to any vertical shift.
+  const rawWayHill = scene.ways.some((w) => w.levels?.length === w.line.length)
+    ? hillOf(
+        scene.ways
+          .filter((w) => w.levels?.length === w.line.length)
+          .map((w, i) => ({
+            id: w.id ?? `w-${i}`,
+            name: w.name,
+            line: w.line,
+            wide: w.wide ?? 4,
+            is: w.is ?? 'lane',
+            levels: w.levels!,
+          })),
+        () => 0,
+      )
+    : undefined
+  const rawLandAt = (p: P2): number => {
+    if (options.elevationAt) {
+      const z = options.elevationAt(p[0], p[1])
+      if (Number.isFinite(z)) return z
+    }
+    return rawWayHill ? rawWayHill(p) : 0
+  }
+
   // Precompute canal keepout banks and non-tram rail corridors so `prepareOpen` keeps `open[0]` off waterways and tracks.
   const preCanalKeepouts: P2[][] = []
   for (const raw of scene.canals ?? []) {
@@ -2097,7 +2148,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     }
   }
   const preRailCorridors: RailCorridor[] = []
-  for (const raw of shiftedRailways ?? []) {
+  for (const raw of scene.railways ?? []) {
     if (raw.kind === 'tram') continue
     const rawLevels = raw.levels && raw.levels.length === raw.line.length ? raw.levels : undefined
     const gauge =
@@ -2109,9 +2160,10 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       const simp = simplifyPolyline(run.line, 0.4, run.levels, 0.15)
       const cleaned = dedupLine(simp.line, simp.levels)
       for (let i = 1; i < cleaned.line.length; i++) {
-        if (cleaned.levels && cleaned.levels[i - 1]! > 4 && cleaned.levels[i]! > 4) continue
         const a = cleaned.line[i - 1]!
         const b = cleaned.line[i]!
+        if (cleaned.levels && cleaned.levels[i - 1]! - rawLandAt(a) > 4 && cleaned.levels[i]! - rawLandAt(b) > 4)
+          continue
         preRailCorridors.push({
           a,
           b,
@@ -2138,6 +2190,40 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     half,
     warnings,
   )
+
+  // Sample ground elevations for buildings without explicit `ground` when `elevationAt` is provided,
+  // and include buildings touching the square (plus any synthesized fallback street) in the common vertical shift.
+  const rawBuildingGrounds = rawActiveBuildings.map((b) =>
+    b.ground !== undefined && Number.isFinite(b.ground)
+      ? b.ground
+      : options.elevationAt
+        ? sampleFootprintElevation(b.footprint, options.elevationAt)
+        : undefined,
+  )
+  const squareBuildingGrounds = rawActiveBuildings.map((b, i) => (touchesSquare(b) ? rawBuildingGrounds[i] : undefined))
+  const reach = Math.min(248, half + 4)
+  const wayClipRect: Rect = [-reach, -reach, reach, reach]
+  const squareOutline = open[0]!.outline
+  const fallbackY = pointInPolygon([0, 0], squareOutline) ? 0 : roundMm(squareOutline[0]![1])
+  const fallbackLine: P2[] = [
+    [roundMm(-half - 2), fallbackY],
+    [roundMm(squareOutline[0]![0]), fallbackY],
+    [roundMm(half + 2), fallbackY],
+  ]
+  const zOffset = verticalOffsetFor(scene, squareBuildingGrounds, options.elevationAt, wayClipRect, half, fallbackLine)
+  const shiftedWays =
+    zOffset !== 0
+      ? scene.ways.map((w) => (w.levels ? { ...w, levels: w.levels.map((z) => roundCm(z - zOffset)) } : w))
+      : scene.ways
+  const shiftedRailways =
+    zOffset !== 0 && scene.railways
+      ? scene.railways.map((r) => (r.levels ? { ...r, levels: r.levels.map((z) => roundCm(z - zOffset)) } : r))
+      : scene.railways
+  const shiftedElevationAt =
+    options.elevationAt && zOffset !== 0
+      ? (east: number, north: number) => roundCm(options.elevationAt!(east, north) - zOffset)
+      : options.elevationAt
+
   const { ways, flattened: waysFlattened } = prepareWays(
     shiftedWays,
     open,
@@ -2197,25 +2283,37 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     .map((o) => ({ name: o.id, line: [...o.outline, o.outline[0]!] }))
   const orientWays: GeoWay[] = [...(drivableWays.length ? drivableWays : ways), ...openFronts]
   const houses: ImportedHouse[] = []
-  const houseMeta = new Map<ImportedHouse, { explicitName?: string; area: number; inArea: boolean }>()
+  const houseMeta = new Map<ImportedHouse, { explicitName?: string; area: number; inSquare: boolean }>()
+  const unplaced: UnplacedBuilding[] = []
   let skippedBuildings = scene.buildings.length - activeBuildings.length
   for (let i = 0; i < activeBuildings.length; i++) {
     const raw = activeBuildings[i]!
+    const inSquare = touchesSquare(raw)
     const built = buildGeoHouse(raw, {
       index: i,
       allFootprints,
       ways: orientWays,
       options,
     })
+    const ring = allFootprints[i]!
+    const rawArea =
+      ring.length >= 3 ? Math.abs(area(ring)) : raw.footprint.length >= 3 ? Math.abs(area(raw.footprint)) : 0
     if (!built) {
       skippedBuildings++
+      if (inSquare) {
+        const explicitName = raw.name?.trim() || undefined
+        unplaced.push({
+          ...(explicitName ? { name: explicitName } : {}),
+          area: rawArea,
+          reason: 'could not be built',
+        })
+      }
       continue
     }
-    const ring = allFootprints[i]!
     houseMeta.set(built, {
       explicitName: raw.name?.trim() || undefined,
-      area: ring.length >= 3 ? Math.abs(area(ring)) : 4 * built.half[0] * built.half[1],
-      inArea: inArea(raw),
+      area: rawArea || 4 * built.half[0] * built.half[1],
+      inSquare,
     })
     houses.push(built)
   }
@@ -2261,7 +2359,19 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     }
   }
 
-  const rails = prepareRails(shiftedRailways ?? [], clipRect, usedIds, ways, garden, warnings)
+  // When ways were flattened to 0, ground-level rails lose their levels too; elevated viaducts keep height above ground.
+  const effectiveRailways = waysFlattened
+    ? (scene.railways ?? []).map((r) => {
+        if (!r.levels || r.levels.length !== r.line.length) return r
+        const isViaduct = r.kind !== 'tram' && r.line.every((p, idx) => r.levels![idx]! - rawLandAt(p) > 4)
+        if (!isViaduct) {
+          const { levels: _, ...rest } = r
+          return rest
+        }
+        return { ...r, levels: r.line.map((p, idx) => roundCm(r.levels![idx]! - rawLandAt(p))) }
+      })
+    : (shiftedRailways ?? [])
+  const rails = prepareRails(effectiveRailways, clipRect, usedIds, ways, garden, warnings)
 
   // Place converted houses onto explicit non-overlapping scenery plots inside bounds.
   const maxHouses = clamp(options.maxHouses ?? MAX_SCENERY_HOUSES, 0, Math.min(MAX_SCENERY_HOUSES, MOST_CHANGES))
@@ -2272,18 +2382,21 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(rails.length ? { rails } : {}),
     ...(options.frontage ? { frontage: options.frontage } : {}),
   }
+  const streetsNoRails: Streets = { ...streetsForCheck, rails: [] }
   // Include buffered canal bank outlines so plots stay clear of canals by >= 1 m (matching `placedFaults`).
   const canalKeepouts = canals.map((c) => banksOf({ ...c, wide: c.wide + 2.4 }))
   const isClear = clearFootprintOf(streetsForCheck, canalKeepouts)
   const isSiteClear = clearOf(streetsForCheck, canalKeepouts)
+  const isClearNoRails = clearFootprintOf(streetsNoRails, canalKeepouts)
+  const isSiteClearNoRails = clearOf(streetsNoRails, canalKeepouts)
   const plots: Plot[] = []
   const changes: Record<string, PlotChange> = {}
 
+  const graded = isGraded(ways)
   const hasLevels = ways.some((w) => w.levels)
-  const unplaced: UnplacedBuilding[] = []
   const noteUnplaced = (imported: ImportedHouse, reason: DropReason) => {
     const meta = houseMeta.get(imported)
-    if (meta && !meta.inArea) return
+    if (meta && !meta.inSquare) return
     unplaced.push({
       ...(meta?.explicitName ? { name: meta.explicitName } : {}),
       area: meta?.area ?? 4 * imported.half[0] * imported.half[1],
@@ -2295,7 +2408,18 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       noteUnplaced(imported, 'house limit')
       continue
     }
-    const attached = attachPlotToStreet(imported, ways, open, half, isClear, isSiteClear, plots)
+    const attached = attachPlotToStreet(
+      imported,
+      ways,
+      open,
+      half,
+      graded,
+      isClear,
+      isSiteClear,
+      isClearNoRails,
+      isSiteClearNoRails,
+      plots,
+    )
     if (!attached.ok) {
       noteUnplaced(imported, attached.reason)
       continue

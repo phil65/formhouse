@@ -5,7 +5,7 @@ import type { Steps } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
-import { farFromPolys, isGraded, terraced, terraceAt } from './grades.js'
+import { isGraded, terraced, terraceAt } from './grades.js'
 import { KINDS } from './kinds.js'
 import type { Box, Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
@@ -168,9 +168,8 @@ export function* levelled({
     yield
   }
   for (const plot of plots) {
-    const polys = plot.id ? footprints?.[plot.id] : undefined
     for (const i of around(plot.at, reach(...plot.half) + APRON + RUNOUT))
-      level(i, (polys?.length ? farFromPolys(polys, points[i]!) : farFrom(plot, points[i]!)) - APRON, plot.height)
+      level(i, farFrom(plot, points[i]!) - APRON, plot.height)
     yield
   }
   const heights: number[] = []

@@ -1,4 +1,5 @@
 /** Somebody who walks through a place: houses and deep water stop them. */
+import { farFromPolys } from '../src/scenery/grades.js'
 import { depthAt, type Grown, heightAt, standAt } from '../src/scenery/index.js'
 import type { Point } from './overview.js'
 
@@ -113,12 +114,14 @@ export class Walk {
     // Not on a bridge, a quay or ice.
     const depth = depthAt(grown, p)
     if (depth > DEEP && standAt(grown, p) - heightAt(grown, p) < depth) return false
-    return !grown.houses.some(({ at, half, rotation }) => {
+    return !grown.houses.some(({ id, at, half, rotation }) => {
       const turn = (rotation * Math.PI) / 180
       const [dx, dy] = [p[0] - at[0], p[1] - at[1]]
       const across = Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn))
       const deep = Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn))
-      return across < half[0] + WALL && deep < half[1] + WALL
+      if (across >= half[0] + WALL || deep >= half[1] + WALL) return false
+      const polys = grown.footprints?.[id]
+      return polys?.length ? farFromPolys(polys, p, WALL) < WALL : true
     })
   }
 }

@@ -1,9 +1,9 @@
-import { area, innerPoint, pointInPolygon } from '../../house/plan.js'
+import { area, groundFloor, innerPoint, pointInPolygon } from '../../house/plan.js'
 import { roofFootprint } from '../../house/roof.js'
 import type { House, P2 } from '../../house/schema.js'
 import { aheadOf, corners, meet, onPlan } from '../box.js'
 import { angleOf, chance, mm, reach, smooth, towards } from '../dice.js'
-import { gradeOf, isGraded } from '../grades.js'
+import { gradeOf, hillOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Lie } from '../layout.js'
 import { isOnLand, plotFrom } from '../plots.js'
@@ -26,7 +26,16 @@ export interface BesideOptions {
 /** A street has to miss the whole rectangle, even where it just clips a rear corner. */
 export function clearOf({ ways, open, sites = [], rails = [] }: Streets, banks: P2[][] = []) {
   const outlines = [...open.map((place) => place.outline), ...banks]
-  const edges = [...ways, ...outlines.map((outline) => ({ line: [...outline, outline[0]!], wide: 0 }))].flatMap(
+  const edges: {
+    a: P2
+    step: P2
+    r: number
+    west: number
+    east: number
+    south: number
+    north: number
+    viaductZ?: number
+  }[] = [...ways, ...outlines.map((outline) => ({ line: [...outline, outline[0]!], wide: 0 }))].flatMap(
     ({ line, wide }) =>
       line.slice(1).map((b, i) => {
         const a = line[i]!
@@ -44,14 +53,25 @@ export function clearOf({ ways, open, sites = [], rails = [] }: Streets, banks: 
         }
       }),
   )
+  const railLand = isGraded(ways) ? hillOf(ways, () => 0) : undefined
   for (const rail of rails) {
     if (rail.kind === 'tram') continue
     const r = (rail.gauge ?? 1.435) / 2 + 1.2
     const margin = r * Math.SQRT2
     for (let i = 0; i < rail.line.length - 1; i++) {
-      if (rail.levels?.length === rail.line.length && rail.levels[i]! > 4 && rail.levels[i + 1]! > 4) continue
       const a = rail.line[i]!
       const b = rail.line[i + 1]!
+      let viaductZ: number | undefined
+      if (rail.levels?.length === rail.line.length) {
+        const zA = rail.levels[i]!
+        const zB = rail.levels[i + 1]!
+        const landA = railLand ? railLand(a) : 0
+        const landB = railLand ? railLand(b) : 0
+        if (zA - landA > 4 && zB - landB > 4) {
+          if (!railLand) continue
+          viaductZ = Math.min(zA, zB)
+        }
+      }
       edges.push({
         a,
         step: [b[0] - a[0], b[1] - a[1]] as P2,
@@ -60,16 +80,18 @@ export function clearOf({ ways, open, sites = [], rails = [] }: Streets, banks: 
         east: Math.max(a[0], b[0]) + margin,
         south: Math.min(a[1], b[1]) - margin,
         north: Math.max(a[1], b[1]) + margin,
+        ...(viaductZ !== undefined ? { viaductZ } : {}),
       })
     }
   }
-  return (box: Box) => {
+  return (box: Box & { height?: number }) => {
     const {
       at: [x, y],
       half: [w, d],
     } = box
     const radius = reach(w, d)
     for (const edge of edges) {
+      if (edge.viaductZ !== undefined && edge.viaductZ - (box.height ?? 0) > 4) continue
       if (x + radius < edge.west || x - radius > edge.east || y + radius < edge.south || y - radius > edge.north)
         continue
       const { r, a, step } = edge
@@ -235,15 +257,16 @@ export function houseWorldEnvelope(plot: Box, house: House): { polys: P2[][]; in
   return { polys, insidePlot }
 }
 
-/** Ground-level counter-clockwise world polygons of an `inPlot` house: its ground-floor rooms, or exterior walls if none. */
+/** Ground-level counter-clockwise world polygons of an `inPlot` house: rooms and exterior walls of its ground floor. */
 export function houseGroundFootprint(plot: Box, house: House): P2[][] {
-  const ground = house.floors[0]
+  const ground = groundFloor(house)
   if (!ground) return []
   const toWorld = (p: P2): P2 => onPlan(plot, [p[0] - plot.half[0], p[1] - plot.half[1]])
   const ccw = (poly: P2[]): P2[] => (area(poly) < 0 ? poly.reverse() : poly)
-  const rooms = ground.rooms.filter((r) => r.outline.length >= 3).map((r) => ccw(r.outline.map(toWorld)))
-  if (rooms.length) return rooms
   const polys: P2[][] = []
+  for (const room of ground.rooms) {
+    if (room.outline.length >= 3) polys.push(ccw(room.outline.map(toWorld)))
+  }
   for (const wall of ground.walls) {
     if (!wall.exterior) continue
     const long = reach(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])
@@ -263,6 +286,43 @@ export function houseGroundFootprint(plot: Box, house: House): P2[][] {
     )
   }
   return polys
+}
+
+/**
+ * Single clearance decision shared by `placedFaults`, `buildGeoScenery` and `growScenery`.
+ *
+ * Footprints are used ONLY when ways are graded, the plot's rectangle is not clear, and the house has a usable
+ * ground outline whose full envelope stays inside the plot and clear. Otherwise the rectangle has to be clear; on flat land the outline of the house is enough.
+ */
+export function plotClearance(
+  plot: Box & { height: number },
+  house: House | undefined,
+  {
+    graded,
+    isRectClear,
+    isFootprintClear,
+  }: {
+    graded: boolean
+    isRectClear: (box: Box & { height?: number }) => boolean
+    isFootprintClear: (box: Box & { height?: number }, worldPolys: readonly (readonly P2[])[]) => boolean
+  },
+): { clear: boolean; footprint?: P2[][] } {
+  if (!graded) {
+    if (Math.abs(plot.height) <= 0.05 && house) {
+      const envelope = houseWorldEnvelope(plot, house)
+      if (envelope.polys.length) return { clear: envelope.insidePlot && isFootprintClear(plot, envelope.polys) }
+    }
+    return { clear: isRectClear(plot) }
+  }
+  if (isRectClear(plot)) return { clear: true }
+  if (!house) return { clear: false }
+  const footprint = houseGroundFootprint(plot, house)
+  if (!footprint.length) return { clear: false }
+  const envelope = houseWorldEnvelope(plot, house)
+  if (!envelope.polys.length || !envelope.insidePlot || !isFootprintClear(plot, envelope.polys)) {
+    return { clear: false }
+  }
+  return { clear: true, footprint }
 }
 
 /**
@@ -289,14 +349,31 @@ export function clearFootprintOf({ ways, open, sites = [], rails = [] }: Streets
     })
   })
 
-  const railSegs: { a: P2; b: P2; clearance: number; bounds: [number, number, number, number] }[] = []
+  const railLand = isGraded(ways) ? hillOf(ways, () => 0) : undefined
+  const railSegs: {
+    a: P2
+    b: P2
+    clearance: number
+    bounds: [number, number, number, number]
+    viaductZ?: number
+  }[] = []
   for (const rail of rails) {
     if (rail.kind === 'tram') continue
     const clearance = (rail.gauge ?? 1.435) / 2 + 1.2
     for (let i = 1; i < rail.line.length; i++) {
-      if (rail.levels?.length === rail.line.length && rail.levels[i - 1]! > 4 && rail.levels[i]! > 4) continue
       const a = rail.line[i - 1]!
       const b = rail.line[i]!
+      let viaductZ: number | undefined
+      if (rail.levels?.length === rail.line.length) {
+        const zA = rail.levels[i - 1]!
+        const zB = rail.levels[i]!
+        const landA = railLand ? railLand(a) : 0
+        const landB = railLand ? railLand(b) : 0
+        if (zA - landA > 4 && zB - landB > 4) {
+          if (!railLand) continue
+          viaductZ = Math.min(zA, zB)
+        }
+      }
       railSegs.push({
         a,
         b,
@@ -307,6 +384,7 @@ export function clearFootprintOf({ ways, open, sites = [], rails = [] }: Streets
           Math.max(a[0], b[0]) + clearance,
           Math.max(a[1], b[1]) + clearance,
         ],
+        ...(viaductZ !== undefined ? { viaductZ } : {}),
       })
     }
   }
@@ -333,7 +411,7 @@ export function clearFootprintOf({ ways, open, sites = [], rails = [] }: Streets
     }
   })
 
-  return (box: Box, worldPolys: readonly (readonly P2[])[]) => {
+  return (box: Box & { height?: number }, worldPolys: readonly (readonly P2[])[]) => {
     if (sites.some((site) => meet(site, box, 0.5))) return false
     if (!worldPolys.length) return false
 
@@ -360,6 +438,7 @@ export function clearFootprintOf({ ways, open, sites = [], rails = [] }: Streets
         }
       }
       for (const seg of railSegs) {
+        if (seg.viaductZ !== undefined && seg.viaductZ - (box.height ?? 0) > 4) continue
         if (boundsDisjoint(pBounds, seg.bounds)) continue
         if (pointInPolygon(seg.a, poly) || pointInPolygon(seg.b, poly)) return false
         for (let i = 0; i < poly.length; i++) {

@@ -20,11 +20,12 @@ import { FACHWERK } from './fachwerk/index.js'
 import { STYLES } from './fields.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
 import { wallsOf } from './fit.js'
+import { isGraded } from './grades.js'
 import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
 import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
 import type { Layout } from './layout.js'
-import { clearOf, houseGroundFootprint } from './layouts/plots.js'
+import { clearFootprintOf, clearOf, plotClearance } from './layouts/plots.js'
 import type { Streets } from './layouts/types.js'
 import { frontsOf, pathsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
@@ -185,26 +186,31 @@ function waterOf({ water }: Layout, kind: GroundKind, color: string | undefined)
   return { waters, bed, bridges: water.bridges, jetties: water.jetties }
 }
 
-/** Plots whose bounding rectangle touches a way or open place, so terrace and levelling follow the house footprint instead. */
-function footprintsOf(scenery: Scenery, layout: Layout): Record<string, P2[][]> | undefined {
-  if (!layout.streets || !scenery.changes) return undefined
+/** Graded plots whose bounding rectangle touches a way or open place, so terrace and levelling follow the house footprint. */
+function footprintsOf(
+  scenery: Scenery,
+  layout: Layout,
+): { footprints: Record<string, P2[][]>; houses: Record<string, House> } | undefined {
+  if (!layout.streets || !scenery.changes || !isGraded(layout.ways)) return undefined
   const channels = layout.water?.waters.filter((w) => w.kind === 'canal').map((c) => c.outline) ?? []
   const here: Streets = { ...layout.streets, sites: layout.sites ?? [], ways: layout.ways as Streets['ways'] }
-  const clear = clearOf(here, channels)
-  const out: Record<string, P2[][]> = {}
+  const isRectClear = clearOf(here, channels)
+  const isFootprintClear = clearFootprintOf(here, channels)
+  const footprints: Record<string, P2[][]> = {}
+  const houses: Record<string, House> = {}
   let any = false
   for (const plot of layout.plots) {
     if (plot.site) continue
     const change = scenery.changes[plot.id]
-    if (typeof change !== 'object' || !change.inPlot || !change.house) continue
-    if (clear(plot)) continue
-    const polys = houseGroundFootprint(plot, change.house)
-    if (polys.length) {
-      out[plot.id] = polys
+    const house = typeof change === 'object' && change.inPlot && change.house ? change.house : undefined
+    const { footprint } = plotClearance(plot, house, { graded: true, isRectClear, isFootprintClear })
+    if (footprint?.length && house) {
+      footprints[plot.id] = footprint
+      houses[plot.id] = house
       any = true
     }
   }
-  return any ? out : undefined
+  return any ? { footprints, houses } : undefined
 }
 
 function* grownFrom(
@@ -216,7 +222,8 @@ function* grownFrom(
   const { seed, paving, ways, plots, next, city } = layout
   const water = waterOf(layout, land.kind, tint)
   const { plots: _, ...streets } = layout.streets ?? { ways: [], open: [] }
-  const footprints = footprintsOf(scenery, layout)
+  const foot = footprintsOf(scenery, layout)
+  const footprints = foot?.footprints
   const ground = yield* levelled(footprints ? { ...layout, footprints } : layout)
   const said = treesOfFile(scenery.trees)
   const foliage = foliageOf(said)
@@ -233,7 +240,7 @@ function* grownFrom(
         ...(layout.sites && { sites: layout.sites }),
         houses: layout.wanted,
       },
-      fronts: frontsOf(layout, footprints),
+      fronts: frontsOf(layout, footprints, foot?.houses),
       paths: pathsOf(layout),
     }),
     ways,

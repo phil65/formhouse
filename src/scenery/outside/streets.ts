@@ -1,13 +1,15 @@
 /** What makes the ways of a city its streets: traffic lights where they cross, cars, and small things along the pavements. */
-import type { P2 } from '../../house/schema.js'
+import { pointInPolygon } from '../../house/plan.js'
+import type { House, P2 } from '../../house/schema.js'
 import { gradeOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import { angleOf, chance, cm, mm, pick, reach } from '../dice.js'
-import { corners, farFrom, onPlan } from '../box.js'
+import { corners, farFrom, meet, onPlan } from '../box.js'
 import { LEVEL, outOf } from '../stand.js'
 import type { Layout } from '../layout.js'
-import type { Garden, Grown, Way } from '../schema.js'
+import type { Garden, Grown, Plot, Way } from '../schema.js'
 import { lengthOf } from '../ways.js'
+import { frontDoor } from './around.js'
 import { parkedCar, type StreetKind, streetThing } from './ids.js'
 import type { Site } from './site.js'
 import { beside, type Wanted } from './things.js'
@@ -290,11 +292,59 @@ export function pathsOf({ ways, used, square, streets, water }: Layout): string[
     .map((way) => way.id)
 }
 
+/** A narrow graded ramp from a footprint plot's door to the nearest clear graded street straight ahead. */
+function doorRamp(
+  plot: Plot,
+  house: House,
+  { ways, used, streets, water }: Pick<Layout, 'ways' | 'used' | 'streets' | 'water'>,
+): NonNullable<Grown['fronts']>[number] | undefined {
+  const door = frontDoor(house)
+  if (!door) return undefined
+  const doorWorld = onPlan(plot, [door.at[0] - plot.half[0], door.at[1] - plot.half[1]])
+  const outWorld = onPlan({ at: [0, 0], rotation: plot.rotation }, door.out)
+  const rotation = cm((Math.atan2(outWorld[0], -outWorld[1]) * 180) / Math.PI)
+  const hw = mm(Math.max(0.9, door.wide / 2 + 0.35))
+  const candidates: { way: Way; depth: number; ramp: NonNullable<Grown['fronts']>[number] }[] = []
+  for (const way of ways) {
+    if (!way.levels || way.is === 'footpath' || way.is === 'stairs') continue
+    const near = nearestOn(way.line, doorWorld)
+    const dx = near.at[0] - doorWorld[0]
+    const dy = near.at[1] - doorWorld[1]
+    const fwd = dx * outWorld[0] + dy * outWorld[1]
+    const lat = Math.abs(dx * -outWorld[1] + dy * outWorld[0])
+    if (fwd <= 0.2 || lat > Math.max(2, fwd * 0.6)) continue
+    const depth = fwd - way.wide / 2 + 0.25
+    if (depth <= 0.1 || depth > 16) continue
+    const at: P2 = [
+      mm(doorWorld[0] + outWorld[0] * (depth / 2 - 0.1)),
+      mm(doorWorld[1] + outWorld[1] * (depth / 2 - 0.1)),
+    ]
+    const rampBox = { at, rotation, half: [hw, mm(depth / 2)] as P2 }
+    const pts = [at, ...corners(rampBox)]
+    if (water?.isNear(rampBox, 0)) continue
+    if (ways.some((other) => other !== way && pts.some((p) => nearestOn(other.line, p).far < other.wide / 2 + 0.05)))
+      continue
+    if ((streets?.open ?? []).some(({ outline }) => pts.some((p) => pointInPolygon(p, outline)))) continue
+    if (used.some((other) => other !== plot && meet(rampBox, other))) continue
+    const height = gradeOf(way)
+    const curb = (x: number) => height(onPlan(rampBox, [x, -rampBox.half[1]]))
+    candidates.push({
+      way,
+      depth,
+      ramp: { ...rampBox, levels: [curb(-hw), curb(hw), plot.height] },
+    })
+  }
+  candidates.sort((a, b) => a.depth - b.depth)
+  return candidates[0]?.ramp
+}
+
 /** In the centre the stone paving reaches the fronts of the houses. */
 export function frontsOf(
-  { streets, used, ways, central, paving, water }: Layout,
+  layout: Layout,
   footprints?: Record<string, P2[][]>,
+  footprintHouses?: Record<string, House>,
 ): NonNullable<Grown['fronts']> {
+  const { streets, used, ways, central, paving, water } = layout
   if (!streets || streets.frontage === 'garden') return []
   // The paving continues past end walls and empty corners along each street bounding the market.
   const fronts: NonNullable<Grown['fronts']> = []
@@ -310,7 +360,12 @@ export function frontsOf(
     fronts.push({ at, rotation: angleOf([dx, dy]), half: [reach(dx, dy) / 2 + 1, way.wide / 2 + 1.8] })
   }
   for (const plot of used) {
-    if (footprints?.[plot.id]) continue
+    if (footprints?.[plot.id]) {
+      const house = footprintHouses?.[plot.id]
+      const ramp = house ? doorRamp(plot, house, layout) : undefined
+      if (ramp) fronts.push(ramp)
+      continue
+    }
     const way = ways.find((one) => one.id === plot.way)
     if (!way || (!streets.canals && !way.levels && central(plot.at) < 0.4)) continue
     const [w, d] = plot.half
