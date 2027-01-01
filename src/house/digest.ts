@@ -47,8 +47,9 @@ function roomTitle(room: RoomSummary): string {
 
 function accessLabel(room: RoomSummary): string {
   if (room.open) return 'open'
-  if (room.through === undefined) return 'UNREACHABLE'
+  if (room.unreachable) return 'UNREACHABLE'
   if (room.isEntry) return 'entry'
+  if (!room.through) return 'no way drawn'
   if (!room.through.length) return 'direct'
   return `via ${room.through.join(' -> ')}`
 }
@@ -175,8 +176,8 @@ export function houseDigest(house: House, options: HouseDigestOptions = {}): str
       if (room.open) tags.push('balcony/open')
       else {
         if (room.isEntry) tags.push('entry')
-        else if (room.through === undefined) tags.push('UNREACHABLE')
-        else if (room.through.length) tags.push(`via ${room.through.join('->')}`)
+        else if (room.unreachable) tags.push('UNREACHABLE')
+        else if (room.through?.length) tags.push(`via ${room.through.join('->')}`)
         if (room.walkthroughFor.length) tags.push(`walkthrough for ${room.walkthroughFor.join(', ')}`)
         tags.push(room.windows.length ? `windows: ${daylightLabel(room)}` : 'no windows')
       }

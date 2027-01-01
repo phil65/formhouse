@@ -44,7 +44,7 @@ function roomNode(
   if (room.open) {
     cls = ':::open'
     usedClasses.add('open')
-  } else if (room.through === undefined) {
+  } else if (room.unreachable) {
     cls = ':::unreachable'
     usedClasses.add('unreachable')
   } else if (room.isEntry) {

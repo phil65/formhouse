@@ -46,7 +46,7 @@ function roomCardText(room: RoomSummary, furnishings: boolean): string {
   ]
   if (room.open) lines.push('open / balcony')
   else if (room.windows.length) lines.push(`Windows: ${room.windows.map((s) => SIDE_SHORT[s]).join(', ')}`)
-  if (room.through === undefined && !room.open) lines.push('UNREACHABLE')
+  if (room.unreachable) lines.push('UNREACHABLE')
   if (room.use) lines.push(`Use: ${room.use}`)
   if (furnishings && room.objects.length) {
     lines.push(
@@ -61,7 +61,7 @@ function roomCardText(room: RoomSummary, furnishings: boolean): string {
 
 function roomColor(room: RoomSummary): CanvasColor | undefined {
   if (room.open) return '4'
-  if (room.through === undefined) return '1'
+  if (room.unreachable) return '1'
   if (room.isEntry) return '5'
   return undefined
 }

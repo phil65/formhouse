@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { describeHouse } from '../src/agent/text.js'
 import { planText } from '../src/agent/plan.js'
 import { exampleHouse } from '../src/example.js'
+import { buildGeoScenery } from '../src/geo/index.js'
+import { buildingFaults } from '../src/house/building-check.js'
 import {
   blankHouse,
   type CanvasDocument,
@@ -231,6 +233,42 @@ describe('house compact representations', () => {
     const canvas = houseCanvasData(house)
     expect(canvas.nodes.find((n) => n.id === 'room-ground-study')?.color).toBe('1')
     expect(canvas.nodes.find((n) => n.id === 'room-upper-craft')?.color).toBe('4')
+  })
+
+  test('says of ways into a house what its warnings say', async () => {
+    const isTold = (house: House) =>
+      buildingFaults(house).some(({ message }) => /no way leads|no stairs lead/.test(message))
+    const isShown = (house: House) => {
+      const { floors, unreachable } = houseTopology(house)
+      return unreachable.length > 0 || floors.some(({ connected }) => !connected)
+    }
+    const { house } = growPlan({ bedrooms: 2, baths: 1, storeys: 2, rooms: ['living', 'kitchen'], seed: 1 })
+    expect([isTold(house!), isShown(house!)]).toEqual([false, false])
+    // Without any one of its doors, or its stairs.
+    const broken = house!.floors.flatMap(({ walls }, f) =>
+      walls.flatMap(({ openings }, w) =>
+        openings.flatMap(({ type }, o) => {
+          if (type === 'window') return []
+          const copy = structuredClone(house!)
+          copy.floors[f]!.walls[w]!.openings.splice(o, 1)
+          return [copy]
+        }),
+      ),
+    )
+    broken.push({ ...house!, objects: house!.objects.filter(({ type }) => !type.includes('stairs')) })
+    for (const one of broken) expect(isShown(one)).toBe(isTold(one))
+
+    const closed = structuredClone(house!)
+    for (const { walls } of closed.floors)
+      for (const wall of walls) if (wall.exterior) wall.openings = wall.openings.filter(({ type }) => type === 'window')
+    expect(houseTopology(closed).floors[0]!.connected).toBe(false)
+    expect(houseDigest(closed)).toContain('NO ACCESS')
+
+    // Nobody has begun with the inside of these: no stairs in them is no fault.
+    const { grown } = await growScenery({ style: 'fachwerk', seed: 1, village: { houses: 12, ways: ['Mill Lane'] } })
+    const shells = grown!.houses.filter((one) => one.house.floors.length > 1)
+    expect(shells.length).toBeGreaterThan(0)
+    for (const one of shells) expect(houseDigest(one.house)).not.toMatch(/NO ACCESS|UNREACHABLE/)
   })
 
   test('renders electrical circuits, troubles and pipes in digest, Mermaid systems view and Markdown', () => {
@@ -665,5 +703,46 @@ describe('scenery compact representations', () => {
     })
     const nvTopo = sceneryTopology(namedVillage!)
     expect(nvTopo.outside?.fountains ?? 0).toBeLessThanOrEqual(1)
+  })
+
+  test('counts the houses at every open place, whatever it is called', async () => {
+    const box = (x: number, y: number, half: number): [number, number][] => [
+      [x - half, y - half],
+      [x + half, y - half],
+      [x + half, y + half],
+      [x - half, y + half],
+    ]
+    const { scenery } = buildGeoScenery(
+      {
+        origin: { lon: 9, lat: 48, elevation: 0 },
+        open: [
+          { id: 'plaza', name: 'Platz', is: 'square', outline: box(0, 0, 14) },
+          { id: 'court', name: 'Hof', is: 'square', outline: box(70, 40, 12) },
+        ],
+        ways: [
+          {
+            name: 'Main',
+            is: 'street',
+            wide: 6,
+            line: [
+              [-140, 0],
+              [0, 0],
+              [140, 0],
+            ],
+          },
+        ],
+        buildings: [
+          { id: 'a', footprint: box(-5, 19.5, 4), floors: 2 },
+          { id: 'b', footprint: box(7, 19.5, 4), floors: 2 },
+          { id: 'c', footprint: box(67, 57.5, 4.5), floors: 2 },
+          { id: 'd', footprint: box(-55, 9.5, 4.5), floors: 2 },
+        ],
+      },
+      { size: 300 },
+    )
+    const { places, ways } = sceneryTopology((await growScenery(scenery)).grown!)
+    const at = (id: string) => places.find((one) => one.id === id)?.houses
+    expect([at('plaza'), at('court')]).toEqual([2, 1])
+    expect(ways.reduce((sum, { houses }) => sum + houses, 0)).toBe(1)
   })
 })

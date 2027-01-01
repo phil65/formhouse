@@ -381,7 +381,7 @@ function buildLayoutGraph(
   const edges: WayEdge[] = []
   const connects = new Map<string, string[]>()
 
-  const openNodes = layout.open.map((o) => {
+  const openNodes = layout.open.map((o, i) => {
     const at = centerOf(o.outline)
     const kind: PlaceNode['kind'] = o.is === 'green' ? 'green' : o.is === 'yard' ? 'yard' : 'square'
     const node: PlaceNode = {
@@ -391,7 +391,8 @@ function buildLayoutGraph(
       at,
       zone: compassPoint(at, box),
       size: boxSize(o.outline),
-      houses: used.filter((p) => !p.way && !p.site && o.id === 'square').length || undefined,
+      // A plot without a way is at the first place, the square; others name theirs.
+      houses: used.filter((p) => !p.site && (p.way ? p.way === o.id : i === 0)).length || undefined,
     }
     places.push(node)
     return { ...o, node }
