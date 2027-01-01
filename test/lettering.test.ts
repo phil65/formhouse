@@ -6,7 +6,7 @@ import { disposeBuilt, shared } from '../src/build/shared'
 import { trace } from '../src/build/trace'
 import { area } from '../src/house/plan'
 import type { HouseObject, Part } from '../src/house/schema'
-import { bench, validateHouse } from '../src/index'
+import { bench, designProblems, validateHouse } from '../src/index'
 import { testHouse } from './house'
 
 /** A page whose canvas gives this to draw with. */
@@ -152,4 +152,13 @@ test('only a text may have depth 0', () => {
     { shape: 'box', size: [1, 0, 0.3] },
   ] as const)
     expect(wrong({ ...part, size: [...part.size] })).toEqual([expect.stringContaining('only a text may have depth 0')])
+})
+
+test('a painted text may be a little before its board, and hangs in the air further away', () => {
+  const sign = (y: number): Part[] => [
+    { shape: 'box', size: [1, 0.1, 1], surface: 'wood' },
+    { shape: 'text', text: 'O', size: [0.5, 0, 0.3], at: [0, y, 0.4], surface: 'brass' },
+  ]
+  expect(designProblems(sign(-0.06))).toEqual([])
+  expect(designProblems(sign(-0.1))).toEqual([expect.stringContaining('in the air')])
 })

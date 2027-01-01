@@ -125,9 +125,11 @@ const cm = (metres: number) => `${Math.round(metres * 1000) / 10} cm`
 /** What is likely wrong with a piece: parts in the air, below the floor, a size nothing has. */
 export function designProblems(parts: Part[], hangs = false): string[] {
   const out: string[] = []
-  const boxes = parts.flatMap((part, i) =>
-    partBoxes(part).map((box, copy) => ({ box, name: part.name ?? `part ${i + 1}`, copy })),
-  )
+  const boxes = parts.flatMap((part, i) => {
+    // A painted text is often put a little before what it is painted on.
+    const slack = part.shape === 'text' && part.size?.[1] === 0 ? 0.015 : 0.003
+    return partBoxes(part).map((box, copy) => ({ box, name: part.name ?? `part ${i + 1}`, copy, slack }))
+  })
   if (!boxes.length) return out
   const lowest = Math.min(...boxes.map(({ box }) => box.min[2]))
   if (lowest < -0.005) {
@@ -139,7 +141,8 @@ export function designProblems(parts: Part[], hangs = false): string[] {
   // From what stands on the floor, along everything that touches.
   const reached = new Set(boxes.filter(({ box }) => box.min[2] <= lowest + 0.02))
   for (const from of reached)
-    for (const to of boxes) if (!reached.has(to) && touch(from.box, to.box, 0.003)) reached.add(to)
+    for (const to of boxes)
+      if (!reached.has(to) && touch(from.box, to.box, Math.max(from.slack, to.slack))) reached.add(to)
   const loose = boxes.filter((entry) => !reached.has(entry))
   if (loose.length) out.push(`in the air, touching nothing that stands: ${looseText(loose, [...reached])}`)
 
