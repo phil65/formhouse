@@ -621,6 +621,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./picture.js'),
   },
+  picturelight: {
+    meta: {
+      about: 'A picture light on twin bent arms with a rolled metal hood open below',
+      roles: ['lamp'],
+      tags: ['metal', 'elegant'],
+    },
+    load: () => import('./picturelight.js'),
+  },
   pithos: {
     meta: {
       about: 'A large earthenware oil jar with loop handles, a rolled lip and raised bands',
@@ -708,6 +716,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'wood'],
     },
     load: () => import('./schooldesk.js'),
+  },
+  sconce: {
+    meta: {
+      about: 'A wall lamp with a curved arm and a globe, candle, stepped fan or star',
+      roles: ['lamp'],
+      tags: ['art-deco', 'metal', 'glass'],
+    },
+    load: () => import('./sconce.js'),
   },
   seesaw: {
     meta: {
@@ -993,6 +1009,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['american', 'victorian', 'wood', 'cloth'],
     },
     load: () => import('./wagon.js'),
+  },
+  walllantern: {
+    meta: {
+      about: 'A porch lantern with a swept wall bracket, tapered glass and a hipped cap',
+      roles: ['lamp'],
+      tags: ['victorian', 'garden', 'metal', 'glass'],
+    },
+    load: () => import('./walllantern.js'),
   },
   wallshelf: {
     meta: {
