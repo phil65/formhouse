@@ -238,6 +238,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./coinwasher.js'),
   },
+  console: {
+    meta: {
+      about: 'A shallow console table with a beaded apron and a vase of flowers',
+      roles: ['table'],
+      tags: ['wood', 'elegant'],
+    },
+    load: () => import('./console.js'),
+  },
   cornershower: {
     meta: {
       about: 'A corner shower with glass on two sides, a hinged door and a rain head on the back wall',
@@ -341,6 +349,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['cloth', 'elegant'],
     },
     load: () => import('./dressform.js'),
+  },
+  easel: {
+    meta: {
+      about: 'A studio easel with a picture between an adjustable shelf and a sliding clamp',
+      roles: ['picture'],
+      tags: ['wood', 'paper'],
+    },
+    load: () => import('./easel.js'),
   },
   firewood: {
     meta: {
