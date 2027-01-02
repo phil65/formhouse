@@ -385,6 +385,17 @@ starts empty. On the wall shelf, `use` chooses the board and its lip. The board 
 
 On either shape of `coffeetable`, `shelf: true` adds a shelf with magazines. Set `laid: false` to leave the tabletop clear.
 
+### In the hall and the music room
+
+The `hutch` fits its doors to the width. Set `glazed: true` for glass doors above the counter and
+`goods: "empty"` to fill the shelves yourself. On the `hallstand`, `junior: true` lowers the pegs and bench together.
+For curtains, `drop` measures from pole to hem, from 0.4 to 4 metres. Set `lift: 0` on the object for a hem at the floor.
+
+On the `grand`, `open: ["key cover"]` uncovers the keyboard and leaves the lid down. Use `open: true` to lift both.
+The `floorclock` shows the chosen `hour` and `minute` and its door opens to the weights and pendulum.
+To put `chess` on a table, give it `stands` with the table's id. Allow 8.8 times the side of a square for the board
+with its border. The `billiards` table sets its size and the balls for the break by `game`.
+
 ### Fitted furniture
 
 [The flat](../examples/fitted/flat.house.json) and [the family kitchen](../examples/fitted/family.house.json) share

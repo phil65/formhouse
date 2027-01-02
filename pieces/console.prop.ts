@@ -2,7 +2,7 @@ import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
 export const meta = {
   about: 'A shallow console table with a beaded apron and a vase of flowers',
-  roles: ['table'],
+  roles: ['display'],
   tags: ['wood', 'elegant'],
 } as const
 

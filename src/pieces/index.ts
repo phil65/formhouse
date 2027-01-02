@@ -265,7 +265,7 @@ export const STANDARD: Record<string, Standard> = {
   console: {
     meta: {
       about: 'A shallow console table with a beaded apron and a vase of flowers',
-      roles: ['table'],
+      roles: ['display'],
       tags: ['wood', 'elegant'],
     },
     load: () => import('./console.js'),

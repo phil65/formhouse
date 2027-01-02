@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Twelve new pieces include a kitchen dresser, a hall stand with coats, a grand piano with two lifting covers, a
+  telescope, a globe, a grandfather clock, a chest, a dressing table, an easel, a console table, a chess set and a pool
+  or snooker table. Curtains now reach from a short valance to a four-metre drop.
 - Parts that an edit writes into a house are kept to a tenth of a millimetre, as those from files are. A large house gets up to 15 % smaller.
 - New pieces: `wingchair`, `cornershower`, `baseunit` (kitchen cupboards with drawers), `letterbox` on a post, and a `hatchback` as a `kind` of `car`.
 - More options, with the defaults as before: shelves with any amount of books and a plant (`full`, `plant`), a lower shelf with magazines under the
