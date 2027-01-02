@@ -479,6 +479,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./floorlamp.js'),
   },
+  flowers: {
+    meta: {
+      about: 'A patch of wild flowers, lavender, star flowers or leafy herbs with optional glowing blooms',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./flowers.js'),
+  },
   flowersteps: {
     meta: {
       about: 'A stepped stand of deep buckets of long stemmed cut flowers',
@@ -543,6 +551,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'elegant'],
     },
     load: () => import('./grand.js'),
+  },
+  grass: {
+    meta: {
+      about: 'Clumps of arching grass with bottlebrush heads, silky awns, pampas plumes or brown reed heads',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./grass.js'),
   },
   hallstand: {
     meta: {

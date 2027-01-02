@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Plant a bank of `grass` with four kinds of seed heads or a patch of `flowers` with wild flowers, lavender, stars or herbs.
 - New seats include `cordchair`, `recliner` with a footstool, `bistro`, `barstool`, `lounger` with an adjustable back and `cinema` with seats that tip up individually.
 - Gardens gain a `pergola` with lights and climbing flowers up to a whole roof of wisteria, a `hottub` and a `firepit` with three rims.
 - The `chair` back can be curved around the seat or padded. The `firewood` rack can stand bare, capped or roofed, with optional snow. Both keep their previous defaults.
