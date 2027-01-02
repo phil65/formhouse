@@ -30,7 +30,10 @@ export function colorSettings(
   set: OptionValues,
   wishes: OptionValues = {},
 ) {
-  const available = withColors(options, names)
+  // A room may pass its wood on as the color of cupboard fronts as well.
+  const wood = set.wood
+  const also = options.wood && typeof wood === 'string' && WOODS.includes(wood) ? [wood] : []
+  const available = withColors(options, [...names, ...also])
   const faults = (values: OptionValues) =>
     optionFaults(available, values).map((fault) => {
       const { key } = fault

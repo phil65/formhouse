@@ -105,9 +105,10 @@ export const surface = test({ type: 'string', description: `A${SURFACE.slice(1)}
   if (COLOR_FUNCTION.test(v)) return undefined
   const [name = '', tint, ...rest] = v.split(':')
   if (rest.length) return SURFACE
-  const color = (s: string) => HEX.test(s) || COLOR_FUNCTION.test(s) || /^[a-z]+$/i.test(s)
+  const material = /^[\p{L}\d][\p{L}\d _.-]*$/u
+  const color = (s: string) => HEX.test(s) || COLOR_FUNCTION.test(s) || material.test(s)
   if (name.startsWith('#')) return tint === undefined && HEX.test(name) ? undefined : SURFACE
-  return /^[\p{L}\d][\p{L}\d _.-]*$/u.test(name) && (tint === undefined || color(tint)) ? undefined : SURFACE
+  return material.test(name) && (tint === undefined || color(tint)) ? undefined : SURFACE
 })
 /** More are hardly one part any more. */
 export const MOST_CUTS = 60

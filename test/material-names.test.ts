@@ -3,6 +3,10 @@ import { expect, test } from 'bun:test'
 import {
   bench,
   checkProp,
+  checkRoom,
+  checkSuite,
+  standardRoom,
+  standardSuite,
   freezeHouse,
   packHouse,
   unpackHouse,
@@ -130,4 +134,69 @@ test('a parcel and a partial freeze keep the wood of the pieces they carry', asy
   expect(onBench(next)!.parts).toEqual(onBench(frozen.house)!.parts)
   const { draft } = await rebuild(onBench(next)!.recipe!, undefined)
   expect(draft.parts).toEqual(onBench(next)!.parts!)
+})
+
+test('rooms and suites hear materials and pass the look to their tables and chairs', async () => {
+  const house = bench()
+  house.materials['my-oak'] = oak
+  const room = {
+    id: 'room',
+    name: 'Room',
+    outline: [
+      [0, 0],
+      [6, 0],
+      [6, 5],
+      [0, 5],
+    ] as [number, number][],
+    floor: 'planks',
+    walls: 'plaster',
+  }
+  house.floors[0]!.rooms = [room]
+  house.look = { values: { wood: 'my-oak' } }
+  const dining = await checkRoom((await standardRoom('dining'))!.text, { house, options: { paint: 'my-oak' } })
+  expect(dining.house.floors[0]!.rooms[0]!.walls).toBe('my-oak')
+  const suite = await checkSuite((await standardSuite('dining'))!.text, { house })
+  for (const result of [dining, suite]) {
+    expect(result.problems.filter((p) => p.severity === 'error')).toEqual([])
+    for (const from of ['table', 'chair'])
+      expect(result.house.objects.find((o) => o.from === from)?.parts?.some((p) => p.surface === 'my-oak')).toBe(true)
+    expect(result.house.materials['my-oak']!.image).toBeDefined()
+  }
+  house.look = { values: { wood: 'walnut' } }
+  const kitchen = await checkRoom((await standardRoom('kitchen'))!.text, { house, options: { fronts: 'wood' } })
+  expect(kitchen.problems.filter((p) => p.severity === 'error')).toEqual([])
+  expect(kitchen.house.objects.some((o) => o.parts?.some((p) => p.surface === 'walnut'))).toBe(true)
+  expect(kitchen.house.materials.walnut!.image).toBeDefined()
+})
+
+test('a look passes through a put and a suite with color settings', async () => {
+  const house = bench({ type: 'custom', from: 'set.prop.ts' })
+  house.materials['my-oak'] = oak
+  house.look = { values: { wood: 'my-oak' } }
+  const files = {
+    'set.prop.ts': "export default ()=>({parts:[put('table',{from:'table'})]})",
+    'set.suite.ts': `export const options={wood:{type:'string',format:'color',default:'#112233'}}
+    export default (_,dice,set)=>({minSize:[1,1],things:[thing('table',{from:'table',options:{wood:set.wood},place:{center:true}})]})`,
+  }
+  const made = await fillProps(house, files)
+  expect(made.problems).toEqual([])
+  expect(onBench(made.house)!.parts![0]!.surface).toBe('my-oak')
+  house.objects = []
+  house.floors[0]!.rooms = [
+    {
+      id: 'room',
+      name: 'Room',
+      outline: [
+        [0, 0],
+        [6, 0],
+        [6, 5],
+        [0, 5],
+      ],
+      floor: 'planks',
+      walls: 'plaster',
+    },
+  ]
+  const room = await checkRoom("export default ()=>({things:[suite('set.suite.ts',{})]})", { house, files })
+  expect(room.problems).toEqual([])
+  expect(room.house.objects[0]!.parts![0]!.surface).toBe('my-oak')
 })

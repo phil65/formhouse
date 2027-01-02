@@ -515,6 +515,7 @@ const unfurnished = (house: WrittenHouse): WrittenHouse => ({
 const propEnv = (house: House) =>
   JSON.stringify([
     house.look,
+    Object.keys(house.materials),
     house.floors.map(({ id, height, rooms }) => [
       id,
       height,

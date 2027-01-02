@@ -606,6 +606,7 @@ export async function runHouse(
       const from = fileOf(room.from, look)
       const text = await programIn(heardText, standardRoom)(from)
       const made = await furnish(told, {
+        materials: Object.keys(house.materials),
         programs,
         suites,
         suiteText: programIn(heardText, standardSuite),
@@ -1091,7 +1092,13 @@ export async function suiteInfo(
   name: string,
   options: Record<string, unknown> = {},
   files: Files = {},
-  { timeout = ALL, signal, read, place }: Omit<PropsOptions, 'before'> & { place?: Place } = {},
+  {
+    timeout = ALL,
+    signal,
+    read,
+    place,
+    materials,
+  }: Omit<PropsOptions, 'before'> & { place?: Place; materials?: House['materials'] } = {},
 ): Promise<SuiteInfo> {
   const end = performance.now() + timeout
   const textOf = reader(files, read)
@@ -1105,6 +1112,7 @@ export async function suiteInfo(
       limits: () => ({ timeout: end - performance.now(), signal }),
     },
     place,
+    Object.keys(materials ?? {}),
   )
   if (!info) throw new Error(faults[0]?.message ?? `suite "${name}" could not be read`)
   return info
@@ -1191,7 +1199,9 @@ export async function checkSuite(
     ok: placed.ok,
     minSize: placed.minSize,
     ...(placed.idealSize && { idealSize: placed.idealSize }),
-    drop: (await suiteInfo('check.suite.ts', options, all, work).catch(() => undefined))?.drop ?? [],
+    drop:
+      (await suiteInfo('check.suite.ts', options, all, { ...work, materials: house.materials }).catch(() => undefined))
+        ?.drop ?? [],
     dropped: placed.dropped,
     objects: placed.objects,
     problems: [
