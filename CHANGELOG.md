@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Plant a bank of `grass` with four kinds of seed heads or a patch of `flowers` with wild flowers, lavender, stars or herbs.
+- A `planter` takes grasses, herbs or flowers. Raised beds of `vegetables` grow five crops or a mix and can lie under snow.
+- Water `lilies` float on notched pads. Clusters of `mushrooms` can have spots and caps that light the ground around them.
+- Hang lit lanterns on a potted `sapling` or put a `bouquet` of roses or daisies in a vase.
+
 ## [0.43.0] - 2027-01-02
 
 - **For hosts**: a house material may name a pattern (`from`) instead of a picture, so its `image` can be missing. Fill the house first (`fillProps`), or write the drawings into it with `freezeHouse`. Older releases refuse houses with such a material and parts with a number as `glow`.

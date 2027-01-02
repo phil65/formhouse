@@ -146,6 +146,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./books.js'),
   },
+  bouquet: {
+    meta: {
+      about: 'A vase of cut roses or daisies with staggered stems and paired leaves',
+      roles: ['vase'],
+      tags: [],
+    },
+    load: () => import('./bouquet.js'),
+  },
   bridge: {
     meta: {
       about: 'A bridge for a way, from left to right: of boards on posts, or of stone with an arch below',
@@ -479,6 +487,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./floorlamp.js'),
   },
+  flowers: {
+    meta: {
+      about: 'A patch of wild flowers, lavender, star flowers or leafy herbs with optional glowing blooms',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./flowers.js'),
+  },
   flowersteps: {
     meta: {
       about: 'A stepped stand of deep buckets of long stemmed cut flowers',
@@ -543,6 +559,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'elegant'],
     },
     load: () => import('./grand.js'),
+  },
+  grass: {
+    meta: {
+      about: 'Clumps of arching grass with bottlebrush heads, silky awns, pampas plumes or brown reed heads',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./grass.js'),
   },
   hallstand: {
     meta: {
@@ -665,6 +689,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./letterbox.js'),
   },
+  lilies: {
+    meta: {
+      about: 'A raft of notched lily pads with cupped water lilies and golden hearts',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./lilies.js'),
+  },
   linen: {
     meta: {
       about: 'A stack of folded towels with contrasting woven bands',
@@ -731,6 +763,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['contemporary'],
     },
     load: () => import('./monitor.js'),
+  },
+  mushrooms: {
+    meta: {
+      about: 'A colony of mushrooms with leaning stems, pale gills and optional spots and glowing caps',
+      roles: ['plant'],
+      tags: ['garden', 'fairy-tale'],
+    },
+    load: () => import('./mushrooms.js'),
   },
   netrack: {
     meta: {
@@ -821,6 +861,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./plant.js'),
   },
+  planter: {
+    meta: {
+      about: 'A concrete, timber or metal planter with grasses, flowers, herbs or bare earth',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./planter.js'),
+  },
   plinth: {
     meta: {
       about: 'An abstract sculpture on a plinth, optionally under glass',
@@ -884,6 +932,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['garden', 'wood', 'playful'],
     },
     load: () => import('./sandpit.js'),
+  },
+  sapling: {
+    meta: {
+      about: 'A branching young tree in a ceramic pot or in the ground, with optional hanging lanterns',
+      roles: ['plant'],
+      tags: ['garden', 'fairy-tale'],
+    },
+    load: () => import('./sapling.js'),
   },
   scales: {
     meta: {
@@ -1201,6 +1257,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./vase.js'),
+  },
+  vegetables: {
+    meta: {
+      about: 'A raised bed of vegetables, herbs or sunflowers in rows, with snow in winter',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./vegetables.js'),
   },
   wagon: {
     meta: {
