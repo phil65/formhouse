@@ -280,3 +280,18 @@ test('a through way just touching the shore margin keeps its direction and its i
   expect(kept.line.at(-1)).toEqual([20, 0])
   expect(kept.levels?.length).toBe(kept.line.length)
 })
+
+test('a street that goes on beyond the loaded houses is judged where there are some, a park opposite them counts', () => {
+  const long: GeoWay = {
+    ...street,
+    line: [
+      [-20, 0],
+      [300, 0],
+    ],
+  }
+  expect(guessStreets(scene([long])).ways[0]?.walk).toBe('fronts')
+  const park = { ...scene([long]), buildings: [{ id: 'north', footprint: rect(-25, 7, 300, 15) }] }
+  expect(guessStreets(park).ways[0]?.walk).toEqual(['fronts', 2])
+  const oneHouse = { ...park, buildings: [...park.buildings, { id: 'south', footprint: rect(0, -15, 10, -7) }] }
+  expect(guessStreets(oneHouse).ways[0]?.walk).toEqual(['fronts', 2])
+})

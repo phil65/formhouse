@@ -155,7 +155,7 @@ side's metres in, by one function (`plotsBeside`, `toCorner`, `clearOf`, `clearF
   2. the source says `no`, or it is an open side of an alley, and houses stand within 3 m of the kerb along at least half of that side: `fronts`, with
      `kerb: 0` where the other side has no pavement either. At the 16 places a side with `no` had its walls either that close (old towns, 0.3 to 2.7 m) or
      more than 5 m away (suburbs, avenues), and only there it is a lawn;
-  3. houses within 8 m of the kerb along at least half of that side: `fronts`. Where that side has a shop for each 50 m, houses up to 16 m from the middle of
+  3. houses within 8 m of the kerb along at least half of that side: `fronts`. Stretches without a house on either side don't count: there the loaded map ends. Where that side has a shop for each 50 m, houses up to 16 m from the middle of
      the road count, as far as `fronts` looks: nobody walks over a lawn to 22 shops (Merowingerstraße in Cologne, 8.1 m);
   4. `true`: 2 m. Open: 2 m for a street with houses within 30 m, else none. An alley only gets the first two rules.
 - **Width**, in the same step: lanes count only what drives. Without `measured` widen a narrow road towards 5.5 m for a street, 4.5 m for a lane
