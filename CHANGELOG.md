@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.42.0] - 2027-01-02
+
 - The [gallery](https://phil65.github.io/formhouse/gallery.html) shows all pieces, suites, rooms, house styles and older types in 3D, with a control for every option, their code and the JSON for a house.
 - [Geographic imports](docs/geo.md) estimate missing storey counts from street houses in the scene and keep courtyard
   buildings low. Use `usualStoreys` to set the local count or `guessStoreys` to run the step on its own.
