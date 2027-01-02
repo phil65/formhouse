@@ -681,6 +681,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./letterbox.js'),
   },
+  lilies: {
+    meta: {
+      about: 'A raft of notched lily pads with cupped water lilies and golden hearts',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./lilies.js'),
+  },
   linen: {
     meta: {
       about: 'A stack of folded towels with contrasting woven bands',
@@ -747,6 +755,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['contemporary'],
     },
     load: () => import('./monitor.js'),
+  },
+  mushrooms: {
+    meta: {
+      about: 'A colony of mushrooms with leaning stems, pale gills and optional spots and glowing caps',
+      roles: ['plant'],
+      tags: ['garden', 'fairy-tale'],
+    },
+    load: () => import('./mushrooms.js'),
   },
   netrack: {
     meta: {

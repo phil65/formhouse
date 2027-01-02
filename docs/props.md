@@ -335,6 +335,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
 | `lantern` | A candle lantern with a glazed door, a vented cap and a carrying ring | `height`, `candle`, `metal`, `soft`, `light` |
 | `letterbox` | A letterbox on a wooden post with a hinged front | `height`, `paint`, `wood`, `metal`, `letter` |
+| `lilies` | A raft of notched lily pads with cupped water lilies and golden hearts | `pads`, `diameter`, `spacing`, `flowering`, `green`, `bloom` |
 | `linen` | A stack of folded towels with contrasting woven bands | `count`, `soft`, `accent` |
 | `logspring` | A hollowed log fed by a spout on a post | `running`, `wood`, `metal` |
 | `lounger` | A slatted sun lounger with a propped back, two long pads and a neck roll | `width`, `length`, `angle`, `bolster`, `wood`, `fabric`, `cloth`, `accent` |
@@ -343,6 +344,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
 | `mirror` | A rectangular, arched or oval mirror with an optional ledge | `width`, `length`, `arch`, `oval`, `ledge`, `wood`, `metal` |
 | `monitor` | A computer screen on a pedestal with keyboard and mouse | `width`, `metal`, `accent`, `awake` |
+| `mushrooms` | A colony of mushrooms with leaning stems, pale gills and optional spots and glowing caps | `count`, `capSize`, `spacing`, `cap`, `spots`, `glowing` |
 | `netrack` | A fishing net drying on a rack, with cork floats | `wide`, `wood`, `net`, `accent` |
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
