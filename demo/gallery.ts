@@ -120,7 +120,7 @@ function gallery() {
       if (current) {
         present(studio, item.level, result.house, result.other)
       } else if (tile?.[0].isConnected) {
-        const url = studio.picture(result.house, item.level)
+        const url = await studio.picture(result.house, item.level)
         list.picture(tile[0], item, url)
       }
     } catch (error) {
