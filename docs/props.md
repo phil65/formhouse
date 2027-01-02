@@ -281,9 +281,11 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `notes`, `right` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `eavesHeight`, `walls`, `lights`, `fabric`, `accent`, `metal` |
 | `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `clearWidth` |
+| `hallstand` | A hall stand with coats on pegs, hats, a bench and shoes underneath | `hooks`, `junior`, `shelf`, `pad`, `wood`, `fabric`, `accent`, `metal` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |
 | `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `rimHeight` |
+| `hutch` | A kitchen dresser with cupboards and open or glazed shelves of china or pantry jars | `width`, `height`, `glazed`, `goods`, `wood`, `metal` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |

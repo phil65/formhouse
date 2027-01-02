@@ -440,6 +440,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./goal.js'),
   },
+  hallstand: {
+    meta: {
+      about: 'A hall stand with coats on pegs, hats, a bench and shoes underneath',
+      roles: ['coatrack', 'bench'],
+      tags: ['wood', 'cloth', 'cosy'],
+    },
+    load: () => import('./hallstand.js'),
+  },
   hearth: {
     meta: {
       about: 'A stone fireplace under an oak mantel with a hood and logs on the grate',
@@ -463,6 +471,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'suburb', 'metal'],
     },
     load: () => import('./hoop.js'),
+  },
+  hutch: {
+    meta: {
+      about: 'A kitchen dresser with cupboards and open or glazed shelves of china or pantry jars',
+      roles: ['shelf', 'counter'],
+      tags: ['wood', 'glass', 'cosy'],
+    },
+    load: () => import('./hutch.js'),
   },
   hydrant: {
     meta: {
