@@ -58,6 +58,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./barrel.js'),
   },
+  barstool: {
+    meta: {
+      about: 'A padded bar stool with a low curved back and a foot rail',
+      roles: ['stool'],
+      tags: ['metal', 'midcentury', 'elegant'],
+    },
+    load: () => import('./barstool.js'),
+  },
   baseunit: {
     meta: {
       about: 'Kitchen base cupboards with a drawer over each door, a wooden worktop and a finished back',
@@ -105,6 +113,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'cloth'],
     },
     load: () => import('./billiards.js'),
+  },
+  bistro: {
+    meta: {
+      about: 'A tubular garden chair with a bowed panel or rows of cord across its back',
+      roles: ['chair'],
+      tags: ['garden', 'mediterranean', 'metal'],
+    },
+    load: () => import('./bistro.js'),
   },
   board: {
     meta: {
@@ -238,6 +254,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./chest.js'),
   },
+  cinema: {
+    meta: {
+      about: 'A row of cinema seats that tip up separately between shared armrests',
+      roles: ['bench', 'armchair'],
+      tags: ['cloth', 'art-deco', 'elegant'],
+    },
+    load: () => import('./cinema.js'),
+  },
   climbingframe: {
     meta: {
       about: 'Monkey bars with a rung ladder at one end and a rope net at the other',
@@ -293,6 +317,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'elegant'],
     },
     load: () => import('./console.js'),
+  },
+  cordchair: {
+    meta: {
+      about: 'A garden chair strung with a fan of cords between two steel hoops',
+      roles: ['chair'],
+      tags: ['garden', 'midcentury', 'metal'],
+    },
+    load: () => import('./cordchair.js'),
   },
   cornershower: {
     meta: {
@@ -406,9 +438,17 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./easel.js'),
   },
+  firepit: {
+    meta: {
+      about: 'A garden fire in a spun bowl, a concrete table or a ring of fieldstones',
+      roles: ['hearth'],
+      tags: ['garden', 'camp', 'cosy'],
+    },
+    load: () => import('./firepit.js'),
+  },
   firewood: {
     meta: {
-      about: 'A winter supply of split firewood between two stakes under a plank cap',
+      about: 'A winter supply of split firewood between two stakes with an optional cap or roof',
       roles: ['storage', 'hearth'],
       tags: ['village', 'wood', 'rustic'],
     },
@@ -536,6 +576,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./hoop.js'),
   },
+  hottub: {
+    meta: {
+      about: 'A round wooden hot tub with two hoops, optional steps and bubbling jets',
+      roles: ['bathtub'],
+      tags: ['garden', 'wood', 'nordic'],
+    },
+    load: () => import('./hottub.js'),
+  },
   hutch: {
     meta: {
       about: 'A kitchen dresser with cupboards and open or glazed shelves of china or pantry jars',
@@ -633,6 +681,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./logspring.js'),
   },
+  lounger: {
+    meta: {
+      about: 'A slatted sun lounger with a propped back, two long pads and a neck roll',
+      roles: ['chair'],
+      tags: ['garden', 'coast', 'wood'],
+    },
+    load: () => import('./lounger.js'),
+  },
   luggage: {
     meta: {
       about: 'A travelling case with two straps on a folding luggage rack',
@@ -724,6 +780,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./pendant.js'),
   },
+  pergola: {
+    meta: {
+      about: 'A timber pergola with braced posts, climbing flowers and festoon lights',
+      roles: ['shelter'],
+      tags: ['garden', 'wood', 'mediterranean'],
+    },
+    load: () => import('./pergola.js'),
+  },
   picture: {
     meta: {
       about: 'A framed print in a deep paper mount, from a portrait to a city skyline',
@@ -772,6 +836,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['industrial', 'metal'],
     },
     load: () => import('./rangehood.js'),
+  },
+  recliner: {
+    meta: {
+      about: 'A lounge chair with curved plywood shells and a matching footstool on star bases',
+      roles: ['armchair'],
+      tags: ['elegant', 'wood', 'cosy'],
+    },
+    load: () => import('./recliner.js'),
   },
   recordplayer: {
     meta: {

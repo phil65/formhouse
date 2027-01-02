@@ -258,12 +258,14 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `barberchair` | A hydraulic chair with a headrest, padded arms and a ribbed footplate | `fabric`, `metal`, `accent`, `headrest` |
 | `barge` | A canal boat with a low cabin, brass portholes, a painted gunwale and a tiller at the stern | `hull`, `accent`, `cabin` |
 | `barrel` | A hooped wooden cask standing upright, lying on its side or resting in a timber cradle | `height`, `support`, `wood`, `metal` |
+| `barstool` | A padded bar stool with a low curved back and a foot rail | `seatHeight`, `base`, `back`, `wood`, `metal`, `fabric`, `cloth` |
 | `baseunit` | Kitchen cupboards with a drawer over each door and a wooden worktop | `width`, `depth`, `wood`, `fronts`, `metal` |
 | `basin` | One or two washbasins above drawers, a pedestal or a washstand with towels | `basins`, `round`, `era`, `wood`, `metal`, `soft` |
 | `bathtub` | A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround | `length`, `era`, `filled`, `bubbles`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
 | `billiards` | A pool or snooker table with six drop pockets, two cues and the balls set for the break | `game`, `wood`, `felt`, `metal`, `cues` |
+| `bistro` | A tubular garden chair with a bowed panel or rows of cord across its back | `width`, `height`, `arms`, `backrest`, `pad`, `metal`, `wood`, `fabric` |
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `bollard` | A low path light with an overhanging cap and optional louvres | `height`, `diameter`, `louvres`, `metal`, `light` |
 | `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent` |
@@ -276,10 +278,11 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `candlehoop` | One or two hoops of candles hung from a common stem on three stays apiece | `candles`, `tiers`, `diameter`, `drop`, `metal`, `soft`, `light` |
 | `car` | A car with its nose at the front and separate tyres | `kind` (sedan, hatchback, taxi, family, van, pickup or truck), `paint`, `trim`, `lit` |
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
-| `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `chair` | A dining or desk chair with slats, rails, a panel, a horseshoe rail or a padded back | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `chandelier` | A chandelier with sweeping arms, candle sockets and optional crystal drops | `arms`, `tiers`, `diameter`, `drop`, `crystals`, `metal`, `soft`, `light` |
 | `chess` | An inlaid chessboard with turned men at the start, in the Spanish opening or in a rook ending | `square`, `position`, `wood`, `soft`, `white`, `black` |
 | `chest` | A lined storage chest with handles and a hinged flat or domed lid | `width`, `depth`, `lid`, `wood`, `metal`, `soft` |
+| `cinema` | A row of cinema seats that tip up separately between shared armrests | `seats`, `spacing`, `fabric`, `cloth`, `accent`, `metal` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
@@ -287,6 +290,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `coffeetable` | A coffee table with an optional lower shelf for magazines | `shape`, `width`, `topHeight`, `era`, `wood`, `top`, `shelf`, `laid` |
 | `coinwasher` | A front loading washer with a coin slot, programme dial and optional dryer above | `stacked`, `metal`, `accent`, `loaded` |
 | `console` | A shallow console table with a beaded apron and a vase of flowers | `width`, `depth`, `era`, `wood`, `metal`, `top`, `laid` |
+| `cordchair` | A garden chair strung with a fan of cords between two steel hoops | `width`, `cords`, `accent`, `metal`, `pad`, `fabric` |
 | `cornershower` | A shower with glass on two sides and a hinged door | `width`, `depth`, `right`, `metal`, `bottles` |
 | `cot` | A nursery cot with slatted sides, solid ends and a mattress at two levels | `size`, `raised`, `wood`, `soft`, `accent` |
 | `counter` | A panelled counter up to 6 m long with a till, coffee and cakes, beer taps and bottles, or a bare top | `width`, `service`, `wood`, `metal`, `accent` |
@@ -301,7 +305,8 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
 | `dressform` | A linen dress form with a waist tape on an adjustable stand | `fabric`, `wood`, `accent` |
 | `easel` | A studio easel with a picture between an adjustable shelf and a sliding clamp | `canvasWidth`, `ledgeHeight`, `wood`, `metal`, `subject`, `night` |
-| `firewood` | A stack of split logs under a plank cover | `columns`, `rows`, `wood` |
+| `firepit` | A garden fire in a spun bowl, a concrete table or a ring of fieldstones | `rim`, `diameter`, `rimColor`, `fuel`, `lit` |
+| `firewood` | A winter supply of split firewood between two stakes with an optional cap or roof | `columns`, `rows`, `cover`, `snow`, `wood` |
 | `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
 | `floorclock` | A grandfather clock with a Roman dial, twin weights and a pendulum behind a glazed door | `height`, `hour`, `minute`, `wood`, `metal`, `arch` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
@@ -317,6 +322,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |
 | `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `rimHeight` |
+| `hottub` | A round wooden hot tub with two hoops, optional steps and bubbling jets | `diameter`, `rimHeight`, `jets`, `steps`, `lined`, `wood`, `metal`, `water` |
 | `hutch` | A kitchen dresser with cupboards and open or glazed shelves of china or pantry jars | `width`, `height`, `glazed`, `goods`, `wood`, `metal` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
@@ -329,6 +335,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `letterbox` | A letterbox on a wooden post with a hinged front | `height`, `paint`, `wood`, `metal`, `letter` |
 | `linen` | A stack of folded towels with contrasting woven bands | `count`, `soft`, `accent` |
 | `logspring` | A hollowed log fed by a spout on a post | `running`, `wood`, `metal` |
+| `lounger` | A slatted sun lounger with a propped back, two long pads and a neck roll | `width`, `length`, `angle`, `bolster`, `wood`, `fabric`, `cloth`, `accent` |
 | `luggage` | A travelling case with two straps on a folding luggage rack | `wood`, `accent`, `metal` |
 | `mailbox` | A mailbox for a pavement: a box with a round top on four short legs | `height`, `width`, `paint`, `metal`, `word` |
 | `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
@@ -340,12 +347,14 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `pantry` | Open pantry shelving with rows of jars, flasks or bottles and optional slatted bins | `width`, `height`, `boards`, `goods`, `full`, `bins`, `wood`, `accent` |
 | `parade` | Three neighbourhood shops under striped awnings, with flats over the shop windows | `trim`, `roof`, `brick` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades or wire cages and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
+| `pergola` | A timber pergola with braced posts, climbing flowers and festoon lights | `width`, `depth`, `eavesHeight`, `rafters`, `vines` (none, sparse, full or overgrown), `lights`, `wood`, `bloom` |
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `picturelight` | A picture light on twin bent arms with a rolled metal hood open below | `width`, `reach`, `metal`, `light` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
+| `recliner` | A lounge chair with curved plywood shells and a matching footstool on star bases | `width`, `lean`, `gap`, `wood`, `metal`, `fabric`, `cloth` |
 | `recordplayer` | A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet | `wood`, `metal`, `accent`, `fabric` |
 | `roundabout` | A low playground merry-go-round with a push rail behind each curved seat | `wood`, `accent`, `metal` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
@@ -413,6 +422,14 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 - A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.
 - [examples/gnome](../examples/gnome) is a look with pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
   house that only names kinds. [examples/midcentury](../examples/midcentury) does the same with furniture of the fifties: slanted legs, bent shells.
+
+### Chairs and climbing flowers
+
+On a `chair`, `back: "curved"` wraps around the seat on two spindles and the rear legs. With `pad: true`, the rail has a lining.
+For an oval upholstered back in a wooden frame, use `back: "padded"` and `era: "classic"`.
+
+On a `pergola`, `vines: "overgrown"` covers the rafters with a canopy. The seed varies the leaves and hanging clusters.
+Set `accent` to a lilac such as `#a78bd0` for wisteria.
 
 ### Shelves and tables
 

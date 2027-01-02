@@ -289,7 +289,7 @@ assert.equal(full.objects[0].name, 'Chair')
 
 // Its options, and its text to copy and change.
 const { options, text } = await standardPiece('chair')
-assert.deepEqual(options.properties.back.enum, ['slats', 'rails', 'panel'])
+assert.deepEqual(options.properties.back.enum, ['slats', 'rails', 'panel', 'curved', 'padded'])
 assert.match(text, /export default function chair/)
 ```
 

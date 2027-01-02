@@ -17,7 +17,7 @@ export const TASTE: Record<string, { about: string; names: string[] }> = {
   },
   back: {
     about: 'A chair for a table or a desk. What is in its back',
-    names: ['slats', 'rails', 'panel'],
+    names: ['slats', 'rails', 'panel', 'curved', 'padded'],
   },
   top: {
     about: 'A low table before a sofa, or a small high one beside a seat. top',

@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- New seats include `cordchair`, `recliner` with a footstool, `bistro`, `barstool`, `lounger` with an adjustable back and `cinema` with seats that tip up individually.
+- Gardens gain a `pergola` with lights and climbing flowers up to a whole roof of wisteria, a `hottub` and a `firepit` with three rims.
+- The `chair` back can be curved around the seat or padded. The `firewood` rack can stand bare, capped or roofed, with optional snow. Both keep their previous defaults.
 - [Piece colors](docs/props.md#one-material-for-many-pieces) in options and looks can name house materials. Wood also takes kinds such as `walnut`. Change one piece with `restyle(id, { material: "walnut" })`.
 - Twelve new pieces include a kitchen dresser, a hall stand with coats, a grand piano with two lifting covers, a
   telescope, a globe, a grandfather clock, a chest, a dressing table, an easel, a console table, a chess set and a pool
