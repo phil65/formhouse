@@ -14,8 +14,20 @@ export const options = {
   vines: { type: 'string', enum: ['none', 'sparse', 'full', 'overgrown'], default: 'full' },
   lights: { type: 'boolean', default: true },
   wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of the hanging flowers' },
+  accent: { type: 'string', format: 'color', default: '#9d7fc0', description: 'Of the hanging flowers' },
 } as const
+
+const cloud: PartFields = { shape: 'turned', profile: [[0.35, 0], [0.76, 0.14], [0.96, 0.34],
+  [1, 0.53], [0.89, 0.76], [0.58, 0.93], [0.2, 1]] }
+// A single profile gives the hanging flowers their tiers.
+const bunch: PartFields = { shape: 'turned', profile: [[0.08, 0], [0.35, 0.12], [0.27, 0.18], [0.55, 0.27],
+  [0.45, 0.34], [0.73, 0.44], [0.6, 0.5], [0.91, 0.62], [0.8, 0.68], [1, 0.8], [0.89, 0.91], [0.48, 1]] }
+/** Pointed at both ends, with a raised rib. */
+const leaf = (long: number, wide: number): PartFields => {
+  const [a, b] = [long / 2, wide / 2]
+  return { shape: 'hull', points: [[-a, 0, 0], [-a * 0.35, b, 0.006], [a * 0.3, b * 0.8, 0.004], [a, 0, -0.01],
+    [a * 0.3, -b * 0.8, 0.004], [-a * 0.35, -b, 0.006], [0, 0, wide * 0.17], [0, 0, -0.01]] }
+}
 
 export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const { width, depth, eavesHeight: h, rafters, vines } = set
@@ -72,15 +84,10 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
       const length = dice.between('bloom' + i + s, 0.19, 0.4)
       // Each trailing spray opens out from the tip towards the stem.
       parts.push(group('spray ' + s + ' ' + i, { at, rotate: i * 121, parts: [
-        part('leaf', { shape: 'sphere', size: [0.174, 0.094, 0.049], at: [0.072, 0, -0.016], rotate: [0, -22, 0],
+        part('leaf', { ...leaf(0.2, 0.11), at: [0.072, 0, -0.016], rotate: [0, -22, 0],
           surface: i % 2 ? '#538044' : '#7b9942', repeat: { count: 5, around: 'z' } }),
         part('stem', { ...stem, path: [[0, 0, 0], [0, 0, -length]], thick: 0.012, top: 0.35 }),
-        [0, 1, 2, 3].map(j => {
-          const size = 0.112 - 0.019 * j
-          return part('flower ' + j, { shape: 'sphere', surface: set.accent,
-            size: [size, size * 0.72, length * 0.35], at: [size * 0.35, 0, -length * (0.36 + 0.22 * j)],
-            repeat: { count: 4, around: 'z', step: [0, 0, -0.009] }, rotate: j * 30 })
-        }),
+        part('flower', { ...bunch, surface: set.accent, size: [0.16, 0.16, length], at: [0, 0, -length - 0.02] }),
       ] }))
     }
     if (full) {
@@ -91,9 +98,9 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
         const at: P3 = [s * x * (1 - 2 * i / along), s * y * reach, h + 0.36]
         strand.push(at)
         parts.push(group('crown ' + s + ' ' + i, { at, rotate: 57 * i, parts: [
-          part('leaves', { shape: 'sphere', size: [0.32, 0.175, 0.078], at: [0.112, 0, -0.02], rotate: [0, -24, 0],
+          part('leaves', { ...leaf(0.35, 0.2), at: [0.112, 0, -0.02], rotate: [0, -24, 0],
             surface: i % 2 ? '#608743' : '#87a651', repeat: { count: 6, around: 'z' } }),
-          i % 3 !== 1 && part('flowers', { shape: 'sphere', size: [0.145, 0.14, 0.138], at: [0.062, 0, 0.035],
+          i % 3 !== 1 && part('flowers', { ...cloud, size: [0.16, 0.15, 0.13], at: [0.062, 0, 0.035],
             surface: set.accent, repeat: { count: 3, around: 'z' } }),
         ] }))
       }
@@ -111,8 +118,6 @@ function canopy({ width, depth, eavesHeight: h, accent, rafters }: OptionsOf<typ
   const count = Math.round(width * depth * 1.75)
   const ends = count + 2 * Math.round(width * 1.35)
   const sides = ends + 2 * Math.round(depth - 1)
-  const cloud: PartFields = { shape: 'turned', profile: [[0.35, 0], [0.76, 0.14], [0.96, 0.34],
-    [1, 0.53], [0.89, 0.76], [0.58, 0.93], [0.2, 1]] }
   const parts: Part[] = []
   for (let i = 0; i < sides; i++) {
     // Unequal steps along both axes spread the crowns across the roof without rows.
@@ -138,7 +143,7 @@ function canopy({ width, depth, eavesHeight: h, accent, rafters }: OptionsOf<typ
         at: [i >= ends ? side * (width - bloom) / 2 : x + dx * 0.8, y + dy * (size * 0.36 - bloom * 0.38),
           z + size * 0.14 - bloom * 0.19] }),
     )
-    // Drop the flowers between rafters. A single turned profile gives each cluster its tiers.
+    // Drop the flowers between rafters.
     const gap = Math.floor((x + half) / pitch)
     const u = pitch * (gap + 0.5) - half
     const length = dice.between('drop' + i, 0.47, outer ? 1.06 : 0.83)
@@ -149,9 +154,7 @@ function canopy({ width, depth, eavesHeight: h, accent, rafters }: OptionsOf<typ
       const a = u + Math.max(-offset, Math.min(offset, x - u + 0.15 * j))
       const b = outer && i < ends ? side * (depth / 2 - 0.115 - j * 0.074) : y - j * 0.15
       const at: P3 = [a, b, z - drop]
-      parts.push(part('cluster ' + i + '-' + j, { shape: 'turned', surface: accent, at, size: [w, w, drop],
-        profile: [[0.08, 0], [0.35, 0.12], [0.27, 0.18], [0.55, 0.27], [0.45, 0.34], [0.73, 0.44],
-          [0.6, 0.5], [0.91, 0.62], [0.8, 0.68], [1, 0.8], [0.89, 0.91], [0.48, 1]] }))
+      parts.push(part('cluster ' + i + '-' + j, { ...bunch, surface: accent, at, size: [w, w, drop] }))
     }
   }
   return parts
