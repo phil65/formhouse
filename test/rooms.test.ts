@@ -509,12 +509,18 @@ describe('the file of a room', () => {
     if (message.startsWith('line 1')) expect(problems[0]!.line).toBe(1)
   })
 
-  test('only what thing(…) has checked counts, however it is changed after that', async () => {
+  test('what is changed after thing(…) counts when it is right, and only what thing(…) made', async () => {
     const forged = `const a = thing('a', { from: 'sofa', place: { center: true } })`
-    const { house } = await checkRoom(
-      `export default () => { ${forged}; a.place = { against: 'up' }; a.id = 'b c'; return { things: [a] } }`,
-    )
-    expect(namesIn(house, 'room')).toEqual(['a'])
+    const after = (change: string) => checkRoom(`export default () => { ${forged}; ${change}; return { things: [a] } }`)
+    expect(namesIn((await after("a.from = 'chair'; a.id = 'b'")).house, 'room')).toEqual(['b'])
+    for (const [change, message] of [
+      ["a.place = { against: 'up' }", 'place.against must be one of'],
+      ["a.id = 'b c'", 'its name must be letters'],
+    ] as const) {
+      const { house, problems } = await after(change)
+      expect(namesIn(house, 'room')).toEqual([])
+      expect(problems[0]).toMatchObject({ severity: 'error', line: 1, message: expect.stringContaining(message) })
+    }
     for (const call of ['0', '1.5', '-1', '2', "'x'"]) {
       const { problems } = await checkRoom(
         `export default () => { ${forged}; return { things: [{ id: 'z', call: ${call}, place: 7 }] } }`,
