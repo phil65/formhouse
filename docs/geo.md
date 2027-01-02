@@ -56,7 +56,7 @@ Between reading and building, a host can add steps of its own from a `GeoScene` 
 `guessStoreys` fills in `floors` for ordinary houses where no source gives a height, eaves, storeys or building parts.
 It takes the median of at least five measured street houses, or leaves the count open. A host can supply the count
 with `{ usualStoreys: 4 }`. It applies to street houses and houses with a mapped address. Other courtyard buildings
-get at most two storeys, one for footprints under 60 m². Huts under 20 m² get one anywhere, and what is no house (a
+get at most two storeys, one for footprints under 60 m². Huts under 20 m² that stand alone get one anywhere, and what is no house (a
 station, a houseboat, toilets) stays open. Without mapped streets, all ordinary houses count as street
 houses. Guesses carry `floorsGuessed: true` and give way to measurements in `mergeGeoScenes`.
 

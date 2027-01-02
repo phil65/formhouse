@@ -131,6 +131,11 @@ describe('street and courtyard', () => {
     ).toEqual([1, 5, 5])
   })
 
+  test('a narrow gateway in the row is as high as the row', () => {
+    const scene = sceneOf(...[0, 1, 2, 3, 4].map((i) => house(i * 10, { floors: 5 })), house(50, {}, 5, 2), house(52))
+    expect(guessStoreys(scene).buildings.slice(5)).toMatchObject([{ floors: 5 }, { floors: 5 }])
+  })
+
   test('a wall hides a yard building even within 20 m, an address suggests a house across a square', () => {
     const scene = sceneOf(
       house(0),

@@ -3,12 +3,13 @@ import type { P2 } from '../house/schema.js'
 import { reach } from '../scenery/dice.js'
 import { isCanopy } from './canopy.js'
 import { frontOf } from './facade.js'
-import { clamp, pointsBounds, polygonArea } from './project.js'
+import { closestOnSegment } from './geom.js'
+import { clamp, dist, pointsBounds, polygonArea } from './project.js'
 import type { GeoBuilding, GeoScene } from './types.js'
 
 const DEPTH = 20
 
-/** Smaller than this it is a kiosk or a transformer, even at a street. Narrow houses in Tokyo begin at about 25 m². */
+/** Smaller than this and on its own it is a kiosk or a transformer, even at a street. Tokyo's narrow houses begin at about 25 m². */
 const HUT = 20
 
 /**
@@ -90,6 +91,21 @@ function stated(b: GeoBuilding): number | undefined {
   if (top !== undefined) return top / (b.roof?.type === 'flat' && !b.roof.guessed ? 3 : 4)
 }
 
+/** Wedged into a row, a few square metres are a gateway or a stairwell and as high as the row. */
+function standsAlone(b: GeoBuilding, others: readonly GeoBuilding[]): boolean {
+  const [w, s, e, n] = pointsBounds(b.footprint)
+  const beside = ([x, y]: P2) => x > w - 0.5 && x < e + 0.5 && y > s - 0.5 && y < n + 0.5
+  const touches = (p: P2, ring: P2[]) => ring.some((q, i) => dist(p, closestOnSegment(p, ring.at(i - 1)!, q)) < 0.5)
+  return !others.some((o) => {
+    if (o === b || o.footprint.length < 3) return false
+    const [west, south, east, north] = pointsBounds(o.footprint)
+    if (west > e + 0.5 || east < w - 0.5 || south > n + 0.5 || north < s - 0.5) return false
+    return (
+      b.footprint.some((p) => touches(p, o.footprint)) || o.footprint.some((p) => beside(p) && touches(p, b.footprint))
+    )
+  })
+}
+
 /** A second source can supply a height, parts or a special use that rules out a guess. */
 export function canGuessStoreys(b: GeoBuilding): boolean {
   return stated(b) === undefined && ordinary(b)
@@ -125,7 +141,7 @@ export function guessStoreys(scene: GeoScene, usual?: number): GeoScene {
       if (!open.has(b)) return b
       const main = street.has(b) || (b.name && b.signName === false)
       const area = Math.abs(polygonArea(b.footprint))
-      const most = area < HUT ? 1 : main ? floors : area < 60 ? 1 : 2
+      const most = area < HUT && standsAlone(b, scene.buildings) ? 1 : main ? floors : area < 60 ? 1 : 2
       return { ...b, floors: Math.min(floors, most), floorsGuessed: true }
     }),
   }
