@@ -86,6 +86,8 @@ export interface GeoBuilding {
   eaves?: number
   /** Above-ground storey count. */
   floors?: number
+  /** Inferred from the place by `guessStoreys`, never evidence for other houses. */
+  floorsGuessed?: true
   /** Individual building parts, if the source describes them. */
   parts?: GeoBuildingPart[]
   roof?: GeoRoofSpec
@@ -234,6 +236,8 @@ export interface ImportOptions {
   wallSurface?: Surface
   /** Default roof surface when the source has none (default "terracotta"). */
   roofSurface?: Surface
+  /** Usual number of storeys at streets where no source gives a height. See `guessStoreys`. */
+  usualStoreys?: number
   /** What roofs usually are in this place, for those no source names (default: what the named ones are). See `guessRoofs`. */
   usualRoof?: 'flat' | 'gable'
   /** Generate heuristic entrance doors and windows on exposed exterior walls (default true). */
