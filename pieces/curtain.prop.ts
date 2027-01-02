@@ -7,8 +7,8 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1, maximum: 3.06, multipleOf: 0.02, default: 1.86, description: 'From finial to finial' },
-  drop: { type: 'number', minimum: 1, maximum: 2.3, multipleOf: 0.1, default: 2.1, description: 'From pole to hem' },
+  width: { type: 'number', minimum: 0.5, maximum: 3.6, multipleOf: 0.02, default: 1.86, description: 'From finial to finial' },
+  drop: { type: 'number', minimum: 0.4, maximum: 4, multipleOf: 0.01, default: 2.1, description: 'From pole to hem' },
   open: { type: 'number', minimum: 0, maximum: 0.8, multipleOf: 0.1, default: 0.6, description: 'Share of the rail left open' },
   soft: { type: 'string', means: 'color', format: 'color', default: '#e6dac4', description: 'Curtain fabric' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Pole and rings' },
@@ -23,7 +23,7 @@ export default function curtain(where: Where, _dice: Dice, set: OptionsOf<typeof
   const count = Math.ceil(width / 0.26)
   const span = (end - 0.064) * (1 - open)
   return {
-    name: 'Curtains', lift: Math.max(0.03, Math.min(2.27, where.high - 0.08) - drop),
+    name: 'Curtains', lift: Math.max(0, Math.min(2.27, where.high - 0.08) - drop),
     parts: [
       part('pole', { shape: 'tube', path: [[-end, 0, drop], [end, 0, drop]], thick: 0.026, surface: metal }),
       part('finial', { shape: 'sphere', size: [0.058, 0.058, 0.058], at: [end, 0, drop - 0.029], mirror: 'x', surface: `wood:${set.wood}` }),
