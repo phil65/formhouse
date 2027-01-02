@@ -104,7 +104,6 @@ function* loops(borders: Border[]) {
   const leaving = new Map<string, Border[]>()
   for (const edge of borders) {
     const at = key(edge.a)
-    if (at === key(edge.b)) continue
     const list = leaving.get(at)
     if (list) list.push(edge)
     else leaving.set(at, [edge])
@@ -132,7 +131,7 @@ function* loops(borders: Border[]) {
       if (next.length === 1) edge = next[0]
       else {
         const angle = angleOf([a[0] - b[0], a[1] - b[1]])
-        const turn = (e: Border) => (angleOf([e.b[0] - b[0], e.b[1] - b[1]]) - angle + 360) % 360
+        const turn = (e: Border) => (angleOf([e.b[0] - b[0], e.b[1] - b[1]]) - angle + 360) % 360 || 360
         edge = next.reduce((best, e) => (turn(e) < turn(best) ? e : best))
       }
     }
@@ -181,7 +180,7 @@ function neighbour(loop: Border[], grown: Grown) {
 export function fillIslands(grown: Grown, paving: Paving, cuts: Cuts, borders: Border[], lay: (piece: Paved) => void) {
   outer(borders, cuts)
   const split = [...splitAtCorners(borders)]
-  for (const loop of loops(split)) {
+  for (const loop of loops(split.filter((edge) => key(edge.a) !== key(edge.b)))) {
     const ring = loop.map((edge) => edge.a)
     const size = -area(ring)
     if (size < 0.001 || size >= 60) continue
