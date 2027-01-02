@@ -94,6 +94,11 @@ describe('what the street houses say', () => {
         'roof',
         'carport',
         'fuel',
+        'toilets',
+        'houseboat',
+        'greenhouse',
+        'train_station',
+        'warehouse',
       ].map((use) => ({ use })),
       { shop: 'supermarket' },
       { parts: [{ footprint: house(0).footprint, height: 75 }] },
@@ -106,6 +111,25 @@ describe('what the street houses say', () => {
 })
 
 describe('street and courtyard', () => {
+  test('a kiosk at the street stays low, a pub and a mixed house follow the row', () => {
+    const kiosk = {
+      ...house(60, { use: 'retail', shop: 'kiosk' }),
+      footprint: [
+        [60, 5],
+        [64, 5],
+        [64, 8],
+        [60, 8],
+      ] as P2[],
+    }
+    const others = [house(70, { use: 'pub' }), house(80, { use: 'retail;apartments' })]
+    const scene = sceneOf(...[0, 1, 2, 3, 4].map((i) => house(i * 10, { floors: 5 })), kiosk, ...others)
+    expect(
+      guessStoreys(scene)
+        .buildings.slice(5)
+        .map((b) => b.floors),
+    ).toEqual([1, 5, 5])
+  })
+
   test('a wall hides a yard building even within 20 m, an address suggests a house across a square', () => {
     const scene = sceneOf(
       house(0),

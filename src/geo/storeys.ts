@@ -3,11 +3,25 @@ import type { P2 } from '../house/schema.js'
 import { reach } from '../scenery/dice.js'
 import { isCanopy } from './canopy.js'
 import { frontOf } from './facade.js'
-import { church, garage } from './fronts/index.js'
 import { clamp, pointsBounds, polygonArea } from './project.js'
 import type { GeoBuilding, GeoScene } from './types.js'
 
 const DEPTH = 20
+
+/** Smaller than this it is a kiosk or a transformer, even at a street. Narrow houses in Tokyo begin at about 25 m². */
+const HUT = 20
+
+/**
+ * What stands in a row of houses and is as high as they are. All else (toilets, houseboats, halls, stations, greenhouses)
+ * says nothing of the houses, nor they of it.
+ */
+const HOUSES = new Set(
+  (
+    'yes house detached semidetached_house semi terrace residential apartments dormitory mixed_use ' +
+    'hotel hostel guest_house office government public commercial retail bank pharmacy clinic doctors dentist ' +
+    'school college cafe restaurant pub bar fast_food'
+  ).split(' '),
+)
 
 /** Look across a street every 2.5 m, as for pavements. Only the first wall on either side belongs to the street. */
 function streetHouses({ buildings, ways }: GeoScene): Set<GeoBuilding> {
@@ -63,8 +77,8 @@ function streetHouses({ buildings, ways }: GeoScene): Set<GeoBuilding> {
 
 function ordinary(b: GeoBuilding): boolean {
   if (b.parts?.length || b.footprint.length < 3 || isCanopy(b)) return false
-  const { front } = frontOf(b)
-  return front.defaultStoreys === undefined && front !== church && front !== garage
+  if (b.use && !b.use.split(/[;,|]/).some((use) => HOUSES.has(use.trim().toLowerCase()))) return false
+  return frontOf(b).front.defaultStoreys === undefined
 }
 
 /** Allow three metres per storey and, where only the top is known, a quarter of the height for the roof. */
@@ -110,8 +124,9 @@ export function guessStoreys(scene: GeoScene, usual?: number): GeoScene {
     buildings: scene.buildings.map((b) => {
       if (!open.has(b)) return b
       const main = street.has(b) || (b.name && b.signName === false)
-      const yard = Math.abs(polygonArea(b.footprint)) < 60 ? 1 : 2
-      return { ...b, floors: main ? floors : Math.min(floors, yard), floorsGuessed: true }
+      const area = Math.abs(polygonArea(b.footprint))
+      const most = area < HUT ? 1 : main ? floors : area < 60 ? 1 : 2
+      return { ...b, floors: Math.min(floors, most), floorsGuessed: true }
     }),
   }
 }
