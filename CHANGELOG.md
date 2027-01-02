@@ -9,6 +9,16 @@ All notable changes to **formhouse** are documented in this file.
 - `trim` on a house, a room or an opening adds interior surrounds (lined reveals, architraves, a stepped head, and on raised windows a sill and apron) on every side facing an enclosed room, in any color or material; `"none"` turns it off for a room or opening, garage doors and skylights stay untouched, and houses without `trim` keep the exact same geometry.
 - New `railing` piece for galleries, stairwells, terraces, balconies and stairs: runs straight, around one or two corners (`left`, `right`) or up a slope (`rise`), in six styles (`bars`, `glass`, `wood`, `turned`, `stone`, `stars`) with `wood`, `metal` and `infill` colours.
 - `shelf`, `wallshelf` and `books` gain `covers: "accent"` to tint all book covers in varied shades around `accent`, keeping the default `"mixed"` colours unchanged.
+- A build whose program breaks a thing after `thing(…)` made it is refused with the line. Before, `rebuild` could fail with a `TypeError`.
+- What a room or a suite changes about a thing after `thing(…)` or `suite(…)` counts, as in builds. Before, it was ignored without a word. A change that is wrong is told with the line.
+- Programs of pieces, rooms, suites and builds are refused when they give back or hand on lists with far too many entries or levels. A `group()` that fails leaves its parts and their names free.
+- Patterns and pieces that were stored damaged no longer bring materials into a house that it refuses. A piece shows without such a pattern.
+- A pattern drawn again keeps its `grain`, and its `relief` when only the colors change.
+- Two patterns that differ only in `grain` or `relief` stay two in a house. `checkHouse` also looks at the picture of a relief.
+- Terrain tiles and heights go on across the 180th meridian. So do map imports, and a request for a box across it asks for both halves. `overtureCliCommands` then has two commands for each type, `building` and `building-2`.
+- CityGML files with impossible character codes can be read.
+- A house `tree` with a `species` and a `surface` has that color in autumn, too.
+- `FORMAT` lists the kinds of trees, and the guide `rooms` names all rooms that come along.
 
 ## [0.44.0] - 2027-01-02
 

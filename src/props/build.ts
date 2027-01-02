@@ -16,7 +16,7 @@ import { entries } from '../house/find.js'
 import { refuseFilled, type WrittenHouse } from '../house/props.js'
 import { laidOver } from '../house/changes.js'
 import type { Build, Changes, Control, House, HouseObject, P2 } from '../house/schema.js'
-import { isRecord } from '../house/shapes.js'
+import { boundedFlat, FlatLimitError, isRecord } from '../house/shapes.js'
 import { validateHouse, validateObject } from '../house/validate.js'
 import { named } from '../house/workshop.js'
 import { codeError, firstOf, readProgram } from '../sandbox/load.js'
@@ -151,6 +151,9 @@ async function run(
 const at = (message: string, line?: number) =>
   new BuildError(`the program${line === undefined ? '' : `, line ${line}`}: ${message}`)
 
+const isPoint = (value: unknown): value is P2 =>
+  Array.isArray(value) && value.length === 2 && value.every((one) => Number.isFinite(one))
+
 /** With a problem the thing is none. */
 function thingOf(name: unknown, fields: unknown): [HouseObject, undefined] | [HouseObject, string] {
   const none = {} as HouseObject
@@ -168,13 +171,23 @@ function thingOf(name: unknown, fields: unknown): [HouseObject, undefined] | [Ho
   } = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
   if (id !== undefined || position !== undefined || floor !== undefined)
     return [none, `${own}: it has a name, at: [x, y] in the frame of the build, and stands on the floor of the build`]
-  const isPoint = Array.isArray(place) && place.length === 2 && place.every((one) => Number.isFinite(one))
-  if (!isPoint) return [none, `${own}: at must be [x, y] in metres from the middle of the build, got ${got(place)}`]
+  if (!isPoint(place))
+    return [none, `${own}: at must be [x, y] in metres from the middle of the build, got ${got(place)}`]
   if (!Number.isFinite(rotation)) return [none, `${own}: rotation must be a number of degrees, got ${got(rotation)}`]
   const object = { type: 'custom', ...rest } as Omit<HouseObject, 'id' | 'position' | 'rotation'>
   const [first] = validateObject(object as unknown as Record<string, unknown>)
   if (first) return [none, first.replace(/^object "piece"/, own)]
-  return [{ ...object, id: name, position: place as P2, rotation: rotation as number }, undefined]
+  return [{ ...object, id: name, position: place, rotation: rotation as number }, undefined]
+}
+
+/** Why what the function gives back is no thing any more: it may have been changed since `thing(…)` checked it. */
+function changedWrong(one: Record<string, unknown>): string | undefined {
+  // Those name something of the house, which only the check of the whole house knows.
+  const { position, rotation, floor: _, outlet: __, circuit: ___, ...rest } = one
+  const own = `thing "${String(one.id)}", as it was changed after thing(…)`
+  if (!isPoint(position)) return `${own}: position must be [x, y] in metres, got ${got(position)}`
+  if (!Number.isFinite(rotation)) return `${own}: rotation must be a number of degrees, got ${got(rotation)}`
+  return validateObject(rest)[0]?.replace(/^object "piece"/, own)
 }
 
 function listIn(value: unknown, made: Map<string, number | undefined>): HouseObject[] {
@@ -182,21 +195,34 @@ function listIn(value: unknown, made: Map<string, number | undefined>): HouseObj
   if (!isRecord(value) || !Array.isArray(value.things)) throw at(`it gives back ${got(value)}: ${like}`)
   const [odd] = Object.keys(value).filter((key) => key !== 'things')
   if (odd) throw at(`it gives back "${odd}", but there is only things`)
-  const all = (value.things as unknown[]).flat(Infinity).filter(Boolean) as HouseObject[]
+  let all: unknown[]
+  try {
+    all = boundedFlat(value.things, { maxVisited: MOST_THINGS * 8 })
+  } catch (problem) {
+    if (problem instanceof FlatLimitError) throw at(problem.message)
+    throw problem
+  }
   if (!all.length) throw at(`it makes no things: ${like}`)
   if (all.length > MOST_THINGS) throw at(`it makes ${all.length} things, at most ${MOST_THINGS}`)
   const back = new Set<string>()
+  const out: HouseObject[] = []
   let parts = 0
   for (const one of all) {
-    if (!isRecord(one) || !made.has(one.id)) throw at(`it gives back something that no thing(…) made: ${got(one)}`)
-    if (back.has(one.id)) throw at(`it gives back "${one.id}" twice`, made.get(one.id))
+    if (!isRecord(one) || typeof one.id !== 'string' || !made.has(one.id))
+      throw at(`it gives back something that no thing(…) made: ${got(one)}`)
+    const line = made.get(one.id)
+    if (back.has(one.id)) throw at(`it gives back "${one.id}" twice`, line)
     back.add(one.id)
-    parts += one.parts?.length ?? 0
+    const wrong = changedWrong(one)
+    if (wrong) throw at(wrong, line)
+    const thing = one as unknown as HouseObject
+    parts += thing.parts?.length ?? 0
+    out.push(thing)
   }
   if (parts > MOST_PARTS)
     throw at(`it makes ${parts} parts, at most ${MOST_PARTS}: take repeat for what is there often`)
   // By their names changes find the parts again.
-  return all.map((one) => (one.parts ? { ...one, parts: named(one.parts) } : one))
+  return out.map((one) => (one.parts ? { ...one, parts: named(one.parts) } : one))
 }
 
 const without = <T extends object>(fields: T): T =>

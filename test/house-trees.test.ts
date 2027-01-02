@@ -69,3 +69,22 @@ test('snow adds white sprays to a spruce while a stone pine stays green', () => 
     expect(count('winter') > count('summer')).toBe(species === 'spruce')
   }
 })
+
+test('custom surface on a species tree applies in autumn and keeps evergreens leafy in winter', () => {
+  const { material } = lib.leaves()
+  const leaves = (group: THREE.Object3D) => meshesIn(group).find((m) => m.material === material)
+  const defaultBirch = bench({ type: 'tree', species: 'birch' })
+  const blueBirch = bench({ type: 'tree', species: 'birch', surface: '#2244cc' })
+  const autumnScene = { ...blueBirch.scene, season: 'autumn' as const }
+  const defaultColors = leaves(buildObject(defaultBirch.objects[0]!, lib, autumnScene))!.geometry.attributes.color!
+    .array
+  const blueColors = leaves(buildObject(blueBirch.objects[0]!, lib, autumnScene))!.geometry.attributes.color!.array
+  expect(blueColors).not.toEqual(defaultColors)
+  // Blue channel dominates red channel for #2244cc (whereas default birch autumn #dea632 is warm red/yellow).
+  expect(blueColors[2]!).toBeGreaterThan(blueColors[0]!)
+
+  // Evergreen with custom surface must stay leafy in winter (not become deciduous).
+  const blueSpruce = bench({ type: 'tree', species: 'spruce', surface: '#2244cc' })
+  const winterSpruce = buildObject(blueSpruce.objects[0]!, lib, { ...blueSpruce.scene, season: 'winter' })
+  expect(leaves(winterSpruce)).toBeDefined()
+})

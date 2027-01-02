@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { cutAll } from '../src/house/cut-all'
+import { boundedFlat, FlatLimitError } from '../src/house/shapes'
+import { roomProgramOf } from '../src/props/room'
+import { suiteProgramOf } from '../src/props/suite'
 import { adjusted, rebuild } from '../src/agent/carpentry'
 import { designTool } from '../src/agent/design'
 import { describeHouse } from '../src/agent/text'
@@ -1438,5 +1442,153 @@ describe('helpers that came later', () => {
       file(`return { parts: group('g', { parts: [${many}], rotate: [10, 20, 30] }) }`),
     )
     expect(problems[0]!.message).toContain('more than 2000 parts')
+  })
+
+  test('deeply nested or excessive lists fail fast across box, group, cutAll, piece, room and suite', async () => {
+    const deep = `let a = [false]; for (let i = 0; i < 20; i++) a = [a];`
+    const wide = `const a = Array.from({ length: 9000 }, () => false);`
+    const cut = `{ shape: 'box', size: [0.1, 0.1, 0.1], at: [0, 0, 0.1] }`
+    for (const [label, body] of [
+      ['box-deep', `${deep} const b = ${box}; box([a, b]); return { parts: [b] }`],
+      ['box-wide', `${wide} const b = ${box}; box([a, b]); return { parts: [b] }`],
+      ['group-deep', `${deep} const b = ${box}; return { parts: group('g', { parts: [a, b] }) }`],
+      ['group-wide', `${wide} const b = ${box}; return { parts: group('g', { parts: [a, b] }) }`],
+      ['cutAll-deep', `${deep} const b = ${box}; return { parts: cutAll([a, b], [${cut}]) }`],
+      ['cutAll-wide', `${wide} const b = ${box}; return { parts: cutAll([a, b], [${cut}]) }`],
+      ['parts-deep', `let a = [${box}]; for (let i = 0; i < 20; i++) a = [a]; return { parts: a }`],
+    ] as const) {
+      const start = performance.now()
+      const { problems } = await checkProp(file(body), { timeout: 2000 })
+      expect(performance.now() - start, label).toBeLessThan(2000)
+      expect(problems[0]!.message, label).toMatch(/nested|too many items/)
+    }
+
+    // Shared-reference exponential DAG fails immediately on boundedFlat() and cutAll() without expanding 2^22 entries.
+    let dag: unknown = [false]
+    for (let i = 0; i < 22; i++) dag = [dag, dag]
+    const dagStart = performance.now()
+    expect(() => boundedFlat(dag)).toThrow(FlatLimitError)
+    expect(() =>
+      cutAll(
+        [dag, { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' }],
+        [{ shape: 'box', size: [0.1, 0.1, 0.1], at: [0, 0, 0.1] }],
+      ),
+    ).toThrow(FlatLimitError)
+    expect(performance.now() - dagStart).toBeLessThan(50)
+
+    // Shallow wide DAG (depth 10, 4^10 = 1,048,576 leaves) hits maxVisited immediately too.
+    let shallow: unknown = [false]
+    for (let i = 0; i < 10; i++) shallow = [shallow, shallow, shallow, shallow]
+    expect(() => boundedFlat(shallow)).toThrow(/too many items/)
+
+    // Room and suite programs reject deeply nested thing lists cleanly.
+    const roomProg = await roomProgramOf(
+      `export default () => { let a = [thing('t', { type: 'chair', place: { center: true } })]; for (let i = 0; i < 20; i++) a = [a]; return { things: a } }`,
+    )
+    if (Array.isArray(roomProg)) throw new Error('expected room program')
+    const roomRun = await roomProg.run(
+      { name: 'r', high: 2.6, area: 12, zones: [], doors: [], windows: [], things: [] },
+      () => 0.5,
+      {},
+      {},
+    )
+    expect(roomRun.faults[0]!.message).toMatch(/nested|too many items/)
+
+    const suiteProg = await suiteProgramOf(
+      `export default () => { let a = [thing('t', { type: 'chair', place: { center: true } })]; for (let i = 0; i < 20; i++) a = [a]; return { minSize: [1, 1], things: a } }`,
+    )
+    if (Array.isArray(suiteProg)) throw new Error('expected suite program')
+    const suiteRun = await suiteProg.run({ size: [3, 3], high: 2.6, walls: [], corners: [] }, () => 0.5, {}, {})
+    expect(suiteRun.faults[0]!.message).toMatch(/nested|too many items/)
+  })
+
+  test('group() leaves earlier parts and names untouched when a later item fails', async () => {
+    const res = await checkProp(
+      file(`
+        const a = part('a', { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' })
+        try { group('g', { parts: [a, { bogus: true }] }) } catch {}
+        return { parts: [a] }
+      `),
+    )
+    expect(res.problems).toEqual([])
+    expect(res.parts?.map((p) => p.name)).toEqual(['a'])
+
+    // If the un-grouped part is NOT returned after the failed group(), it still warns about "a" (not "g a").
+    const unused = await checkProp(
+      file(`
+        const a = part('a', { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' })
+        const b = part('b', { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' })
+        try { group('g', { parts: [a, { bogus: true }] }) } catch {}
+        return { parts: [b] }
+      `),
+    )
+    expect(unused.problems).toHaveLength(1)
+    expect(unused.problems[0]!.message).toContain('part "a" is made but not given back')
+  })
+})
+
+describe('what the function of a room or a suite changes after thing()', () => {
+  const ROOM = { name: 'r', high: 2.6, area: 12, zones: [], doors: [], windows: [], things: [] }
+  const SUITE = { size: [3, 3] as [number, number], high: 2.6, walls: [], corners: [] }
+  const runs = {
+    room: async (body: string) => {
+      const program = await roomProgramOf(`export default () => {\n${body}\n}`)
+      if (Array.isArray(program)) throw new Error(program[0]!.message)
+      return program.run(ROOM, () => 0.5, {}, {})
+    },
+    suite: async (body: string) => {
+      const program = await suiteProgramOf(
+        `export default () => {\n${body.replace('{ things', '{ minSize: [1, 1], things')}\n}`,
+      )
+      if (Array.isArray(program)) throw new Error(program[0]!.message)
+      return program.run(SUITE, () => 0.5, {}, {})
+    },
+  }
+  const chair = `const t = thing('t', { type: 'chair', place: { center: true } })\n`
+
+  test.each(['room', 'suite'] as const)('counts in a %s', async (kind) => {
+    const { arrangements, faults } = await runs[kind](
+      `${chair}t.surface = 'oak'; t.place.turn = 90; t.extra = undefined
+      return { things: [t, { ...t, id: 'other', type: 'sofa' }] }`,
+    )
+    expect(faults).toEqual([])
+    const place = { center: true, turn: 90 }
+    expect(arrangements).toEqual([
+      [
+        { type: 'chair', place, surface: 'oak', id: 't', line: 2 },
+        { type: 'sofa', place, surface: 'oak', id: 'other', line: 2 },
+      ],
+    ] as never)
+  })
+
+  test.each(['room', 'suite'] as const)('is an error with its line in a %s when it is wrong', async (kind) => {
+    for (const [change, message] of [
+      ['delete t.place', 'needs a place'],
+      ["t.colour = 'red'", 'has no field "colour"'],
+      ['t.size = [1, 1]', 'size must be'],
+      ['delete t.id', 'its name must be'],
+      ["t.suite = 'seating'", 'has no field "suite"'],
+    ] as const) {
+      const { arrangements, faults } = await runs[kind](`${chair}${change}\nreturn { things: [t] }`)
+      expect(arrangements).toEqual([])
+      expect(faults[0]).toMatchObject({ line: 2, severity: 'error' })
+      expect(faults[0]!.message).toContain('changed after the call')
+      expect(faults[0]!.message).toContain(message)
+    }
+    const { faults } = await runs[kind](`${chair}delete t.call\nreturn { things: [t] }`)
+    expect(faults[0]!.message).toContain('no thing(…) made')
+  })
+
+  test('goes for a suite in a room, too', async () => {
+    const call = `const s = suite('seating', { place: { against: 'north' } })\n`
+    const { arrangements } = await runs.room(`${call}s.suite = 'desk'; s.prefix = 'work'\nreturn { things: [s] }`)
+    expect(arrangements).toEqual([[{ place: { against: 'north' }, prefix: 'work', suite: 'desk', line: 2 }]] as never)
+    for (const [change, message] of [
+      ["s.prefix = 'a b'", 'prefix must be'],
+      ['s.suite = null', 'the name of a suite is missing'],
+    ] as const) {
+      const { faults } = await runs.room(`${call}${change}\nreturn { things: [s] }`)
+      expect(faults[0]).toMatchObject({ line: 2, message: expect.stringContaining(message) })
+    }
   })
 })

@@ -64,8 +64,8 @@ function checked(value: unknown): PhotoMaterial {
     material.roughness = roughness as number
   }
   if (relief !== undefined) {
-    if (!isRecord(relief) || typeof relief.depth !== 'number' || !(relief.depth > 0 && relief.depth <= 1))
-      throw new Error('Give relief as { svg, depth } with a positive depth in metres up to 1')
+    if (!isRecord(relief) || typeof relief.depth !== 'number' || !(relief.depth >= 0.00001 && relief.depth <= 1))
+      throw new Error('Give relief as { svg, depth } with depth from 0.00001 to 1 m')
     material.relief = { image: picture(relief.svg, 'relief.svg'), depth: relief.depth }
   }
   return material

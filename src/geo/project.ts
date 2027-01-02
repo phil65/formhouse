@@ -43,10 +43,13 @@ export function metresPerDegree(lat: number): [number, number] {
   return [n * cos * DEG, m * DEG]
 }
 
+/** A longitude written so that it is less than half the world away from `around`, also when that is beyond 180. */
+export const lonNear = (lon: number, around: number): number => lon - 360 * Math.round((lon - around) / 360)
+
 /** Project WGS84 [lon, lat] to local tangent-plane metres [east, north] relative to `origin`. */
 export function wgs84ToLocal(point: GeoLonLat, origin: Pick<GeoOrigin, 'lon' | 'lat'>): P2 {
   const [mx, my] = metresPerDegree(origin.lat)
-  return [roundMm((point[0] - origin.lon) * mx), roundMm((point[1] - origin.lat) * my)]
+  return [roundMm((lonNear(point[0], origin.lon) - origin.lon) * mx), roundMm((point[1] - origin.lat) * my)]
 }
 
 /** Project local metres [east, north] back to WGS84 [lon, lat]. */
@@ -56,8 +59,23 @@ export function localToWgs84(point: P2, origin: Pick<GeoOrigin, 'lon' | 'lat'>):
 }
 
 /** Center of a WGS84 bounding box [west, south, east, north]. */
-export function bboxCenter(bbox: GeoBbox): GeoLonLat {
-  return [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]
+export function bboxCenter([west, south, east, north]: GeoBbox): GeoLonLat {
+  // East is less than west where it crosses the date line.
+  const lon = west > east ? lonNear((west + east + 360) / 2, 0) : (west + east) / 2
+  return [lon, (south + north) / 2]
+}
+
+/** The box as map servers take it, from -180 to 180: two of them when it crosses the date line. */
+export function boxesOf(bbox: GeoBbox): GeoBbox[] {
+  const [west, south, east, north] = bbox
+  if (west >= -180 && east <= 180 && west <= east) return [bbox]
+  if (east - west >= 360) return [[-180, south, 180, north]]
+  const [from, to] = [lonNear(west, 0), lonNear(east, 0)]
+  if (from <= to) return [[from, south, to, north]]
+  return [
+    [from, south, 180, north],
+    [-180, south, to, north],
+  ]
 }
 
 /** Build a WGS84 bounding box of `sizeMetres` x `sizeMetres` around `[lon, lat]`. */

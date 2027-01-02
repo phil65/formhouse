@@ -5,7 +5,7 @@ import { partBoxes } from '../house/catalog.js'
 import { placed, transformPart, turnPose } from '../house/expand.js'
 import { type PieceChoice, pieceChoiceFault } from '../house/look.js'
 import type { Prop, PropFault } from '../house/props.js'
-import { isRecord, LONGEST_PART } from '../house/shapes.js'
+import { boundedFlat, FlatLimitError, isRecord, LONGEST_PART } from '../house/shapes.js'
 import type { HouseObject, OptionValue, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Options } from '../sandbox/options.js'
@@ -143,8 +143,16 @@ async function runOnce(
     refuseTwice(name)
     made.set(name, { helper, line, grouped: false })
   }
+  const flat = (given: unknown, where: string): unknown[] => {
+    try {
+      return boundedFlat(given, { maxVisited: MOST_AT_ONCE * 4 })
+    } catch (problem) {
+      if (problem instanceof FlatLimitError) throw fail(`${where}: ${problem.message}`)
+      throw problem
+    }
+  }
   const measure = (given: unknown): BoxBounds => {
-    const list = (Array.isArray(given) ? given.flat(Infinity) : [given]).filter(Boolean)
+    const list = flat(given, 'box(parts)')
     if (!list.length) throw fail('box(parts): give at least one part')
     if (list.length > MOST_AT_ONCE) throw fail(`box(parts): ${list.length} parts, at most ${MOST_AT_ONCE}`)
     const parts: Part[] = []
@@ -179,7 +187,7 @@ async function runOnce(
   }
   const aside: PropFault[] = []
   const cutThrough = (given: unknown, cuts: unknown, line: number | undefined): Part[] => {
-    const list = (Array.isArray(given) ? given.flat(Infinity) : [given]).filter(Boolean)
+    const list = flat(given, 'cutAll(parts, cuts)')
     const entries = list.map((one) => {
       const { name, id } = isRecord(one) ? one : {}
       if (id !== undefined && made.get(String(id))?.helper === 'put')
@@ -193,7 +201,6 @@ async function runOnce(
     })
     const { parts, whole } = cutAll(list, cuts)
     const text = wholeText(whole)
-    if (text) aside.push({ ...error(text, line), severity: 'warning' })
     // First what is free now, then the new names: whoever catches the error goes on with what there was.
     const isKept = (now: Part[], i: number) => now.length === 1 && now[0]!.name === (list[i] as Part).name
     const free = new Set(entries.filter((_, i) => !isKept(parts[i]!, i)))
@@ -203,6 +210,7 @@ async function runOnce(
       return names.indexOf(name) < i || (entry && !entry.grouped && !free.has(entry))
     })
     if (twice) throw fail(`cutAll(parts, cuts): there is a "${twice}" already, and one of the copies would be called so, too`) // prettier-ignore
+    if (text) aside.push({ ...error(text, line), severity: 'warning' })
     for (const entry of free) entry.grouped = true
     for (const name of names) reserve(name, 'part', line)
     return parts.flat()
@@ -228,7 +236,8 @@ async function runOnce(
     if (mirror !== undefined && mirror !== 'x' && mirror !== 'y' && mirror !== 'xy')
       throw fail(`${own}: mirror must be "x", "y" or "xy", got ${got(mirror)}`)
 
-    const items = given.flat(Infinity).filter(Boolean)
+    const items = flat(given, own)
+    if (items.length > MOST_AT_ONCE) throw fail(`${own}: ${items.length} parts, at most ${MOST_AT_ONCE}`)
     const op = {
       ...(mirror && { mirror: mirror as 'x' | 'y' | 'xy' }),
       ...(about && { about }),
@@ -237,13 +246,15 @@ async function runOnce(
       ...(at && { at }),
     }
     const out: (Part | Put)[] = []
+    const consumed = new Set<MadeEntry>()
+    const added: { name: string; helper: 'part' | 'put' }[] = []
     for (const one of items) {
       const { name: partName, id } = isRecord(one) ? one : {}
       const key = String(id ?? partName)
       const call = made.get(key)
       if (!call || (call.helper === 'put') !== (id !== undefined))
         throw fail(`${own}: parts must come from part(…), put(…) or group(…), got ${got(one)}`)
-      call.grouped = true
+      consumed.add(call)
       if (call.helper === 'part') {
         // It may have been changed since.
         const broken = wrongPiece({ parts: [one as unknown as Part] })
@@ -265,12 +276,13 @@ async function runOnce(
           }
           const wrong = wrongPiece({ parts: [next] })
           if (wrong) throw fail(`${own}: ${wrong}`)
-          reserve(full, 'part', line)
+          added.push({ name: full, helper: 'part' })
           out.push(next)
         }
       } else {
         const put = one as unknown as Put
         if (mirror) throw fail(`${own}: can't mirror put "${put.id}"`)
+        if (out.length + 1 > MOST_AT_ONCE) throw fail(`${own}: more than ${MOST_AT_ONCE} parts come of it`)
         let pos: P3 = put.at ?? [0, 0, 0]
         let turn = put.turn ?? 0
         let within = put.within
@@ -294,10 +306,19 @@ async function runOnce(
         }
         const wrong = wrongPut(next as unknown as Record<string, unknown>)
         if (wrong) throw fail(`${own}: ${wrong}`)
-        reserve(full, 'put', line)
+        added.push({ name: full, helper: 'put' })
         out.push(next)
       }
     }
+    const seen = new Set<string>()
+    for (const { name: full } of added) {
+      const existing = made.get(full)
+      if (seen.has(full) || (existing && !existing.grouped && !consumed.has(existing)))
+        throw fail(`there is a "${full}" already: each has a name of its own`)
+      seen.add(full)
+    }
+    for (const entry of consumed) entry.grouped = true
+    for (const { name: full, helper } of added) reserve(full, helper, line)
     return out
   }
   const help: Help = (helper, name, fields, line) => {
@@ -347,7 +368,14 @@ function sorted(value: unknown, made: Map<string, MadeEntry>): Made {
   const parts: Part[] = []
   const puts: Placed[] = []
   const back = new Set<string>()
-  for (const one of (given as unknown[]).flat(Infinity).filter(Boolean)) {
+  let items: unknown[]
+  try {
+    items = boundedFlat(given)
+  } catch (problem) {
+    if (problem instanceof FlatLimitError) return broken(error(problem.message))
+    throw problem
+  }
+  for (const one of items) {
     const { name: part, id } = isRecord(one) ? one : {}
     const own = String(id ?? part)
     const call = made.get(own)

@@ -4,7 +4,7 @@ import { boxOf } from './carve.js'
 import { cutFaces, cutFaults, missOf } from './cuts.js'
 import { cutSingles, singles } from './expand.js'
 import type { Cut, Part } from './schema.js'
-import { isRecord, MOST_CUTS } from './shapes.js'
+import { boundedFlat, isRecord, MOST_CUTS } from './shapes.js'
 import { isSolid, skinOf, SOLID } from './solids.js'
 import { validateObject } from './validate.js'
 
@@ -37,7 +37,7 @@ class Clock {
 }
 
 function partsIn(given: unknown, clock: Clock): Part[] {
-  const list = (Array.isArray(given) ? given.flat(Infinity) : [given]).filter(Boolean) as Part[]
+  const list = boundedFlat(given, { maxVisited: MOST_PARTS * 4 }) as Part[]
   if (!list.length) throw new Error('give at least one part')
   if (list.length > MOST_PARTS) throw new Error(`${list.length} parts, at most ${MOST_PARTS}`)
   for (const part of list) {

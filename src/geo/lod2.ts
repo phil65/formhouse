@@ -1037,11 +1037,11 @@ function decodeXmlEntities(raw: string): string {
     if (code === 'apos') return "'"
     if (code.startsWith('#x')) {
       const cp = parseInt(code.slice(2), 16)
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : m
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m
     }
     if (code.startsWith('#')) {
       const cp = parseInt(code.slice(1), 10)
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : m
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m
     }
     return m
   })

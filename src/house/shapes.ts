@@ -1,6 +1,17 @@
 /** The fields of everything in a house file and what may be in them, as a check with words and as a JSON Schema. */
 import { AXES, MEANINGS } from '../sandbox/options.js'
-import { boolean, integer, isRecord, type JsonSchema, number, test, type Test } from '../sandbox/values.js'
+import {
+  boolean,
+  boundedFlat,
+  type FlatLimit,
+  FlatLimitError,
+  integer,
+  isRecord,
+  type JsonSchema,
+  number,
+  test,
+  type Test,
+} from '../sandbox/values.js'
 import { SPECIES } from '../scenery/species.js'
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
@@ -10,7 +21,18 @@ import { PRODUCT_SCHEMA, productFault } from './product.js'
 import { SOLID } from './solids.js'
 import { FUSES, LINE_STATES, LINE_TYPES, LONGEST_REMARK, type Rect, WIRES } from './schema.js'
 
-export { boolean, integer, isRecord, type JsonSchema, number, test, type Test }
+export {
+  boolean,
+  boundedFlat,
+  type FlatLimit,
+  FlatLimitError,
+  integer,
+  isRecord,
+  type JsonSchema,
+  number,
+  test,
+  type Test,
+}
 export type Shape = Record<string, Test | { optional: Test }>
 
 /** Words the tools use as addresses, so nothing in the house may have them as id. */

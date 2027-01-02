@@ -4,7 +4,7 @@ import type { OptionValues } from 'madmanscript/options'
 import { checkPlace, type Place, type Places, PlaceError } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { readLook } from '../house/look.js'
-import { isRecord } from '../house/shapes.js'
+import { boundedFlat, FlatLimitError, isRecord } from '../house/shapes.js'
 import type { HouseObject, Look, P2, P3, Rect, Side, Surface } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Access } from '../house/ways.js'
@@ -157,8 +157,8 @@ async function runOnce(
   set: OptionValues,
   limits: RunOptions,
 ): Promise<RoomRun> {
-  /** By their calls, as they were checked: two arrangements may have a thing of the same name, each its own. */
-  const made: RoomItem[] = []
+  /** By their calls: two arrangements may have a thing of the same name, each its own. */
+  const made: Call[] = []
   const help: Help = (helper, name, fields, line) => {
     if (helper === 'roomAreas') return roomAreas(where, name)
     if (helper === 'roomGrid') return roomGrid(name, fields)
@@ -170,7 +170,7 @@ async function runOnce(
       const plain = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined))
       const wrong = wrongSuiteCall(name, plain)
       if (wrong) throw fail(wrong)
-      const call = made.push({ ...(rounded(plain) as SuiteFields), suite: name, line })
+      const call = made.push({ helper, line })
       return { ...plain, suite: name, call }
     }
     if (typeof name !== 'string' || !name.trim()) throw fail(`the name of a thing is missing: ${LIKE}`)
@@ -178,7 +178,7 @@ async function runOnce(
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
     const wrong = wrongThing(name, plain)
     if (wrong) throw fail(wrong)
-    const call = made.push({ ...(rounded(plain) as ThingFields), id: name, line })
+    const call = made.push({ helper: 'thing', line })
     return { ...plain, id: name, call }
   }
   let value: unknown
@@ -213,6 +213,31 @@ export function wrongThing(name: string, fields: Record<string, unknown>): strin
   return first?.replace(/^object "piece"/, own)
 }
 
+/** A call of `thing` or `suite` in the file. */
+export interface Call {
+  helper: 'thing' | 'suite'
+  line: number | undefined
+}
+const defined = (fields: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+const CHANGED = 'gives back what is wrong since it was changed after the call'
+
+/** A thing as it is given back: it may have been changed since `thing(…)` checked it. A text says what is wrong. */
+export function thingBack({ id, call: _, ...given }: Record<string, unknown>, line: Call['line']): Listed | string {
+  const fields = defined(given)
+  const name = typeof id === 'string' ? id : ''
+  const wrong = wrongThing(name, fields)
+  return wrong ? `${CHANGED}: ${wrong}` : { ...(fields as unknown as ThingFields), id: name, line }
+}
+function suiteBack({ suite, call: _, ...given }: Record<string, unknown>, line: Call['line']): ListedSuite | string {
+  const fields = defined(given)
+  const wrong =
+    typeof suite === 'string' && suite.trim()
+      ? wrongSuiteCall(suite, fields)
+      : `the name of a suite is missing, got ${got(suite)}`
+  return wrong ? `${CHANGED}: ${wrong}` : { ...(fields as SuiteFields), suite: suite as string, line }
+}
+
 const SUITE_FIELDS = ['place', 'options', 'seed', 'prefix', 'suffix', 'extra']
 function wrongSuiteCall(name: string, fields: Record<string, unknown>): string | undefined {
   const own = `suite "${name}"`
@@ -238,7 +263,7 @@ function wrongSuiteCall(name: string, fields: Record<string, unknown>): string |
   return undefined
 }
 
-function sorted(value: unknown, made: RoomItem[]): RoomRun {
+function sorted(value: unknown, made: Call[]): RoomRun {
   const like = `give back { things: [${LIKE}, …] }`
   if (!isRecord(value)) return broken(error(`gives back ${got(value)}: ${like}`))
   const { things = [], arrangements = [], walls, floor, look, ...more } = value
@@ -246,23 +271,37 @@ function sorted(value: unknown, made: RoomItem[]): RoomRun {
   if (odd) return broken(error(`gives back "${odd}", but there is only things, arrangements, look, walls and floor`))
   if (!Array.isArray(things) || !Array.isArray(arrangements))
     return broken(error(`things and arrangements must be lists: ${like}`))
-  const flat = (list: unknown) => ([list] as unknown[]).flat(Infinity).filter(Boolean)
   const all = (arrangements as unknown[]).filter(Boolean)
   if (all.length > MOST_ARRANGEMENTS)
     return broken(error(`gives back ${all.length} arrangements, at most ${MOST_ARRANGEMENTS} are tried`))
+  let shared: unknown[]
+  try {
+    shared = boundedFlat(things)
+  } catch (problem) {
+    if (problem instanceof FlatLimitError) return broken(error(problem.message))
+    throw problem
+  }
   const listed: RoomItem[][] = []
   for (const one of all.length ? all : [[]]) {
     const own: RoomItem[] = []
-    for (const item of [...flat(one), ...flat(things)]) {
-      // Only what was checked counts, whatever has become of it since.
-      const entry = isRecord(item) ? made[Number(item.call) - 1] : undefined
-      if (!entry) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))
+    let items: unknown[]
+    try {
+      items = [...boundedFlat(one), ...shared]
+    } catch (problem) {
+      if (problem instanceof FlatLimitError) return broken(error(problem.message))
+      throw problem
+    }
+    for (const item of items) {
+      const call = isRecord(item) ? made[Number(item.call) - 1] : undefined
+      if (!isRecord(item) || !call) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))
+      const entry = call.helper === 'suite' ? suiteBack(item, call.line) : thingBack(item, call.line)
+      if (typeof entry === 'string') return broken(error(entry, call.line))
       if (!isListedSuite(entry)) {
         const { id, line } = entry
         if (own.some((existing) => !isListedSuite(existing) && existing.id === id))
           return broken(error(`there is more than one "${id}" in an arrangement: each has a name of its own`, line))
       }
-      own.push({ ...entry })
+      own.push(entry)
     }
     if (own.length > MOST_THINGS) return broken(error(`has ${own.length} things, at most ${MOST_THINGS}`))
     // One that is empty would have nothing left out, and be better than any other.

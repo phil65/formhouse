@@ -18,10 +18,11 @@ import {
   slide,
 } from './place.js'
 import { bounds, floorElevation, groundFloor, pointInPolygon, roomAt } from './plan.js'
-import { picturesOf } from './pattern.js'
+import { isMaterial, picturesOf } from './pattern.js'
 import { saidByFile } from './props.js'
 import { restsOn } from './rests.js'
 import type { Floor, House, HouseObject, P2, PhotoMaterial, Room, Side, View } from './schema.js'
+import { isRecord } from './shapes.js'
 import { validateObject } from './validate.js'
 
 /** A piece of furniture without a place: everything that makes its looks. */
@@ -125,8 +126,11 @@ export class Furniture {
       .flatMap((key) => {
         const { version: _, ...template } = readObject(this.#storage.getItem(key)) ?? {}
         if (template.id !== key.slice(this.#prefix.length) || typeof template.name !== 'string') return []
-        const { id, ...piece } = template
-        return validateObject(thingOf(piece as Piece)).length ? [] : [{ ...piece, id } as Template]
+        const { id, patterns, ...piece } = template
+        if (validateObject(thingOf(piece as Piece)).length) return []
+        // A pattern that no house would take is left out; the piece shows without it.
+        const good = Object.entries(isRecord(patterns) ? patterns : {}).filter(([name, one]) => isMaterial(name, one))
+        return [{ ...piece, id, ...(good.length && { patterns: Object.fromEntries(good) }) } as Template]
       })
       .sort((a, b) => a.name.localeCompare(b.name))
   }

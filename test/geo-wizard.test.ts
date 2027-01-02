@@ -2,16 +2,24 @@ import { describe, expect, test } from 'bun:test'
 import { validateHouse } from '../src/index.js'
 import { checkScenery, growScenery } from '../src/scenery/index.js'
 import {
+  bboxCenter,
   bboxFromCenter,
   buildGeoScenery,
   cropGeoScene,
   decodeTerrariumPixel,
   diffGeoScenes,
   importSingleHouse,
+  localToWgs84,
   mergeGeoScenes,
+  overpassQuery,
+  overtureCliCommands,
+  overtureDuckDbSql,
+  parseOverpass,
+  parseOverture,
   reprojectGeoScene,
   terrariumSampler,
   terrariumTilesFor,
+  wgs84ToLocal,
   type DecodedTerrariumTile,
   type GeoScene,
 } from '../src/geo/index.js'
@@ -249,6 +257,26 @@ describe('wizard helpers: mergeGeoScenes, cropGeoScene, importSingleHouse', () =
 })
 
 describe('Terrarium DEM tile math and bilinear sampler', () => {
+  test('the tiles of a box go on beyond 180 degrees, however its edges are written', () => {
+    const columns = (bbox: [number, number, number, number], zoom = 14) =>
+      terrariumTilesFor(bbox, { zoom }).map(({ x }) => x)
+    const center: [number, number] = [179.999, 0.01]
+    const box = bboxFromCenter(center, 340)
+    expect(box[2]).toBeGreaterThan(180)
+    expect(columns(box)).toEqual([16383, 0])
+    expect(columns(bboxFromCenter([-179.999, 0.01], 340))).toEqual([16383, 0])
+    expect(columns([179.998, 0.008, -179.999, 0.012])).toEqual([16383, 0])
+    expect(columns([-180, -80, 180, 80], 2).slice(0, 4)).toEqual([0, 1, 2, 3])
+    expect(new Set(columns([-180, -80, 180, 80], 2)).size).toBe(4)
+
+    // What was asked for is enough for every point of the box.
+    const tiles = terrariumTilesFor(box).map(({ z, x, y }) => {
+      return { z, x, y, width: 1, height: 1, data: new Uint8Array([128, 50, 0, 255]) }
+    })
+    const { absoluteAt } = terrariumSampler(tiles, { lon: center[0], lat: center[1] })
+    for (const east of [-160, 0, 110, 160]) expect(absoluteAt(east, 0)).toBe(50)
+  })
+
   test('decodes Terrarium RGB pixels and computes tiles for a bounding box', () => {
     const [r, g, b] = encodeTerrarium(412.25)
     expect(decodeTerrariumPixel(r, g, b)).toBeCloseTo(412.25, 2)
@@ -343,6 +371,27 @@ describe('Terrarium DEM tile math and bilinear sampler', () => {
     // When origin is outside loaded tiles, falls back to minimum elevation of loaded tiles.
     const s2 = terrariumSampler([tile], { lon: ORIGIN.lon + 1, lat: ORIGIN.lat, elevation: 0 })
     expect(s2.baseElevation).toBeCloseTo(350, 1)
+
+    // Antimeridian wrapping in terrariumSampler: samples wrap modulo 2^zoom in both directions.
+    const fillTile = (z: number, x: number, y: number, elev: number): DecodedTerrariumTile => {
+      const [tr, tg, tb] = encodeTerrarium(elev)
+      const buf = new Uint8Array(4 * 4 * 4)
+      for (let i = 0; i < 16; i++) {
+        buf[i * 4] = tr
+        buf[i * 4 + 1] = tg
+        buf[i * 4 + 2] = tb
+        buf[i * 4 + 3] = 255
+      }
+      return { z, x, y, width: 4, height: 4, data: buf }
+    }
+    const westTile = fillTile(14, 16383, 8192, 120)
+    const eastTile = fillTile(14, 0, 8192, 240)
+    const eastCross = terrariumSampler([westTile, eastTile], { lon: 179.995, lat: -0.005 })
+    expect(eastCross.absoluteAt(0, 0)).toBeCloseTo(120, 1)
+    expect(eastCross.absoluteAt(1000, 0)).toBeCloseTo(240, 1)
+    const westCross = terrariumSampler([westTile, eastTile], { lon: -179.995, lat: -0.005 })
+    expect(westCross.absoluteAt(0, 0)).toBeCloseTo(240, 1)
+    expect(westCross.absoluteAt(-1000, 0)).toBeCloseTo(120, 1)
   })
 })
 
@@ -980,5 +1029,75 @@ describe('second-round review regressions', () => {
       ],
     }
     expect(diffGeoScenes(splitNoiseBase, splitNoiseOv).filter((c) => c.kind === 'footprint-split')).toEqual([])
+  })
+})
+
+describe('across the date line', () => {
+  const EAST = { lon: 179.9995, lat: -16.8 }
+  const WEST = { lon: -179.9995, lat: -16.8 }
+  const box = bboxFromCenter([EAST.lon, EAST.lat], 400)
+
+  test('longitudes go the short way round', () => {
+    const [step] = wgs84ToLocal([180, EAST.lat], EAST)
+    expect(step).toBeGreaterThan(50)
+    expect(wgs84ToLocal([WEST.lon, WEST.lat], EAST)[0]).toBeCloseTo(2 * step, 2)
+    expect(wgs84ToLocal([EAST.lon, EAST.lat], WEST)[0]).toBeCloseTo(-2 * step, 2)
+    expect(wgs84ToLocal(localToWgs84([300, 20], EAST), EAST)).toEqual([300, 20])
+    expect(bboxCenter([179.998, -17, -179.999, -16])[0]).toBeCloseTo(179.9995, 9)
+    expect(bboxCenter([179.999, -17, -179.998, -16])[0]).toBeCloseTo(-179.9995, 9)
+    expect(bboxCenter([10, 49, 11, 50])).toEqual([10.5, 49.5])
+  })
+
+  test('a request asks for both halves, and any other box for itself', () => {
+    const [, south, , north] = box.map((one) => String(Math.round(one * 1e7) / 1e7))
+    const query = overpassQuery(box, { roads: true, buildings: false })
+    const highways = query.split('\n').filter((line) => line.includes('way["highway"]('))
+    expect(highways).toHaveLength(2)
+    expect(highways[0]).toMatch(new RegExp(`\\(${south},179\\.99\\d+,${north},180\\);`))
+    expect(highways[1]).toMatch(new RegExp(`\\(${south},-180,${north},-179\\.99\\d+\\);`))
+    const sql = overtureDuckDbSql(box, { types: ['building'] })
+    expect(sql).toMatch(
+      /WHERE \(bbox\.xmin <= 180 AND bbox\.xmax >= 179\.99\d+ OR bbox\.xmin <= -179\.99\d+ AND bbox\.xmax >= -180\)\n/,
+    )
+    const commands = overtureCliCommands(box, { types: ['building', 'place'] })
+    expect(Object.keys(commands)).toEqual(['building', 'building-2', 'place', 'place-2'])
+    expect(commands['building-2']).toContain('--bbox=-180,')
+    expect(commands['building-2']).toContain('-o building-2.geojson')
+
+    // The same box with its edges written the other way, and one wholly beyond the line.
+    const query2 = overpassQuery([box[0], box[1], box[2] - 360, box[3]], { roads: true, buildings: false })
+    expect(query2).toBe(query)
+    expect(overpassQuery([180.001, 1, 180.002, 2])).toBe(overpassQuery([-179.999, 1, -179.998, 2]))
+    expect(Object.keys(overtureCliCommands([10, 49, 11, 50], { types: ['building'] }))).toEqual(['building'])
+  })
+
+  test('houses on both sides stand beside each other, wherever the origin comes from', () => {
+    const ring = (lon: number) => {
+      const [w, e] = [lon - 0.00005, lon + 0.00005]
+      const [s, n] = [EAST.lat - 0.00005, EAST.lat + 0.00005]
+      return [[w, s], [e, s], [e, n], [w, n], [w, s]] as [number, number][] // prettier-ignore
+    }
+    const sides = [EAST.lon, WEST.lon]
+    const osm = {
+      elements: sides.map((lon, i) => ({
+        type: 'way' as const,
+        id: i + 1,
+        tags: { building: 'house' },
+        geometry: ring(lon).map(([x, y]) => ({ lon: x, lat: y })),
+      })),
+    }
+    const overture = sides.map((lon, i) => ({
+      type: 'Feature' as const,
+      id: `b${i}`,
+      geometry: { type: 'Polygon' as const, coordinates: [ring(lon)] },
+      properties: { theme: 'buildings', type: 'building', height: 6 },
+    }))
+    for (const options of [{}, { bbox: box }, { origin: EAST }, { origin: WEST }])
+      for (const { buildings, origin } of [parseOverpass(osm, options), parseOverture(overture, options)]) {
+        expect(Math.abs(origin.lon)).toBeGreaterThan(179.9)
+        expect(Math.abs(origin.lon)).toBeLessThanOrEqual(180)
+        const [a, b] = buildings.map(({ footprint }) => footprint.reduce((sum, [x]) => sum + x / footprint.length, 0))
+        expect(b! - a!).toBeCloseTo(106.6, 0)
+      }
   })
 })

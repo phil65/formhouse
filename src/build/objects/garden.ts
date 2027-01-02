@@ -312,9 +312,10 @@ export function conifer(
 function gardenTree(k: Kit, species: Species) {
   const { object, library, scene } = k
   const habit = HABITS[species]
+  const leaves = object.surface ? '#' + surfaceColor(object.surface).getHexString() : undefined
   const tree = {
     ...habit,
-    ...(object.surface && { leaves: '#' + surfaceColor(object.surface).getHexString() }),
+    ...(leaves && { leaves, ...('autumn' in habit && { autumn: leaves }) }),
     ...(object.accent && { bark: '#' + surfaceColor(object.accent).getHexString() }),
   }
   const grow = (snow: boolean) => {

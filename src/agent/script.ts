@@ -106,7 +106,7 @@ import {
   type SuiteRequest,
 } from '../props/fill.js'
 import type { Places } from '../house/place.js'
-import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
+import { bringOwn, isFileName, isPattern, keptLook, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
 import {
   type Bag,
@@ -1576,7 +1576,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                   'pattern(name, {svg, size: [width, height] in metres, roughness}): the svg is missing; guide("patterns") has the rules',
                 )
               }
-              const material: PhotoMaterial = { image: file ?? patternImage(svg as string), size: size as P2 }
+              const picture = file ?? patternImage(svg as string)
+              const material: PhotoMaterial = {
+                image: picture,
+                size: size as P2,
+                ...(old?.image !== undefined && keptLook(old, picture)),
+              }
               if (typeof roughness === 'number') material.roughness = roughness
               materials[name] = material
             }

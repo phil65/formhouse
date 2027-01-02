@@ -5,9 +5,11 @@ import type { WaterSaid, WaterWords } from '../scenery/water/words.js'
 import { shopFront } from './facade.js'
 import {
   bboxCenter,
+  boxesOf,
   clamp,
   cleanPolygon,
   dist,
+  lonNear,
   mapRoofShape,
   mapRoofType,
   normalizeAngle,
@@ -656,7 +658,8 @@ function featureLonLatCenter(geom: OvertureGeometry | null): GeoLonLat | undefin
   let maxLon = -Infinity
   let minLat = Infinity
   let maxLat = -Infinity
-  for (const [lon, lat] of pts) {
+  for (const [given, lat] of pts) {
+    const lon = lonNear(given, pts[0]![0])
     if (lon < minLon) minLon = lon
     if (lon > maxLon) maxLon = lon
     if (lat < minLat) minLat = lat
@@ -683,14 +686,16 @@ function resolveOrigin(
     let sumLon = 0
     let sumLat = 0
     let count = 0
+    let first: number | undefined
     for (const { feature } of pool) {
       const c = featureLonLatCenter(feature.geometry)
       if (!c) continue
-      sumLon += c[0]
+      first ??= c[0]
+      sumLon += lonNear(c[0], first)
       sumLat += c[1]
       count++
     }
-    if (count > 0) fallback = [sumLon / count, sumLat / count]
+    if (count > 0) fallback = [lonNear(sumLon / count, 0), sumLat / count]
   }
 
   return {
@@ -1443,14 +1448,15 @@ function formatCoord(n: number): string {
  * exporting GeoJSON files for each requested Overture feature type.
  */
 export function overtureDuckDbSql(bbox: GeoBbox, options?: OvertureQueryOptions): string {
-  const [west, south, east, north] = bbox
+  const [, south, , north] = bbox
   const release = sanitizeSqlToken(options?.release ?? OVERTURE_DEFAULT_RELEASE) || OVERTURE_DEFAULT_RELEASE
   const types = options?.types?.length ? options.types : DEFAULT_QUERY_TYPES
   const dir = sanitizeSqlToken(options?.outputDir ?? '.').replace(/\/+$/, '') || '.'
 
-  const w = formatCoord(west)
+  const across = boxesOf(bbox)
+    .map(([west, , east]) => `bbox.xmin <= ${formatCoord(east)} AND bbox.xmax >= ${formatCoord(west)}`)
+    .join(' OR ')
   const s = formatCoord(south)
-  const e = formatCoord(east)
   const n = formatCoord(north)
 
   const header = [
@@ -1471,7 +1477,7 @@ export function overtureDuckDbSql(bbox: GeoBbox, options?: OvertureQueryOptions)
       'COPY (',
       `  SELECT ${cols}`,
       `  FROM read_parquet('${path}', filename = true, hive_partitioning = 1)`,
-      `  WHERE bbox.xmin <= ${e} AND bbox.xmax >= ${w}`,
+      `  WHERE ${across.includes(' OR ') ? `(${across})` : across}`,
       `    AND bbox.ymin <= ${n} AND bbox.ymax >= ${s}${extraWhere}`,
       `) TO '${outFile}' WITH (FORMAT GDAL, DRIVER 'GeoJSON');`,
     ].join('\n')
@@ -1486,10 +1492,9 @@ function shellQuote(arg: string): string {
 
 /**
  * Generate ready-to-run `overturemaps download` CLI commands for each requested Overture theme/type.
+ * For a box across the date line there are two of each, `building` and `building-2`, with a file each: hand in the features of both.
  */
 export function overtureCliCommands(bbox: GeoBbox, options?: OvertureQueryOptions): Record<string, string> {
-  const [west, south, east, north] = bbox
-  const bboxArg = `${formatCoord(west)},${formatCoord(south)},${formatCoord(east)},${formatCoord(north)}`
   const types = options?.types?.length ? options.types : DEFAULT_QUERY_TYPES
   const format = options?.format ?? 'geojson'
   const ext = format === 'geoparquet' ? 'parquet' : format
@@ -1497,10 +1502,13 @@ export function overtureCliCommands(bbox: GeoBbox, options?: OvertureQueryOption
   const releaseFlag = options?.release ? ` --release=${shellQuote(sanitizeSqlToken(options.release))}` : ''
 
   const out: Record<string, string> = {}
-  for (const type of types) {
-    const file = dir === '.' ? `${type}.${ext}` : `${dir}/${type}.${ext}`
-    out[type] =
-      `overturemaps download --bbox=${bboxArg} -f ${format} --type=${type}${releaseFlag} -o ${shellQuote(file)}`
+  const all = types.flatMap((type) =>
+    boxesOf(bbox).map((box, i) => ({ type, box, key: i ? `${type}-${i + 1}` : type })),
+  )
+  for (const { type, box, key } of all) {
+    const file = dir === '.' ? `${key}.${ext}` : `${dir}/${key}.${ext}`
+    out[key] =
+      `overturemaps download --bbox=${box.map(formatCoord).join(',')} -f ${format} --type=${type}${releaseFlag} -o ${shellQuote(file)}`
   }
   return out
 }

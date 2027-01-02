@@ -5,10 +5,12 @@ import type { Side, WaterSaid, WaterWords } from '../scenery/water/words.js'
 import { type FuelSite, fuelStations, hasFuel, stationName } from './fuel.js'
 import {
   bboxCenter,
+  boxesOf,
   clamp,
   cleanPolygon,
   clipPolygon,
   dist,
+  lonNear,
   mapRoofShape,
   mapRoofType,
   normalizeAngle,
@@ -431,7 +433,7 @@ function averageLonLat(coords: readonly GeoLonLat[]): GeoLonLat | undefined {
   let sumLon = 0
   let sumLat = 0
   for (const [lon, lat] of coords) {
-    sumLon += lon
+    sumLon += lonNear(lon, coords[0]![0])
     sumLat += lat
   }
   return [sumLon / coords.length, sumLat / coords.length]
@@ -534,7 +536,7 @@ function resolveOrigin(
       elevation,
     }
   }
-  const lon = median(sample.map((p) => p[0]))
+  const lon = lonNear(median(sample.map((p) => lonNear(p[0], sample[0]![0]))), 0)
   const lat = median(sample.map((p) => p[1]))
   return {
     lon: options.origin?.lon ?? lon,
@@ -1701,16 +1703,8 @@ function fmtCoord(value: number): string {
   return String(Math.round(value * 1e7) / 1e7)
 }
 
-/**
- * Build an Overpass QL query string for a WGS84 bounding box `[west, south, east, north]`.
- * Automatically converts to Overpass `(south,west,north,east)` order.
- */
-export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {}): string {
-  const [west, south, east, north] = bbox
+function linesIn([west, south, east, north]: GeoBbox, options: OverpassQueryOptions): string[] {
   const box = `(${fmtCoord(south)},${fmtCoord(west)},${fmtCoord(north)},${fmtCoord(east)})`
-  const timeout = Math.max(1, Math.round(options.timeout ?? 25))
-  const outputMode = options.outputMode ?? 'geom'
-
   const lines: string[] = []
   if (options.buildings !== false) {
     lines.push(`  way["building"]${box};`)
@@ -1762,7 +1756,17 @@ export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {})
     lines.push(`  nwr["shop"~"^(newsagent|kiosk)$"]${box};`)
     lines.push(`  node["highway"="traffic_signals"]${box};`)
   }
+  return lines
+}
 
+/**
+ * Build an Overpass QL query string for a WGS84 bounding box `[west, south, east, north]`.
+ * Automatically converts to Overpass `(south,west,north,east)` order. A box across the date line is asked for in two halves.
+ */
+export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {}): string {
+  const timeout = Math.max(1, Math.round(options.timeout ?? 25))
+  const outputMode = options.outputMode ?? 'geom'
+  const lines = boxesOf(bbox).flatMap((one) => linesIn(one, options))
   const out = outputMode === 'body' ? 'out body;\n>;\nout skel qt;' : 'out geom;'
   return `[out:json][timeout:${timeout}];\n(\n${lines.join('\n')}\n);\n${out}`
 }
