@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Pavements stop at obstacles even on a returning street. Hairpins keep their width, recessed fronts follow
+  the hill and kerbstones stay on raised walks. Street imports keep measured pavement widths on narrow lanes.
+
 - [Streets](docs/streets.md) take `walk`, `kerb` and `surface`. Pavements can reach the house fronts, follow
   rounded corners and fill small gaps. `Grown.paving` and `pavingAt` give the same surfaces to drawing and walking.
   [Geographic imports](docs/geo.md) read OSM pavement and surface tags and use the houses to fill in missing
