@@ -1,5 +1,5 @@
 /** A finished 3D model as a piece: for all checks it is a box as large as it is. What draws a house puts the model in its place. */
-import { optionFaults, taken, valuesOf } from 'madmanscript/options'
+import { optionFaults, type OptionValues, taken, valuesOf } from 'madmanscript/options'
 import type { ModelFacts } from '../house/model.js'
 import type { Prop, PropFault } from '../house/props.js'
 import type { HouseObject, P3 } from '../house/schema.js'
@@ -69,7 +69,7 @@ function propOf({ size, color }: ModelFacts, { options, changes }: Settings): Pr
   const wrong = optionFaults(MODEL_OPTIONS, options)
   if (wrong.length)
     return { controls: [], faults: wrong.map(({ key, message }) => ({ severity: 'error', message, option: key })) }
-  const set = taken(MODEL_OPTIONS, options)
+  const set = taken(MODEL_OPTIONS, options as OptionValues)
   const { turn, scale } = valuesOf(MODEL_OPTIONS, set) as { turn: number; scale: number }
   const [w, d, h] = size.map((n) => Math.max(0.001, n * scale)) as P3
   const unit = unitFault(Math.max(w, d, h), scale)

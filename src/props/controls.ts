@@ -1,6 +1,6 @@
 import { type OptionValues, textsOf, valuesOf } from 'madmanscript/options'
-import type { Control } from '../house/schema.js'
-import { AXES, type Option, type Options, usualEra } from '../sandbox/options.js'
+import type { Control, OptionValue } from '../house/schema.js'
+import { AXES, type Option, type OptionSchema, pieceSuggestions, usualEra } from '../sandbox/options.js'
 import { isRecord } from '../sandbox/values.js'
 
 /** Fill in implicit measures and era on a piece file's declarations before checking or showing them. */
@@ -16,8 +16,11 @@ export function markPieceOptions(options: unknown): void {
 }
 
 /** What a host that knows no schema makes sliders and switches of. */
-export function controlsOf(options: Options, set: OptionValues): Control[] {
-  const all = valuesOf(options, set)
+export function controlsOf(
+  options: Readonly<Record<string, OptionSchema>>,
+  set: Record<string, OptionValue>,
+): Control[] {
+  const all = valuesOf(options as Record<string, Option>, set as OptionValues) as Record<string, OptionValue>
   return Object.entries(options).map(([name, option]) => ({
     name,
     ...kindOf(option, all[name]!),
@@ -29,9 +32,11 @@ export function controlsOf(options: Options, set: OptionValues): Control[] {
 }
 
 function kindOf(
-  option: Option,
-  value: number | string | boolean,
+  option: OptionSchema,
+  value: OptionValue,
 ): Pick<Control, 'kind' | 'axis' | 'min' | 'max' | 'step' | 'whole' | 'options'> {
+  if (option.means === 'piece') return { kind: 'choice', options: [...pieceSuggestions(option)] }
+  if (!('type' in option)) return { kind: 'choice', options: [] }
   if (option.type === 'boolean') return { kind: 'switch' }
   if (option.type === 'string') {
     const texts = textsOf(option)

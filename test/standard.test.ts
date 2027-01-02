@@ -13,7 +13,6 @@ import {
   type Look,
   objectSize,
   type Option,
-  type Options,
   type OptionValues,
   type P2,
   propOptions,
@@ -23,6 +22,7 @@ import {
   standardPieces,
   validateHouse,
 } from '../src/index'
+import { type OptionSchema, pieceSuggestions } from '../src/sandbox/options'
 import { standardFiles } from './standard'
 
 const root = resolve(import.meta.dir, '..')
@@ -30,7 +30,7 @@ const KINDS = Object.keys(STANDARD_PIECES)
 const SMALL = ['books', 'vase']
 const AXES = ['width', 'depth', 'height']
 
-function checkSize(name: string, options: Options, set: OptionValues, size: number[]) {
+function checkSize(name: string, options: Readonly<Record<string, OptionSchema>>, set: OptionValues, size: number[]) {
   for (const [i, axis] of AXES.entries()) {
     const option = options[axis]
     if (!option) continue
@@ -70,7 +70,7 @@ describe('the standard pieces', () => {
     for (const { name, text, options } of all) {
       expect(text).toBe(readFileSync(`${root}/pieces/${name}.prop.ts`, 'utf8'))
       const count = Object.keys(options.properties).length
-      const limit = name === 'kitchenrun' ? 18 : name === 'shelf' ? 9 : 8
+      const limit = name === 'kitchenrun' ? 18 : name === 'shelf' ? 10 : name === 'wallshelf' ? 9 : 8
       expect([name, count >= (SMALL.includes(name) ? 2 : 3) && count <= limit]).toEqual([name, true])
     }
     expect(await standardPiece('throne')).toBeUndefined()
@@ -110,7 +110,9 @@ describe('the standard pieces', () => {
     '$name has its stated outer size and no faults across its options ($index)',
     async ({ name, index, count }) => {
       const { options, text } = (await standardPiece(name))!
-      const ends = (option: Option): OptionValues[string][] => {
+      const ends = (option: OptionSchema): OptionValues[string][] => {
+        if (option.means === 'piece') return [...pieceSuggestions(option)]
+        if (!('type' in option)) return []
         if (option.type === 'boolean') return [true, false]
         if (option.type === 'string') return 'enum' in option ? [...option.enum] : ['#123456']
         return [option.minimum, option.maximum]

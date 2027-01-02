@@ -1,12 +1,12 @@
 /** Runs the file of a prop: options, and a function that gives back parts and what stands on them. */
 import { rounded } from '../house/text-utils.js'
 import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
-import type { OptionValues } from 'madmanscript/options'
 import { partBoxes } from '../house/catalog.js'
 import { placed, transformPart, turnPose } from '../house/expand.js'
+import { type PieceChoice, pieceChoiceFault } from '../house/look.js'
 import type { Prop, PropFault } from '../house/props.js'
 import { boundedFlat, FlatLimitError, isRecord, LONGEST_PART } from '../house/shapes.js'
-import type { HouseObject, P3, Part } from '../house/schema.js'
+import type { HouseObject, OptionValue, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
@@ -46,20 +46,26 @@ export interface Where {
 
 /** A piece from another file that stands on this one; its parts become parts of this one. */
 export interface PutFields {
-  /** The name of the file, as the house would have it. */
-  from: string
-  options?: OptionValues
+  /** The name of the file, as the house would have it, or a list or weights of names. */
+  from: PieceChoice
+  options?: Record<string, OptionValue>
   /** Without one it follows from that of the piece and the id here. */
   seed?: number | string
   /** The middle of its lower face, in the frame of the piece. */
   at?: P3
   /** Degrees around the vertical axis. */
   turn?: number
+  /** The room there is, in metres, [width, depth, height] around and above `at`. */
+  within?: P3
 }
 export type Put = PutFields & { id: string }
 /** With where the file says so. */
 export type Placed = Required<Pick<Put, 'id' | 'from' | 'at' | 'turn'>> &
-  Pick<Put, 'options' | 'seed'> & { line: number | undefined }
+  Pick<Put, 'options' | 'seed' | 'within'> & {
+    line: number | undefined
+    /** Degrees `within` was turned by enclosing `group()` calls, so fitting compares in the spot's own frame. */
+    withinTurn?: number
+  }
 
 /** Edges and size of one or more parts, rounded to a tenth of a millimetre. */
 export interface BoxBounds {
@@ -86,7 +92,7 @@ export interface PropProgram extends About {
   run(
     where: Where,
     roll: (name: string) => number,
-    set: OptionValues,
+    set: Record<string, OptionValue>,
     limits: RunOptions,
     materials?: string[],
   ): Promise<Made>
@@ -109,6 +115,8 @@ interface MadeEntry {
   line: number | undefined
   /** Consumed by `group(…)` or `cutAll(…)`: its name may be used again, and `lost()` won't warn on it. */
   grouped: boolean
+  /** Degrees an enclosing `group()` turned a `put`'s `within` frame. */
+  withinTurn?: number
 }
 
 const isSpot = (v: unknown): v is P3 =>
@@ -128,7 +136,7 @@ async function runOnce(
   options: Options,
   where: Where,
   roll: (name: string) => number,
-  set: OptionValues,
+  set: Record<string, OptionValue>,
   limits: RunOptions,
   materials: string[] = [],
 ): Promise<Made> {
@@ -137,9 +145,9 @@ async function runOnce(
   const refuseTwice = (name: string) => {
     if (made.get(name)?.grouped === false) throw fail(`there is a "${name}" already: each has a name of its own`)
   }
-  const reserve = (name: string, helper: 'part' | 'put', line: number | undefined) => {
+  const reserve = (name: string, helper: 'part' | 'put', line: number | undefined, withinTurn?: number) => {
     refuseTwice(name)
-    made.set(name, { helper, line, grouped: false })
+    made.set(name, { helper, line, grouped: false, ...(withinTurn ? { withinTurn } : {}) })
   }
   const flat = (given: unknown, where: string): unknown[] => {
     try {
@@ -245,7 +253,7 @@ async function runOnce(
     }
     const out: (Part | Put)[] = []
     const consumed = new Set<MadeEntry>()
-    const added: { name: string; helper: 'part' | 'put' }[] = []
+    const added: { name: string; helper: 'part' | 'put'; withinTurn?: number }[] = []
     for (const one of items) {
       const { name: partName, id } = isRecord(one) ? one : {}
       const key = String(id ?? partName)
@@ -283,6 +291,7 @@ async function runOnce(
         if (out.length + 1 > MOST_AT_ONCE) throw fail(`${own}: more than ${MOST_AT_ONCE} parts come of it`)
         let pos: P3 = put.at ?? [0, 0, 0]
         let turn = put.turn ?? 0
+        let withinTurn = call.withinTurn ?? 0
         if (rotate !== undefined || toward !== undefined) {
           const pose = turnPose(toward ? { about: pivot, toward } : { about: pivot, rotate: rotate! })
           if (Math.abs(pose.turn[2][2] - 1) > 1e-6)
@@ -290,6 +299,7 @@ async function runOnce(
           const dz = (Math.atan2(pose.turn[1][0], pose.turn[0][0]) * 180) / Math.PI
           pos = placed(pose, pos)
           turn += dz
+          if (put.within) withinTurn += dz
         }
         if (at) pos = [pos[0] + at[0], pos[1] + at[1], pos[2] + at[2]]
         const full = `${name} ${put.id}`
@@ -301,7 +311,7 @@ async function runOnce(
         }
         const wrong = wrongPut(next as unknown as Record<string, unknown>)
         if (wrong) throw fail(`${own}: ${wrong}`)
-        added.push({ name: full, helper: 'put' })
+        added.push({ name: full, helper: 'put', ...(withinTurn ? { withinTurn: round(withinTurn % 360) } : {}) })
         out.push(next)
       }
     }
@@ -313,7 +323,7 @@ async function runOnce(
       seen.add(full)
     }
     for (const entry of consumed) entry.grouped = true
-    for (const { name: full, helper } of added) reserve(full, helper, line)
+    for (const { name: full, helper, withinTurn } of added) reserve(full, helper, line, withinTurn)
     return out
   }
   const help: Help = (helper, name, fields, line) => {
@@ -383,7 +393,13 @@ function sorted(value: unknown, made: Map<string, MadeEntry>): Made {
       // It may have been changed since.
       const wrong = wrongPut(one as Record<string, unknown>)
       if (wrong) return broken(error(wrong, call.line))
-      puts.push({ at: [0, 0, 0], turn: 0, ...(one as Put), line: call.line })
+      puts.push({
+        at: [0, 0, 0],
+        turn: 0,
+        ...(one as Put),
+        line: call.line,
+        ...(call.withinTurn && { withinTurn: call.withinTurn }),
+      })
     }
   }
   if (!back.size) return broken(error(`makes no parts: ${like}`))
@@ -420,10 +436,10 @@ function wrongPiece(piece: Partial<Record<keyof HouseObject, unknown>>): string 
   return first?.replace(/^object "piece"(, |: )/, '')
 }
 
-const PUT = ['from', 'at', 'turn', 'options', 'seed']
+const PUT = ['from', 'at', 'turn', 'options', 'seed', 'within']
 /** What is wrong with a `put`, also with one that was changed by hand. */
 export function wrongPut({ id, ...fields }: Record<string, unknown>): string | undefined {
-  const { from, at = [0, 0, 0], turn = 0, options, seed } = fields
+  const { from, at = [0, 0, 0], turn = 0, options, seed, within } = fields
   const own = `put "${String(id)}"`
   const odd = Object.keys(fields).find((key) => !PUT.includes(key))
   if (odd) return `${own} has no field "${odd}": there are ${PUT.join(', ')}`
@@ -434,12 +450,23 @@ export function wrongPut({ id, ...fields }: Record<string, unknown>): string | u
   )
     return `${own}: at must be [x, y, z] in metres, got ${got(at)}`
   if (!Number.isFinite(turn)) return `${own}: turn must be a number of degrees, got ${got(turn)}`
+  if (
+    within !== undefined &&
+    (!Array.isArray(within) ||
+      within.length !== 3 ||
+      !within.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= LONGEST_PART))
+  )
+    return `${own}: within must be [width, depth, height] in metres above 0, got ${got(within)}`
+  if (from === undefined) return `${own} needs from, the name of a file such as "cup.prop.ts"`
+  if (typeof from !== 'string') {
+    const bad = pieceChoiceFault(from)
+    if (bad) return `${own}: from ${bad}`
+  }
   const [first] = validateObject({
     type: 'custom',
-    from,
+    from: typeof from === 'string' ? from : 'piece',
     ...(options !== undefined && { options }),
     ...(seed !== undefined && { seed }),
   })
-  if (from === undefined) return `${own} needs from, the name of a file such as "cup.prop.ts"`
   return first?.replace(/^object "piece"/, own)
 }

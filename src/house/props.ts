@@ -31,6 +31,8 @@ export interface PropFault {
   change?: string[]
   /** It was stopped because it took too long. */
   endless?: true
+  /** A piece put on this one did not fit the room given in `within` and was left out. */
+  fit?: true
   /** About a finished 3D model: what it is, as data. */
   model?: ModelProblem
 }
@@ -233,7 +235,10 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
     const { id, from, options, changes } = object
     const { faults = [], file = from } = (from === undefined ? undefined : of(object)) ?? {}
     return faults.flatMap((fault): Fault[] => {
-      if (fault.severity !== severity || (severity === 'warning' && !fault.change && fault.option === undefined))
+      if (
+        fault.severity !== severity ||
+        (severity === 'warning' && !fault.change && fault.option === undefined && !fault.fit)
+      )
         return []
       const { message, line, option, change, model } = fault
       // Whoever says how large it is needs no other unit.
@@ -248,7 +253,9 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
       return [
         {
           message: `object "${id}": the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`,
-          ...(option === undefined || !options ? { item: object, key: 'from' } : { item: options, key: option }),
+          ...(option === undefined || !options || !Object.hasOwn(options, option)
+            ? { item: object, key: 'from' }
+            : { item: options, key: option }),
           ...kind,
           ...(model && { model }),
         },

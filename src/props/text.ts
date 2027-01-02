@@ -1,8 +1,8 @@
 /** The way back: a piece that is in a house, as the text of a file. */
-import { isMultiple, MOST_OPTIONS, type OptionValues } from 'madmanscript/options'
+import { isMultiple, MOST_OPTIONS } from 'madmanscript/options'
 import { BY_ITSELF } from '../house/look.js'
 import type { Prop } from '../house/props.js'
-import type { Changes, Control, HouseObject, Look, Part, Product, Recipe } from '../house/schema.js'
+import type { Changes, Control, HouseObject, Look, OptionValue, Part, Product, Recipe } from '../house/schema.js'
 import { named } from '../house/workshop.js'
 import { runProps, USUAL_HIGH } from './fill.js'
 
@@ -10,7 +10,7 @@ export type PropText =
   | {
       text: string
       /** How it is set in the house, where that differs from the file's own. */
-      options: OptionValues
+      options: Record<string, OptionValue>
       /** Of a copy of a file: with it the piece is the same again. */
       seed?: number | string
       /** Of a copy, too: the files it puts on itself, by the names it has for them. */

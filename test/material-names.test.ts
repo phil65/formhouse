@@ -27,7 +27,7 @@ test('each color of each standard piece takes a material by name', async () => {
   const base = onBench(house)!
   house.objects = (await standardPieces()).flatMap(({ name: from, options }) =>
     Object.entries(options.properties).flatMap(([key, option]) =>
-      option.type === 'string' && !('enum' in option)
+      'type' in option && option.type === 'string' && !('enum' in option)
         ? [{ ...base, id: from + '-' + key, from, options: { [key]: 'my-oak' } }]
         : [],
     ),

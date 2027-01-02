@@ -8,21 +8,36 @@ export const meta = {
 
 export const options = {
   baseHeight: { type: 'number', minimum: 0.65, maximum: 1.15, default: 0.9, description: 'Height of plinth' },
-  case: { type: 'boolean', default: false, description: 'Glass cover over the sculpture' },
+  case: { type: 'boolean', default: false, description: 'Glass cover over the exhibit' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Enamel on the sculpture' },
-  form: { type: 'string', enum: ['loop', 'balance', 'twist', 'spires', 'empty'], default: 'loop', description: 'Form of the exhibit, or a bare plinth' },
+  form: {
+    type: 'string',
+    enum: ['loop', 'balance', 'twist', 'spires', 'empty', 'globe', 'vase', 'jug', 'lantern', 'scales'],
+    default: 'loop',
+    means: 'piece',
+    description: 'Sculpture form, bare plinth, or any piece to exhibit',
+  },
 } as const
 
-export default function plinth(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
+const BUILTIN = ['loop', 'balance', 'twist', 'spires', 'empty']
+
+export default function plinth(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const z = set.baseHeight
   const surface = 'metal:' + set.accent
   const size = dice.between('size', 0.38, 0.53)
+  const builtin = typeof set.form === 'string' && BUILTIN.includes(set.form)
   return {
     name: 'Plinth',
     parts: [
       part('foot', { shape: 'box', size: [0.58,0.58,0.05], surface: '#514c46' }),
       part('plinth', { shape: 'box', size: [0.68,0.68,z-0.05], at: [0,0,0.05], surface: '#f6f2e8', rest: true }),
-      set.form !== 'empty' && [
+      !builtin
+        ? put('exhibit', {
+            from: set.form,
+            at: [0, 0, z],
+            within: set.case ? [0.6, 0.6, 0.78] : [0.66, 0.66, Math.max(0.8, where.high - z - 0.1)],
+          })
+        : set.form !== 'empty' && [
         part('base', { shape: 'box', size: [0.36,0.26,0.05], at: [0,0,z], surface: '#393332', rest: true }),
         set.form === 'loop' ? [
           part('loop', { shape: 'ring', size: [size,0.14,0.65], thick: 0.083, at: [0,0,z+0.05], rotate: 28, surface }),

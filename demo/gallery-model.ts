@@ -1,9 +1,11 @@
-import { taken, valuesOf } from 'madmanscript/options'
+import { type OptionValues, valuesOf } from 'madmanscript/options'
 import type { House, P2, P3 } from '../src/house/schema'
 import { turnOf } from '../src/house/stairs'
 import type { Piece } from '../src/house/furniture'
 import { bench } from '../src/house/workshop'
+import { takenOptions } from '../src/props/colors'
 import { checkPattern, checkProp, checkRoom, checkSuite, fillProps } from '../src/props/fill'
+import type { Options } from '../src/sandbox/options'
 import { growHouse } from '../src/scenery/house'
 import { ALONE, seedAt } from '../src/scenery/household'
 import { Program } from '../src/scenery/program'
@@ -49,7 +51,7 @@ function room(width: number, depth: number) {
 }
 
 function older({ item, options }: Exhibit, { values }: Settings): Piece {
-  const { width, depth, height } = valuesOf(options, values)
+  const { width, depth, height } = valuesOf(options as Options, values as OptionValues)
   const size: P3 = [Number(width), Number(depth), Number(height)]
   const type = item.name
   if (type === 'custom') {
@@ -67,7 +69,7 @@ function older({ item, options }: Exhibit, { values }: Settings): Piece {
 }
 
 function request({ item, options }: Exhibit, { values, seed }: Settings) {
-  const changed = taken(options, values)
+  const changed = takenOptions(options, values)
   return { from: item.name, ...(Object.keys(changed).length && { options: changed }), seed }
 }
 
@@ -84,13 +86,13 @@ export function snippet(show: Exhibit, settings: Settings) {
 // A slope belongs to a street plot. A single house file can only give the width and depth.
 async function onSlope(show: Exhibit, settings: Settings) {
   const program = await Program.read(show.text!)
-  const { plotWidth, plotDepth, slope } = valuesOf(show.space, settings.values)
+  const { plotWidth, plotDepth, slope } = valuesOf(show.space, settings.values as OptionValues)
   const reasons = new Reasons()
   const [made] = await program.houses(
     [
       {
         seed: seedAt(settings.seed, ALONE, undefined),
-        set: valuesOf(show.options, settings.values),
+        set: valuesOf(show.options as Options, settings.values as OptionValues),
         facts: {
           id: ALONE,
           at: 'way',
@@ -130,12 +132,12 @@ export async function make(show: Exhibit, settings: Settings): Promise<House> {
     return { ...bench({ type: 'custom', parts }), materials: materials ?? {} }
   }
   if (level === 'pattern') {
-    const { material, problems } = await checkPattern(text!, { options, seed })
+    const { material, problems } = await checkPattern(text!, { options: options as OptionValues | undefined, seed })
     if (!material) throw new Error(problems[0]?.message ?? 'This pattern has no drawing.')
     const board = bench({ type: 'custom', parts: [{ shape: 'box', size: [2, 0.05, 1.4], surface: 'sample' }] })
     return { ...board, materials: { sample: material } }
   }
-  const { roomWidth, roomDepth } = valuesOf(show.space, settings.values)
+  const { roomWidth, roomDepth } = valuesOf(show.space, settings.values as OptionValues)
   const house = room(Number(roomWidth), Number(roomDepth))
   const result =
     level === 'suite'

@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Pieces can hold any other piece through options marked `means: 'piece'` (taking a name, a list, or weights rolled per spot in `put()`, and keeping unrolled weights from a look) and `put(..., { within: [width, depth, height] })` (auto-sizing `axis` options to fit or omitting oversized items with a warning). `shelf` and `wallshelf` gain `things` for what stands where no books are, and `plinth`'s `form` now accepts any fitting piece under its optional glass case, while all defaults stay identical.
+
 ## [0.45.0] - 2027-01-02
 
 - `trim` on a house, a room or an opening adds interior surrounds (lined reveals, architraves, a stepped head, and on raised windows a sill and apron) on every side facing an enclosed room, in any color or material; `"none"` turns it off for a room or opening, garage doors and skylights stay untouched, and houses without `trim` keep the exact same geometry.

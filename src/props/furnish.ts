@@ -1,5 +1,5 @@
 /** Furnishes a room or places a furniture suite using one shared placement engine. */
-import { chance, type OptionValues, schemaOf, valuesOf } from 'madmanscript/options'
+import { chance, type OptionValues, valuesOf } from 'madmanscript/options'
 import type { Column } from '../house/filled.js'
 import { objectSize } from '../house/catalog.js'
 import { entries, find, unknownId } from '../house/find.js'
@@ -33,6 +33,7 @@ import type {
   HouseObject,
   Look,
   Opening,
+  OptionValue,
   P2,
   Rect,
   Room,
@@ -43,8 +44,8 @@ import { isRecord } from '../house/shapes.js'
 import { isStairs } from '../house/stairs.js'
 import { leavesDoors, leavesFurniture } from '../house/swing.js'
 import { type Access, doorsOf, isInTheWay, Ways } from '../house/ways.js'
-import type { OptionsSchema } from '../sandbox/options.js'
-import { colorSettings, namedSurface, withColors } from './colors.js'
+import type { OptionSchema, OptionsSchema } from '../sandbox/options.js'
+import { colorSettings, namedSurface, optionSchema } from './colors.js'
 import { controlsOf } from './controls.js'
 import type { PropsOptions, Text } from './fill.js'
 import { NoTime, ONE } from './program.js'
@@ -896,6 +897,7 @@ interface Work {
   text: Text
   /** Of the house and the room. */
   look: Rolled
+  rawLook?: Look
   limits: () => { timeout: number; signal: PropsOptions['signal'] }
   /** Makes these pieces. */
   run: (things: NamedProp[]) => Promise<FindProp>
@@ -910,6 +912,7 @@ async function expandRoomSuite(
   suites: Map<string, SuiteProgram>,
   suiteText: (name: string) => Promise<Text>,
   look: Rolled,
+  rawLook: Look,
   materials: string[],
   time: () => { timeout: number; signal: PropsOptions['signal'] },
 ): Promise<{ block?: SuiteBlock; faults: PropFault[] }> {
@@ -930,7 +933,7 @@ async function expandRoomSuite(
     if (suites.size < 24) suites.set(text, program)
   }
   const options = call.options ?? {}
-  const { wrong, fine } = colorSettings(program.options, materials, look.values, options)
+  const { wrong, fine } = colorSettings(program.options, materials, look.values, options, {}, false, rawLook.values)
   if (wrong.length) return { faults: wrong.map(({ key, message }) => failed(message, { option: key })) }
   const suiteSeed = call.seed ?? `${roomSeed}/${call.prefix ?? call.suite}${call.suffix ? `-${call.suffix}` : ''}`
   const roll = (name: string) => chance(suiteSeed, name)
@@ -945,7 +948,7 @@ async function expandRoomSuite(
 
   for (const place of places) {
     const where = suiteWhereInRoom(floor, room, place)
-    const run = await program.run(where, roll, valuesOf(program.options, fine), time())
+    const run = await program.run(where, roll, valuesOf(program.options, fine as OptionValues), time())
     for (const f of run.faults) faults.push({ ...f, message: `suite "${call.suite}": ${f.message}`, line: call.line })
     if (!run.arrangements.length) continue
     const callerPlace = anchorOf(place)
@@ -981,7 +984,18 @@ async function expandRoomSuite(
  */
 export async function furnish(
   { house, floor, room }: Told,
-  { materials, programs, suites = new Map(), suiteText, from, text: { text, problem }, look, limits, run }: Work,
+  {
+    materials,
+    programs,
+    suites = new Map(),
+    suiteText,
+    from,
+    text: { text, problem },
+    look,
+    rawLook = look,
+    limits,
+    run,
+  }: Work,
 ): Promise<Furnished & { late?: true }> {
   const { from: asked = from } = room
   const none = (faults: PropFault[], more: Partial<Furnished> = {}): Furnished => ({
@@ -1015,7 +1029,7 @@ export async function furnish(
     const { seed = room.id, options = {} } = room
     // What was asked of a kind may be more than this file has.
     const isOther = from !== asked
-    const { fine, wrong } = colorSettings(program.options, materials, look.values, options)
+    const { fine, wrong } = colorSettings(program.options, materials, look.values, options, {}, false, rawLook.values)
     const controls = controlsOf(program.options, fine)
     if (wrong.length && !isOther)
       return none(
@@ -1023,7 +1037,12 @@ export async function furnish(
         { controls },
       )
     const roll = (name: string) => chance(seed, name)
-    const made = await program.run(whereOf(house, floor, room), roll, valuesOf(program.options, fine), time())
+    const made = await program.run(
+      whereOf(house, floor, room),
+      roll,
+      valuesOf(program.options, fine as OptionValues),
+      time(),
+    )
     if (!made.arrangements.length) return none(made.faults, { controls })
 
     const own = weaker(made.look, look)
@@ -1068,7 +1087,18 @@ export async function furnish(
             expandedCache.set(key, undefined)
             continue
           }
-          const expanded = await expandRoomSuite(item, floor, room, seed, suites, suiteText, look, materials, time)
+          const expanded = await expandRoomSuite(
+            item,
+            floor,
+            room,
+            seed,
+            suites,
+            suiteText,
+            look,
+            rawLook,
+            materials,
+            time,
+          )
           suiteFaults.push(...expanded.faults)
           block = expanded.block
           expandedCache.set(key, block)
@@ -1175,7 +1205,7 @@ function weaker(own: unknown, { values, kinds }: Rolled): Look | undefined {
 export interface SuiteRequest extends Place {
   /** One place or a list of fallback places tried in order. */
   place?: Places
-  options?: OptionValues
+  options?: Record<string, OptionValue>
   seed?: number | string
   prefix?: string
   look?: Look
@@ -1184,7 +1214,7 @@ export interface SuiteRequest extends Place {
 export interface SuiteInfo {
   name: string
   about?: string
-  options: OptionsSchema
+  options: OptionsSchema<OptionSchema>
   minSize: P2
   idealSize?: P2
   drop: string[]
@@ -1212,7 +1242,7 @@ const REQUEST_KEYS = new Set<string>([...PLACE_FIELDS, 'turn', 'place', 'options
 /** Extracts normalized `{ places, options, seed, prefix, look }` from a `SuiteRequest` or `Places`. */
 export function parseSuiteRequest(raw: SuiteRequest | Places | undefined): {
   places: Place[]
-  options: OptionValues
+  options: Record<string, OptionValue>
   seed?: number | string
   prefix?: string
   look?: Look
@@ -1368,6 +1398,7 @@ export interface SuiteWork {
   suites: Map<string, SuiteProgram>
   suiteText: (name: string) => Promise<Text>
   look: Rolled
+  rawLook?: Look
   limits: () => { timeout: number; signal: PropsOptions['signal'] }
   run: (things: NamedProp[]) => Promise<FindProp>
 }
@@ -1375,7 +1406,7 @@ export interface SuiteWork {
 /** Runs a suite's program once against an open box to report `minSize`, `idealSize`, `drop`, `options`, and item names. */
 export async function inspectSuite(
   name: string,
-  options: OptionValues,
+  options: Record<string, OptionValue>,
   { suites, suiteText, limits }: Pick<SuiteWork, 'suites' | 'suiteText' | 'limits'>,
   place?: Place,
   materials: string[] = [],
@@ -1403,14 +1434,14 @@ export async function inspectSuite(
   const { wrong, fine } = colorSettings(program.options, materials, {}, options)
   if (wrong.length) return { faults: wrong.map(({ key, message }) => failed(message, { option: key })) }
   const where = openSuiteWhere([10, 10], place)
-  const made = await program.run(where, (n) => chance(name, n), valuesOf(program.options, fine), time())
+  const made = await program.run(where, (n) => chance(name, n), valuesOf(program.options, fine as OptionValues), time())
   if (!made.arrangements.length) return { faults: made.faults }
   const items = [...new Set(made.arrangements[0]!.map((t) => t.id))]
   return {
     info: {
       name,
       ...(program.meta?.about && { about: program.meta.about }),
-      options: schemaOf(withColors(program.options, materials)),
+      options: optionSchema(program.options, materials),
       minSize: made.minSize,
       ...(made.idealSize && { idealSize: made.idealSize }),
       drop: made.drop,
@@ -1430,7 +1461,7 @@ export async function furnishSuite(
   filledHouse: House,
   name: string,
   request: SuiteRequest | Places,
-  { suites, suiteText, look, limits, run }: SuiteWork,
+  { suites, suiteText, look, rawLook = look, limits, run }: SuiteWork,
 ): Promise<PlacedSuite> {
   const { places, options, seed, prefix, look: extraLook } = parseSuiteRequest(request)
   const failed = (message: string, more: Partial<PropFault> = {}): PropFault => ({
@@ -1465,15 +1496,24 @@ export async function furnishSuite(
     program = read
     if (suites.size < 24) suites.set(text, program)
   }
+  const overlaidRaw = extraLook ? overlaid([rawLook, extraLook]) : rawLook
   const values = extraLook ? rolled(overlaid([look, extraLook]), BY_ITSELF).values : look.values
-  const { wrong, fine } = colorSettings(program.options, Object.keys(house.materials), values, options)
+  const { wrong, fine } = colorSettings(
+    program.options,
+    Object.keys(house.materials),
+    values,
+    options,
+    {},
+    false,
+    overlaidRaw.values,
+  )
   if (wrong.length) {
     const faults = wrong.map(({ key, message }) => failed(message, { option: key }))
     return empty(faults[0]!.message, faults)
   }
 
   const suiteSeed = seed ?? (prefix ? `${prefix}/${name}` : name)
-  const set = valuesOf(program.options, fine)
+  const set = valuesOf(program.options, fine as OptionValues)
   const existingIds = new Set([
     ...entries(filledHouse).map(({ id }) => id),
     ...(filledHouse.builds ?? []).map(({ id }) => id),

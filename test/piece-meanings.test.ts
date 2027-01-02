@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { checkProp, STANDARD_PIECES, standardPiece } from '../src/index'
+import { pieceSuggestions } from '../src/sandbox/options'
 import { visible } from './visible'
 
 test.each(Object.keys(STANDARD_PIECES))('%s changes what its options say they change', async (name) => {
@@ -25,10 +26,11 @@ test.each(Object.keys(STANDARD_PIECES))('%s changes what its options say they ch
         `${name}.${key} colors ${red} of ${seen.length} visible samples`,
       ).toBeGreaterThanOrEqual(0.2)
     } else {
-      if (!('enum' in option)) throw new Error(`${name}.${key} needs a list of texts`)
+      const choices = pieceSuggestions(option)
+      if (!choices.length) throw new Error(`${name}.${key} needs a list of texts`)
       const results = new Set<string>()
-      for (const value of option.enum) results.add(JSON.stringify(await make(value)))
-      expect(results.size, `${name}.${key}`).toBe(option.enum.length)
+      for (const value of choices) results.add(JSON.stringify(await make(value)))
+      expect(results.size, `${name}.${key}`).toBe(choices.length)
     }
   }
 })

@@ -1,5 +1,6 @@
 import { find } from '../house/find.js'
 import type { FindPiece } from '../house/edit.js'
+import { isPieceChoice } from '../house/look.js'
 import type { Control, House, HouseObject, Recipe } from '../house/schema.js'
 import { adjusted, ALL, rangeOf, settled } from './carpentry.js'
 import type { Furniture } from '../house/furniture.js'
@@ -15,9 +16,11 @@ export const settable = (controls: Control[]) =>
 /** Throws when a control can't be that. */
 function refuse(control: Control, value: unknown): void {
   const fits =
-    typeof value === typeof control.value &&
-    settled(control, value) === value &&
-    (!control.whole || Number.isInteger(value))
+    control.means === 'piece'
+      ? isPieceChoice(value)
+      : typeof value === typeof control.value &&
+        settled(control, value) === value &&
+        (!control.whole || Number.isInteger(value))
   if (fits) return
   const range = control.kind === 'switch' ? 'it is true or false' : rangeOf(control)
   throw new Error(`"${control.name}" can't be ${JSON.stringify(value)}, ${range}${control.whole ? ', whole' : ''}`)

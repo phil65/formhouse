@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { patternOptions, declaredOptions, roomOptions, suiteOptions } from '../src/props/fill'
-import { type OptionsSchema, usualEra } from '../src/sandbox/options'
+import { type OptionSchema, type OptionsSchema, usualEra } from '../src/sandbox/options'
 import { asModule, whole, written } from './styles'
 
 /** Options of pieces that are a matter of taste; the others say what a thing does, and the rooms know that. */
@@ -13,7 +13,11 @@ interface Choices {
 }
 
 /** Each of them once, with all that the first piece that has it says about it. */
-function addTaste(found: Record<string, Choices>, properties: OptionsSchema['properties'], about: string | undefined) {
+function addTaste(
+  found: Record<string, Choices>,
+  properties: OptionsSchema<OptionSchema>['properties'],
+  about: string | undefined,
+) {
   for (const [name, one] of Object.entries(properties)) {
     if (!TASTE.includes(name) || Object.hasOwn(found, name) || !('enum' in one)) continue
     const names = one.enum.filter((word) => word !== 'auto')

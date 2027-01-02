@@ -1,10 +1,12 @@
-import { type OptionValues, taken } from 'madmanscript/options'
 import { CATALOG } from '../src/house/catalog'
+import { isPieceChoice } from '../src/house/look'
+import type { OptionValue } from '../src/house/schema'
 import { canMirror, turnOf } from '../src/house/stairs'
 import type { Meta } from '../src/meta'
+import { takenOptions } from '../src/props/colors'
 import { controlsOf } from '../src/props/controls'
 import { standardPattern, standardPiece, standardRoom, standardSuite } from '../src/props/standard'
-import type { Option, Options } from '../src/sandbox/options'
+import type { Option, Options, OptionSchema } from '../src/sandbox/options'
 import { termsOf } from '../src/scenery/check'
 import { styleText } from '../src/scenery/grow'
 import { STOCK } from '../src/scenery/stock'
@@ -108,7 +110,7 @@ function olderOptions(name: string): Options {
 export interface Exhibit {
   item: Item
   text?: string
-  options: Options
+  options: Readonly<Record<string, OptionSchema>>
   space: Options
 }
 
@@ -135,8 +137,8 @@ export async function exhibit(item: Item): Promise<Exhibit> {
   return { item, text, options: options.properties, space }
 }
 
-export function fieldsOf({ options, space }: Exhibit, values: OptionValues) {
-  const all = { ...space, ...options }
+export function fieldsOf({ options, space }: Exhibit, values: Record<string, OptionValue>) {
+  const all: Record<string, OptionSchema> = { ...space, ...options }
   return controlsOf(all, values).map((control) => {
     const option = all[control.name]!
     const share = ['full', 'tidy', 'open', 'broad', 'mats', 'knots', 'scale'].includes(control.name)
@@ -151,7 +153,7 @@ export function fieldsOf({ options, space }: Exhibit, values: OptionValues) {
     return {
       ...control,
       description: option.description,
-      color: 'anyOf' in option,
+      color: option.means !== 'piece' && 'anyOf' in option,
       unit,
     }
   })
@@ -159,7 +161,7 @@ export function fieldsOf({ options, space }: Exhibit, values: OptionValues) {
 
 export interface Settings {
   seed: number
-  values: OptionValues
+  values: Record<string, OptionValue>
   compare: boolean
 }
 
@@ -169,7 +171,8 @@ export function address({ level, name }: Item, { seed, values, compare } = defau
   const query = new URLSearchParams()
   if (level !== 'older') query.set('seed', String(seed))
   if (compare) query.set('compare', '1')
-  for (const [key, value] of Object.entries(values)) query.set(key, String(value))
+  for (const [key, value] of Object.entries(values))
+    query.set(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
   return `#${level}/${name}${query.size ? '?' + query : ''}`
 }
 
@@ -181,25 +184,32 @@ export function destination(hash: string) {
 }
 
 export function settingsOf(show: Exhibit, query: URLSearchParams): Settings {
-  const options = { ...show.space, ...show.options }
-  const values: OptionValues = {}
+  const options: Record<string, OptionSchema> = { ...show.space, ...show.options }
+  const values: Record<string, OptionValue> = {}
   for (const [name, option] of Object.entries(options)) {
     const raw = query.get(name)
     if (!raw) continue
-    const value =
-      option.type === 'boolean'
-        ? raw === 'true' || raw === 'false'
-          ? raw === 'true'
-          : raw
-        : option.type === 'string'
-          ? raw
-          : Number(raw)
+    let value: OptionValue
+    if (option.means === 'piece') {
+      if (raw.startsWith('[') || raw.startsWith('{')) {
+        try {
+          const parsed: unknown = JSON.parse(raw)
+          if (!isPieceChoice(parsed)) continue
+          value = parsed
+        } catch {
+          continue
+        }
+      } else value = raw
+    } else if (!('type' in option)) continue
+    else if (option.type === 'boolean') value = raw === 'true' || raw === 'false' ? raw === 'true' : raw
+    else if (option.type === 'string') value = raw
+    else value = Number(raw)
     if (value !== option.default) values[name] = value
   }
   const seed = Number(query.get('seed') ?? 1)
   return {
     seed: Number.isSafeInteger(seed) && seed >= 0 ? seed : 1,
-    values: taken(options, values),
+    values: takenOptions(options, values),
     compare: query.get('compare') === '1' && !!counterpart(show.item),
   }
 }

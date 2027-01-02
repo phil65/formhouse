@@ -8,16 +8,16 @@ import { STANDARD_PATTERN, isStandardPattern } from '../patterns/index.js'
 import { STANDARD, isStandard } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { isStandardSuite, STANDARD_SUITE } from '../suites/index.js'
-import type { OptionsSchema } from '../sandbox/options.js'
+import type { OptionSchema, OptionsSchema } from '../sandbox/options.js'
 import type { House } from '../house/schema.js'
-import { withColors } from './colors.js'
+import { optionSchema } from './colors.js'
 import { markPieceOptions } from './controls.js'
 import { ours } from '../sandbox/ours.js'
 
 export interface StandardPiece extends Meta {
   /** For `from`: "armchair". */
   name: string
-  options: OptionsSchema
+  options: OptionsSchema<OptionSchema>
   /** Of its file, to read, copy and change it. */
   text: string
 }
@@ -35,7 +35,7 @@ export async function standardPiece(
   if (!isStandard(name)) return undefined
   const { meta, load } = STANDARD[name]!
   const { default: text, options } = await load()
-  const schema = schemaOf(withColors(options, Object.keys(materials)))
+  const schema = optionSchema(options, Object.keys(materials))
   markPieceOptions(schema.properties)
   return { name, ...meta, options: schema, text: ours(text) }
 }

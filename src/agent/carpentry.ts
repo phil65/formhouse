@@ -7,7 +7,7 @@ import { closest } from '../house/find.js'
 import type { Furniture } from '../house/furniture.js'
 import { goAlong } from '../house/joints.js'
 import { readObject } from '../house/keep.js'
-import { BY_ITSELF } from '../house/look.js'
+import { BY_ITSELF, isPieceChoice } from '../house/look.js'
 import type { Control, HouseObject, P3, Part, Recipe } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
@@ -175,6 +175,7 @@ function declared(name: string, value: unknown, options: Bag, first: Control['in
 
 /** What a control is worth with what was set; a value from an older version of it may not fit any more. */
 export function settled(control: Control, set: unknown): Control['value'] {
+  if (control.means === 'piece') return isPieceChoice(set) ? set : control.value
   if (set === undefined || typeof set !== typeof control.value || Number.isNaN(set)) return control.value
   if (control.kind === 'number') return Math.min(control.max!, Math.max(control.min!, set as number))
   if (control.kind === 'choice') return control.options!.includes(set as string) ? (set as string) : control.value
@@ -248,7 +249,11 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
           if (wrong) throw fail(`param("${name}"): ${wrong}`)
           made.means = means as Control['means']
         }
-        const control = { ...made, initial: made.value, value: settled(made, draft.values[name]) }
+        const control: Control = {
+          ...made,
+          initial: made.value as Control['initial'],
+          value: settled(made, draft.values[name]),
+        }
         const all = made.kind === 'choice' ? textsOf((options as Bag).options as unknown[]) : []
         const left = all.filter((text) => !made.options!.includes(text))
         if (left.length)
@@ -480,7 +485,7 @@ async function runFile(
     return (await runProps([piece], { ...files, '': text }, { timeout, around }))(piece)!
   }
   let prop = await run(draft.values)
-  const wrong = new Set(prop.faults.map(({ option }) => option))
+  const wrong = new Set(errorsIn(prop.faults).map(({ option }) => option))
   if (Object.keys(draft.values).some((name) => wrong.has(name)))
     prop = await run(Object.fromEntries(Object.entries(draft.values).filter(([name]) => !wrong.has(name))))
   const { parts = [], controls, name, lift, faults } = prop

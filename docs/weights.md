@@ -20,7 +20,7 @@ A look is the file for it. It reaches from the town to the chair, and in the pla
 ```
 
 Numbers from 0 to 1000000, up to 24 of them; only how they compare counts. As a list it is rolled **once per house**: all of its things have the same one, and the next house may have another. A name in it is a text: `0.8` and
-`true` mean the number and the yes. `uses` of a scenery and `trees.species` work alike. This is of use without any model: agents write weights themselves.
+`true` mean the number and the yes. `uses` of a scenery and `trees.species` work alike. Piece options marked `means: 'piece'` (such as `things` on `shelf` and `wallshelf`, or `form` on `plinth`) also take a list or weights directly or through a look, rolled per spot inside `put()` rather than once per house. This is of use without any model: agents write weights themselves.
 
 ## Who fills them: a sentence, and whoever asks a model
 

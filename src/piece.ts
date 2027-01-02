@@ -2,13 +2,22 @@
  * Types for the file of a piece, "armchair.prop.ts". `import type { Dice, OptionsOf, Where } from 'formhouse/piece'` also
  * tells an editor what `part`, `put`, `group`, `box`, `arc`, `arcPoints`, `offset` and `cutAll` are, which are there in every such file.
  */
+import type { OptionsOf as BaseOptionsOf } from 'madmanscript/options'
+import type { PieceChoice } from './house/look.js'
 import type { Cut, P2, P3, Part } from './house/schema.js'
 import type { BoxBounds, Put, PutFields } from './props/program.js'
+import type { Options } from './sandbox/options.js'
 
-export type { Cut, Joint, P2, P3, Part } from './house/schema.js'
+export type { PieceChoice } from './house/look.js'
+export type { Cut, Joint, OptionValue, P2, P3, Part, Weights } from './house/schema.js'
 export type { BoxBounds, Put, PutFields, Where } from './props/program.js'
-export type { Dice, OptionsOf } from 'madmanscript/options'
+export type { Dice } from 'madmanscript/options'
 export type { Options } from './sandbox/options.js'
+
+/** Like `madmanscript/options`'s `OptionsOf`, with `means: 'piece'` options accepting a name, list or weights. */
+export type OptionsOf<Own extends Options> = {
+  [Name in keyof Own]: Own[Name] extends { means: 'piece' } ? PieceChoice : BaseOptionsOf<Own>[Name]
+}
 
 /** Everything of a part but its name. */
 export type PartFields = Omit<Part, 'name'>
