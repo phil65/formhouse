@@ -13,6 +13,8 @@ export { facade, inRect, joinRoofs, roofRaise, roofTop, standsOnGround, topHeigh
 export const CAP = '#3c3a3d'
 export const CEILING = '#f7f4ec'
 export const TRIM = '#f5f2ea'
+/** So far the sashes of a window or glass door stand out of the frame around them. */
+export const SASH = 0.012
 
 export interface Context {
   house: House

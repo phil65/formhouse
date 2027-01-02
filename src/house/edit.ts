@@ -1261,6 +1261,7 @@ function resetForType(found: Found, fields: Bag) {
     if (nextType === 'garage') {
       delete found.item.arch
       delete found.item.round
+      delete found.item.trim
     }
     if (nextType !== 'door') delete found.item.hinge
     if (nextType !== 'window' && nextType !== 'glassdoor') delete found.item.panes
@@ -1303,6 +1304,9 @@ function checkEffectiveFields(kind: Kind, id: string, fields: Bag, type: string 
     if (fields.fall !== undefined && fields.fall !== null && type !== 'shed') {
       throw new OpError(`${id}: "fall" only applies to a shed roof`)
     }
+  }
+  if (kind === 'opening' && type === 'garage' && isGiven(fields.trim) && fields.trim !== 'none') {
+    throw new OpError(`${id}: "trim" does not apply to a garage door`)
   }
   if (
     kind === 'object' &&

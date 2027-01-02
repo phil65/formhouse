@@ -6,12 +6,12 @@ import { roomAt } from './plan.js'
 import type { House, HouseObject, P2, Part, Recipe, Surface, Wall } from './schema.js'
 import { isPlainColor, MATERIAL_NAMES, splitSurface } from './surface.js'
 
-type Field = 'surface' | 'accent' | 'shutters' | 'floor' | 'walls'
+type Field = 'surface' | 'accent' | 'shutters' | 'trim' | 'floor' | 'walls'
 /** Which materials make sense there. */
 export type Family = 'thing' | 'facade' | 'walls' | 'floor' | 'roof' | 'ground' | 'trim'
 
 export interface Slot {
-  name: 'color' | 'second' | 'part' | 'facade' | 'walls' | 'floor' | 'frame' | 'shutters' | 'door' | 'roof'
+  name: 'color' | 'second' | 'part' | 'facade' | 'walls' | 'floor' | 'frame' | 'shutters' | 'trim' | 'door' | 'roof'
   /** The room of the walls, or the name of the part. */
   of?: string
   value: Surface
@@ -78,6 +78,10 @@ export function withMaterial(surface: Surface, material: string): Surface {
 export function slotsOf(house: House, id: string): Slot[] {
   const found = find(house, id)
   switch (found?.kind) {
+    case 'house':
+      return found.item.trim && found.item.trim !== 'none'
+        ? [{ name: 'trim', value: found.item.trim, family: 'trim', field: 'trim', ids: ['house'], together: false }]
+        : []
     case 'object':
       return objectSlots(house, found.item)
     case 'wall':
@@ -86,18 +90,43 @@ export function slotsOf(house: House, id: string): Slot[] {
       return [
         { name: 'floor', value: found.item.floor, family: 'floor', field: 'floor', ids: [id], together: false },
         { name: 'walls', value: found.item.walls, family: 'walls', field: 'walls', ids: [id], together: false },
+        ...(found.item.trim && found.item.trim !== 'none'
+          ? [
+              {
+                name: 'trim' as const,
+                value: found.item.trim,
+                family: 'trim' as const,
+                field: 'trim' as const,
+                ids: [id],
+                together: false,
+              },
+            ]
+          : []),
       ]
     case 'opening': {
       const { type } = found.item
-      if (type === 'passage') return []
       const all = house.floors.flatMap((f) => f.walls.flatMap((w) => w.openings.map((o) => ({ o, w }))))
-      const alike = (field: 'surface' | 'shutters') => [
+      const alike = (field: 'surface' | 'shutters' | 'trim') => [
         id,
         ...all
           .filter(({ o, w }) => o.id !== id && o.type === type && w.exterior === found.wall.exterior)
           .filter(({ o }) => o[field] === found.item[field])
           .map(({ o }) => o.id),
       ]
+      const trim =
+        found.item.trim && found.item.trim !== 'none'
+          ? [
+              {
+                name: 'trim' as const,
+                value: found.item.trim,
+                family: 'trim' as const,
+                field: 'trim' as const,
+                ids: alike('trim'),
+                together: true,
+              },
+            ]
+          : []
+      if (type === 'passage') return trim
       const door = type === 'door' || type === 'garage'
       const own: Slot = {
         name: door ? 'door' : 'frame',
@@ -107,9 +136,10 @@ export function slotsOf(house: House, id: string): Slot[] {
         ids: alike('surface'),
         together: !door,
       }
-      if (!found.item.shutters) return [own]
+      if (!found.item.shutters) return [...trim, own]
       const { shutters } = found.item
       return [
+        ...trim,
         {
           name: 'shutters',
           value: shutters,

@@ -704,10 +704,12 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
     if (kind === 'floor' || (only && !only.has(id))) continue
     if (kind === 'house') {
       if (item.building) check('building', item.building, 'surface')
+      check('house', item, 'trim')
       continue
     }
     for (const field of SURFACE_FIELDS) {
       if (field === 'floor' && kind !== 'room') continue
+      if (field === 'trim' && (item as { trim?: unknown }).trim === 'none') continue
       check(id, item, field)
     }
     if (kind === 'object') {

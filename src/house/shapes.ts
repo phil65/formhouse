@@ -409,6 +409,7 @@ export const SHAPES = {
     builds: optional(many('build')),
     sources: optional(sources),
     look: optional(look),
+    trim: optional(surface),
   },
   build: {
     id,
@@ -499,6 +500,7 @@ export const SHAPES = {
     hinge: optional(oneOf('left', 'right')),
     panes: optional(integer(1, 12)),
     shutters: optional(surface),
+    trim: optional(surface),
     open: optional(boolean),
   },
   room: {
@@ -508,6 +510,7 @@ export const SHAPES = {
     outline,
     floor: surface,
     walls: surface,
+    trim: optional(surface),
     open: optional(boolean),
     look: optional(look),
     use: optional(text),
