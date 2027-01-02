@@ -1277,7 +1277,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   if (cleanedLocal.length < 3) return skip('fewer than three corners after rounding')
   const mainRect = pointsBounds(cleanedLocal)
 
-  const { front, tenants: occupants } = frontOf(building)
+  const { front, kind, tenants: occupants } = frontOf(building)
   const initialStoreys = resolveStoreys(building, storeyDefault, front)
   const resolvedParts = resolveParts(
     building,
@@ -1353,7 +1353,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   const addOpenings = options.openings !== false
   const tenants = byWall(occupants, edgeWorld, streetFacing)
   const objects: HouseObject[] = []
-  const facade = { building, front, objects }
+  const facade = { building, front, kind, objects }
   const floors: Floor[] = []
   for (let f = 0; f < baseFloorCount; f++) {
     const height = f === 0 ? roundCm(storeyHeight + extraHeight) : storeyHeight
