@@ -6,6 +6,7 @@ import { hullOf } from '../house/hull.js'
 import { pointInPolygon } from '../house/plan.js'
 import type { House, P2, P3, Part, Repeat, Surface } from '../house/schema.js'
 import { LONGEST_PART } from '../house/shapes.js'
+import { isCanopy } from './canopy.js'
 import {
   classifyBuildingUse,
   cleanWorldRing,
@@ -309,7 +310,7 @@ export function shellAbsorptionPlan(
   buildings: readonly GeoBuilding[],
   options?: Pick<ImportOptions, 'storeyHeight'>,
 ): Map<number, number[]> {
-  const rings = buildings.map((b) => cleanWorldRing(b.footprint))
+  const rings = buildings.map((b) => (isCanopy(b) ? [] : cleanWorldRing(b.footprint)))
   const areas = rings.map((r) => (r.length >= 3 ? Math.abs(polygonArea(r)) : 0))
   const shellHosts = buildings
     .map((b, i) => ({ i, area: areas[i]!, id: b.id, shell: areas[i]! > 0 && shouldBeShell(b, options) }))

@@ -658,14 +658,15 @@ function tenantKind(tags: Record<string, string>): string | undefined {
 }
 
 function extractBuildingUse(tags: Record<string, string>, shop?: string): string | undefined {
+  const building = tags.building?.trim().toLowerCase()
+  if (building === 'roof' || building === 'carport') return building
   // Keep the two existing use values. A more specific shop front changes neither roofs nor shells.
   if (shop) return shop === 'supermarket' ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
   if (amenity && amenity !== 'no') return amenity
   const office = tags.office?.trim().toLowerCase()
   if (office && office !== 'no') return 'office'
-  const b = tags.building?.trim().toLowerCase()
-  if (b && b !== 'yes' && b !== 'no') return b
+  if (building && building !== 'yes' && building !== 'no') return building
   const part = tags['building:part']?.trim().toLowerCase()
   if (part && part !== 'yes' && part !== 'no') return part
   return undefined
@@ -774,6 +775,7 @@ function parseBuildingAttrs(
   const name = extractBuildingName(tags)
   const shop = shopKind(tags)
   const use = extractBuildingUse(tags, shop)
+  if ((use === 'roof' || use === 'carport') && minHeight) eaves = minHeight
   return {
     ...(name ? { name } : {}),
     ...(name && !tags.name?.trim() ? { signName: false } : {}),

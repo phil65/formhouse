@@ -3,6 +3,7 @@ import { floorElevation, hasFloorAbove, wallJunctions, wallPoint } from '../hous
 import { roofAt } from '../house/roof.js'
 import type { Floor, House, HouseObject, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
 import { PLINTH, SLAB } from '../house/schema.js'
+import { buildCanopy, isCanopy } from './canopy.js'
 import { faceWall, frontOf } from './facade.js'
 import { byWall } from './fronts/tenants.js'
 import {
@@ -16,8 +17,9 @@ import {
 } from './geom.js'
 import { clamp, cleanPolygon, dist, normalizeAngle, pointsBounds, polygonArea, roundCm, slugId } from './project.js'
 import { buildGeoShell, shouldBeShell } from './shell.js'
-import type { GeoBuilding, GeoBuildingPart, GeoRoofSpec, GeoWay, ImportedHouse, ImportOptions } from './types.js'
+import type { BuildHouseContext, GeoBuilding, GeoBuildingPart, GeoRoofSpec, GeoWay, ImportedHouse } from './types.js'
 
+export type { BuildHouseContext }
 export { classifyBuildingUse, dominantAngle, type FacadeArchetype, pickFrontRotation }
 
 const DEG = Math.PI / 180
@@ -1048,15 +1050,6 @@ function resolveParts(
   return out
 }
 
-export interface BuildHouseContext {
-  index: number
-  allFootprints: readonly (readonly P2[])[]
-  ways: readonly GeoWay[]
-  options: ImportOptions
-  /** Explain a rejected outline to the importer without changing the standalone result. */
-  onFailure?: (reason: string) => void
-}
-
 /** Collect rotated points of valid parts that keep the combined footprint within the 95 m half-extent limit. */
 function collectEnvelopePoints(
   rotatedMain: readonly P2[],
@@ -1237,6 +1230,7 @@ function dominantPartRoofSurface(accepted: readonly ResolvedPart[]): Surface | u
 
 /** Convert a single normalized GeoBuilding into an ImportedHouse. Returns undefined if the footprint is degenerate. */
 export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): ImportedHouse | undefined {
+  if (isCanopy(building)) return buildCanopy(building, ctx)
   if (shouldBeShell(building, ctx.options)) {
     const shell = buildGeoShell(building, { index: ctx.index, ways: ctx.ways, options: ctx.options })
     if (shell) return shell
