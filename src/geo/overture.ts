@@ -1152,10 +1152,12 @@ function parseSegments(
 
 function tenantKind(props: OvertureProperties): string | undefined {
   for (const category of extractCategories(props)) {
+    if (category === 'guesthouse') return 'guest_house'
+    if (category === 'newsstand') return 'kiosk'
     if (category === 'coffee_shop') return 'cafe'
     if (category === 'fast_food_restaurant') return 'fast_food'
     if (category === 'grocery_store') return 'supermarket'
-    if (shopFront(category) || amenities.includes(category) || ['bakery', 'kiosk', 'retail', 'shop'].includes(category))
+    if (shopFront(category) || amenities.includes(category) || ['bakery', 'retail', 'shop'].includes(category))
       return category
   }
   return undefined
@@ -1176,8 +1178,8 @@ function parsePlaces(placeFeatures: readonly OvertureFeature[], origin: GeoOrigi
     const name = extractName(props)
     for (const [ptIdx, lonLat] of pts.entries()) {
       const at = wgs84ToLocal(lonLat, origin)
-      if (tenant) houseTenant(buildings, { kind: tenant, at, ...(name ? { name } : {}) })
-      if (!kind) continue
+      const indoors = tenant && houseTenant(buildings, { kind: tenant, at, ...(name ? { name } : {}) })
+      if (!kind || (kind === 'newsstand' && indoors)) continue
       pois.push({
         id: pts.length === 1 ? rawId : `${rawId}-${ptIdx + 1}`,
         kind,

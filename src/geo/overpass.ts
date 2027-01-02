@@ -670,21 +670,31 @@ function shopKind(tags: Record<string, string>): string | undefined {
   return shop && shop !== 'no' ? shop : undefined
 }
 
+const lodgings = ['hotel', 'hostel', 'guest_house']
+
+function lodging(tags: Record<string, string>): string | undefined {
+  const tourism = tags.tourism?.trim().toLowerCase()
+  return tourism && lodgings.includes(tourism) ? tourism : undefined
+}
+
 function tenantKind(tags: Record<string, string>): string | undefined {
   const shop = shopKind(tags)
   if (shop) return shop
   const amenity = tags.amenity?.trim().toLowerCase()
-  return amenity && amenities.includes(amenity) ? amenity : undefined
+  return amenity && amenities.includes(amenity) ? amenity : lodging(tags)
 }
 
 function extractBuildingUse(tags: Record<string, string>, shop?: string): string | undefined {
   const building = tags.building?.trim().toLowerCase()
   if (hasFuel(tags)) return 'fuel'
   if (building === 'roof' || building === 'carport') return building
+  if (building === 'kiosk' && shop === 'newsagent') return building
   // Keep the two existing use values. A more specific shop front changes neither roofs nor shells.
   if (shop) return shop === 'supermarket' ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
   if (amenity && amenity !== 'no') return amenity
+  const stay = lodging(tags)
+  if (stay) return stay
   const office = tags.office?.trim().toLowerCase()
   if (office && office !== 'no') return 'office'
   // A separate building tagged building=fuel can be the shop beside the pumps.
@@ -1182,7 +1192,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   const projectLine = (coords: readonly GeoLonLat[]): P2[] => coords.map((pt) => wgs84ToLocal(pt, origin))
 
   const buildings: GeoBuilding[] = []
-  const tenants: GeoTenant[] = []
+  const tenants = new Map<string, GeoTenant>()
   const grounds: Grounds[] = []
   const fuel: FuelSite[] = []
   const pendingParts: PendingPart[] = []
@@ -1430,7 +1440,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       const kind = station ? undefined : tenantKind(el.tags)
       if (kind && includesGround(el.tags.level)) {
         const name = el.tags.name?.trim()
-        tenants.push({ kind, at: wgs84ToLocal([el.lon, el.lat], origin), ...(name ? { name } : {}) })
+        tenants.set(`node-${el.id}`, { kind, at: wgs84ToLocal([el.lon, el.lat], origin), ...(name ? { name } : {}) })
       }
       if (el.tags.natural?.trim().toLowerCase() === 'tree') {
         const [x, y] = wgs84ToLocal([el.lon, el.lat], origin)
@@ -1647,7 +1657,10 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   }
 
   applyGrounds(buildings, grounds, ways)
-  for (const tenant of tenants) houseTenant(buildings, tenant)
+  const indoors = new Set<string>()
+  for (const [id, tenant] of tenants) {
+    if (houseTenant(buildings, tenant) && tenant.kind === 'kiosk') indoors.add(id)
+  }
   fuelStations(buildings, fuel)
 
   if (coastlinePoints.length) {
@@ -1658,7 +1671,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       ? waterWords
       : undefined
 
-  const pois = deduplicatePois(rawPois)
+  const pois = deduplicatePois(rawPois.filter(({ poi }) => poi.kind !== 'newsstand' || !indoors.has(poi.id)))
 
   return {
     origin,
@@ -1706,6 +1719,7 @@ export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {})
     lines.push(`  relation["building:part"]${box};`)
     lines.push(`  wr["amenity"~"^(${groundUses.join('|')})$"][!"building"]${box};`)
     lines.push(`  nwr["amenity"="fuel"]${box};`)
+    lines.push(`  node["tourism"~"^(${lodgings.join('|')})$"]${box};`)
     lines.push(`  node["shop"]${box};`)
     lines.push(`  node["amenity"~"^(${amenities.join('|')})$"]${box};`)
   }

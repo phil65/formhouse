@@ -126,6 +126,9 @@ of classroom windows and a sheltered entrance. `openings: false` leaves out the 
 
 `restaurant`, `cafe`, `pub`, `bar` and `fast_food` each have a front, by the kind of a tenant or the `shop` or `use` of a whole building. Upper storeys stay as they are.
 
+`hotel`, `hostel` and `guest_house` (`tourism` in OpenStreetMap, on a building or as a point in one) have a canopy and, as whole buildings, a sign down the wall. A `bank` has a cash machine. A `kiosk` takes 2.4 to 4 m with a counter to the
+street; one inside a building gets no second stand outside, and a small building of its own (5 to 20 m²) is a hut of one storey.
+
 **Signs.** A shop without a front of its own hangs out a sign with a solid icon for its kind (the tenant's `kind`, the building's `shop`): scissors, glasses, a book, always a lit green cross for a pharmacy. The 26 icons are from
 [Maki](https://github.com/mapbox/maki) (CC0), turned into outlines by `bun scripts/shop-icons.ts`. A kind without an icon that fits has no sign.
 

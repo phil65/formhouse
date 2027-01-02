@@ -6,6 +6,7 @@ import { PLINTH, SLAB } from '../house/schema.js'
 import { buildCanopy, isCanopy } from './canopy.js'
 import { faceWall, frontOf } from './facade.js'
 import type { Front } from './fronts/front.js'
+import { kioskHut } from './fronts/kiosk.js'
 import { byWall } from './fronts/tenants.js'
 import {
   classifyBuildingUse,
@@ -1237,6 +1238,7 @@ function dominantPartRoofSurface(accepted: readonly ResolvedPart[]): Surface | u
 /** Convert a single normalized GeoBuilding into an ImportedHouse. Returns undefined if the footprint is degenerate. */
 export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): ImportedHouse | undefined {
   if (isCanopy(building)) return buildCanopy(building, ctx)
+  building = kioskHut(building)
   if (shouldBeShell(building, ctx.options)) {
     const shell = buildGeoShell(building, { index: ctx.index, ways: ctx.ways, options: ctx.options })
     if (shell) return shell
