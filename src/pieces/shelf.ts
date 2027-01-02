@@ -61,7 +61,7 @@ export const options: Options = {
   },
   things: {
     type: 'string',
-    enum: ['default', 'vase', 'books'],
+    enum: ['default', 'vase', 'books', 'jars', 'jug', 'globe'],
     default: 'default',
     means: 'piece',
     description: 'Piece, list or weights standing where no books are',
@@ -86,7 +86,7 @@ export const options = {
   wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of a few books, or all when covers is accent' },
   covers: { type: 'string', enum: ['mixed', 'accent'], default: 'mixed', description: 'Mixed book colours or shades around accent' },
-  things: { type: 'string', enum: ['default', 'vase', 'books'], default: 'default', means: 'piece', description: 'Piece, list or weights standing where no books are' },
+  things: { type: 'string', enum: ['default', 'vase', 'books', 'jars', 'jug', 'globe'], default: 'default', means: 'piece', description: 'Piece, list or weights standing where no books are' },
 } as const
 
 const DEEP = 0.3
@@ -167,7 +167,9 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
       const head = level(i + 1) - z - 0.005
       const y = set.back ? -0.007 : 0
       const deep = set.back ? 0.286 : 0.29
-      const slots = room >= 0.25 ? Math.max(1, Math.floor((room + gap) / 0.29)) : 0
+      const most = room >= 0.25 ? Math.max(1, Math.floor((room + gap) / 0.29)) : 0
+      // A spot less here and there has room for something wider.
+      const slots = most > 1 && dice.chance(\`wide \${id}\`, 0.5) ? most - 1 : most
       const slot = slots ? (room - (slots - 1) * gap) / slots : 0
       return [
         books,

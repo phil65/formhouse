@@ -81,7 +81,7 @@ import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
 import type { Meta } from '../meta.js'
 import { isStandard } from '../pieces/index.js'
-import type { Options, OptionSchema, OptionsSchema } from '../sandbox/options.js'
+import { AXES, type Options, type OptionSchema, type OptionsSchema } from '../sandbox/options.js'
 import { colorSettings, optionSchema, WOODS } from './colors.js'
 import { controlsOf } from './controls.js'
 import { modelProp } from './model.js'
@@ -732,6 +732,13 @@ function fitOptions(
     const scale = Math.min(1, W / size[0], D / size[1])
     targets.width = cw * scale
     targets.depth = cd * scale
+  }
+  // A piece with a single outer measure gets smaller as a whole by it.
+  const axes = controls.flatMap(({ axis }) => axis ?? [])
+  if (axes.length === 1) {
+    const share = Math.min(...AXES.map((axis, i) => (targets[axis] ?? natural[i]!) / natural[i]!))
+    for (const axis of AXES) delete targets[axis]
+    targets[axes[0]!] = natural[AXES.indexOf(axes[0]!)]! * share
   }
   const next: Record<string, number> = {}
   for (const [axis, target] of Object.entries(targets) as ['width' | 'depth' | 'height', number][]) {

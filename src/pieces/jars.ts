@@ -7,25 +7,26 @@ export const options: Options = {
     enum: ['preserves', 'potions', 'bottles'],
     default: 'preserves',
   },
+  width: {
+    type: 'number',
+    minimum: 0.12,
+    maximum: 3,
+    multipleOf: 0.01,
+    default: 0.85,
+    description: 'Of the row: below 0.2 a single one',
+  },
   count: {
     type: 'integer',
-    minimum: 1,
+    minimum: 2,
     maximum: 10,
     default: 5,
-    description: 'Vessels in each row',
+    description: 'Vessels in each row, as far as there is room',
   },
   rows: {
     type: 'integer',
     minimum: 1,
     maximum: 2,
     default: 1,
-  },
-  spacing: {
-    type: 'number',
-    minimum: 0.16,
-    maximum: 0.32,
-    default: 0.18,
-    description: 'Distance between centres',
   },
   labels: {
     type: 'boolean',
@@ -48,9 +49,9 @@ export const meta = {
 
 export const options = {
   goods: { type: 'string', enum: ['preserves', 'potions', 'bottles'], default: 'preserves' },
-  count: { type: 'integer', minimum: 1, maximum: 10, default: 5, description: 'Vessels in each row' },
+  width: { type: 'number', minimum: 0.12, maximum: 3, multipleOf: 0.01, default: 0.85, description: 'Of the row: below 0.2 a single one' },
+  count: { type: 'integer', minimum: 2, maximum: 10, default: 5, description: 'Vessels in each row, as far as there is room' },
   rows: { type: 'integer', minimum: 1, maximum: 2, default: 1 },
-  spacing: { type: 'number', minimum: 0.16, maximum: 0.32, default: 0.18, description: 'Distance between centres' },
   labels: { type: 'boolean', default: true },
   accent: { type: 'string', format: 'color', default: '#cf8a3c' },
 } as const
@@ -63,17 +64,22 @@ const profiles: Record<string, P2[]> = {
 }
 
 export default function jars(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { count, rows, goods, accent } = set
+  const { width, rows, goods, accent } = set
   const jam = goods === 'preserves', potion = goods === 'potions'
+  const usual = jam ? 0.13 : potion ? 0.148 : 0.092
+  const count = width < 0.2 ? 1 : Math.max(2, Math.min(set.count, Math.floor(width / (usual + 0.01))))
+  const widest = count === 1 ? width : Math.min(usual, width / 2 - 0.005)
+  const spacing = count === 1 ? 0 : (width - widest) / (count - 1)
   const palette = jam ? ['#943c38', '#8d5433', '#75803e', '#73364c'] :
     potion ? ['#5dd4ce', '#a186db', '#ee93b2', '#72acd7'] : ['#415d4b', '#845234', '#707945', '#3c5057']
   return {
     name: jam ? 'Preserve jars' : potion ? 'Potion flasks' : 'Bottles',
     parts: Array.from({ length: count * rows }, (_, i) => {
-      const x = (i % count - (count - 1) / 2) * set.spacing
+      const x = (i % count - (count - 1) / 2) * spacing
       const y = (Math.floor(i / count) - (rows - 1) / 2) * 0.17
-      const w = (jam ? 0.13 : potion ? 0.148 : 0.092) * dice.between('width ' + i, 0.84, 1)
-      const h = (jam ? 0.22 : potion ? 0.263 : 0.303) * dice.between('height ' + i, 0.71, 1)
+      const isEnd = i % count === 0 || i % count === count - 1
+      const w = widest * dice.between('width ' + i, isEnd ? 0.95 : 0.84, 1)
+      const h = (jam ? 0.22 : potion ? 0.263 : 0.303) * dice.between('height ' + i, 0.71, 1) * Math.min(1, widest / usual)
       const color = i % 4 === dice.whole('accent', 0, Math.min(3, count - 1)) ? accent : dice.pick('color ' + i, palette)
       const neck = w * (jam ? 0.95 : potion ? 0.32 : 0.29)
       return [

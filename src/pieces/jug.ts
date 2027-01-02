@@ -2,6 +2,14 @@
 import type { Options } from '../sandbox/options.js'
 
 export const options: Options = {
+  height: {
+    type: 'number',
+    minimum: 0.12,
+    maximum: 0.45,
+    multipleOf: 0.01,
+    default: 0.27,
+    description: 'Of the jug; the cups go with it',
+  },
   cups: {
     type: 'boolean',
     default: true,
@@ -28,6 +36,7 @@ export const meta = {
 } as const
 
 export const options = {
+  height: { type: 'number', minimum: 0.12, maximum: 0.45, multipleOf: 0.01, default: 0.27, description: 'Of the jug; the cups go with it' },
   cups: { type: 'boolean', default: true },
   accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
@@ -35,6 +44,7 @@ export const options = {
 
 export default function jug(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const glaze = \`ceramic:\${set.accent}\`
+  const k = set.height / 0.27
   return {
     name: 'Jug',
     parts: [
@@ -52,17 +62,17 @@ export default function jug(_: Where, dice: Dice, set: OptionsOf<typeof options>
           [0.5, 1],
           [0.4, 0.84],
         ],
-        size: [0.18, 0.18, 0.27],
+        size: [0.18 * k, 0.18 * k, set.height],
         surface: glaze,
       }),
       part('handle', {
         shape: 'tube',
         path: [
-          [0.04, 0, 0.235],
-          [0.13, 0, 0.22],
-          [0.09, 0, 0.108],
+          [0.04 * k, 0, 0.235 * k],
+          [0.13 * k, 0, 0.22 * k],
+          [0.09 * k, 0, 0.108 * k],
         ],
-        thick: 0.018,
+        thick: 0.018 * k,
         surface: glaze,
       }),
       set.cups &&
@@ -75,8 +85,8 @@ export default function jug(_: Where, dice: Dice, set: OptionsOf<typeof options>
               [0.92, 1],
               [0.75, 0.15],
             ],
-            at: [side * dice.between('place ' + side, 0.15, 0.21), side * 0.12, 0],
-            size: [0.1, 0.1, 0.11],
+            at: [side * dice.between('place ' + side, 0.15, 0.21) * k, side * 0.12 * k, 0],
+            size: [0.1 * k, 0.1 * k, 0.11 * k],
             surface: \`metal:\${set.metal}\`,
           }),
         ),

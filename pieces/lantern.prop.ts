@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  height: { type: 'number', minimum: 0.34, maximum: 0.86, default: 0.55 },
+  height: { type: 'number', minimum: 0.2, maximum: 0.86, default: 0.55 },
   candle: { type: 'number', minimum: 0.16, maximum: 0.39, default: 0.31, description: 'Wax as a share of the lantern height' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', means: 'color' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Wax' },

@@ -2,12 +2,12 @@
 import type { Options } from '../sandbox/options.js'
 
 export const options: Options = {
-  diameter: {
+  width: {
     type: 'number',
-    minimum: 0.24,
-    maximum: 1.5,
-    multipleOf: 0.02,
-    default: 0.4,
+    minimum: 0.18,
+    maximum: 2,
+    multipleOf: 0.01,
+    default: 0.46,
   },
   stand: {
     type: 'string',
@@ -53,7 +53,7 @@ export const meta = {
 } as const
 
 export const options = {
-  diameter: { type: 'number', minimum: 0.24, maximum: 1.5, multipleOf: 0.02, default: 0.4 },
+  width: { type: 'number', minimum: 0.18, maximum: 2, multipleOf: 0.01, default: 0.46 },
   stand: { type: 'string', enum: ['table','floor'], default: 'table' },
   longitude: { type: 'integer', minimum: -180, maximum: 179, default: 5, description: 'Longitude facing the front' },
   ocean: { type: 'string', means: 'color', format: 'color', default: '#497e94' },
@@ -78,11 +78,13 @@ const MAP = {
 }
 
 export default function globe(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { diameter: d, longitude, ocean, land } = set
+  const { longitude, ocean, land } = set
   const wood = 'wood:' + set.wood, metal = 'metal:' + set.metal
   const floor = set.stand === 'floor'
+  const d = set.width / (floor ? 1.359 : 1.16)
   const h = floor ? 0.57 : d*0.34, z = h+0.58*d
   const rad = Math.PI/180
+  const line = Math.max(0.001, 0.0044*d), coastThick = Math.max(0.001, 0.006*d)
   const coast = ([lat,west,east]: number[]) => Array.from({ length: 15 }, (_,i): P3 => {
     const a = (west!+(east!-west!)*i/14-longitude)*rad
     const radius = d*0.502*Math.cos(lat!*rad)
@@ -96,14 +98,14 @@ export default function globe(_: Where, _dice: Dice, set: OptionsOf<typeof optio
       part('meridian', { shape: 'ring', size: [1.16*d,0.037*d,1.16*d], at: [0,0,h], thick: 0.03*d, surface: metal }),
       part('sea', { shape: 'sphere', size: [d,d,d], at: [0,0,z-0.5*d], surface: ocean }),
       group('earth', { at: [0,0,z], rotate: [0,23.4,0], parts: [
-        part('longitude', { shape: 'ring', size: [1.006*d,0.0044*d,1.006*d], at: [0,0,-0.503*d],
+        part('longitude', { shape: 'ring', size: [1.006*d,line,1.006*d], at: [0,0,-0.503*d],
           repeat: { count: 6, around: 'z', angle: 150 }, surface: '#c4b38c' }),
         [-60,-30,0,30,60].map(lat => {
           const width = 1.006*d*Math.cos(lat*rad)
-          return part('latitude '+lat, { shape: 'ring', size: [width,width,0.0044*d],
+          return part('latitude '+lat, { shape: 'ring', size: [width,width,line],
             at: [0,0,d*(0.502*Math.sin(lat*rad)-0.0022)], surface: '#c4b38c' })
         }),
-        Object.entries(MAP).map(([name,edges]) => part(name, { shape: 'sheet', lines: edges.map(coast), thick: d*0.006, surface: land })),
+        Object.entries(MAP).map(([name,edges]) => part(name, { shape: 'sheet', lines: edges.map(coast), thick: coastThick, surface: land })),
         [-1,1].map(side => part('axle '+side, { shape: 'tube', thick: d*0.031, surface: 'brass',
           path: [[0,0,0.499*d*side],[0,0,0.59*d*side]] })),
       ] }),

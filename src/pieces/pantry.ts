@@ -115,7 +115,10 @@ export default function pantry(_: Where, dice: Dice, set: OptionsOf<typeof optio
             part(id + ' stop', { shape: 'box', size: [clear, 0.016, 0.062], at: [x, 0.166, z + 0.028], surface: wood }),
             set.bins && !i ? bin(id, x, z + 0.028) : count > 0 && put('row-' + b + '-' + i, {
               from: 'jars', at: [x, -0.052, z + 0.028],
-              options: { count, goods, accent, spacing: clear / capacity, labels: goods !== 'potions' },
+              options: {
+                goods, accent, labels: goods !== 'potions',
+                ...(count > 1 ? { count, width: Number(((count - 1) * clear / capacity + 0.15).toFixed(2)) } : { width: 0.13 }),
+              },
             }),
           ]
         })

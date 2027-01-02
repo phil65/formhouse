@@ -360,18 +360,18 @@ describe('put() with within: [width, depth, height]', () => {
     expect(turnedFit.problems).toEqual([])
     expect(turnedFit.parts!.find((p) => p.name === 'item.block')!.size).toEqual([0.25, 0.15, 0.45])
 
-    // Globe on a standard shelf: too tall and deep, omitted with warning in fillProps/checkHouse.
-    const h = withThing({ id: 's', from: 'shelf', options: { full: 0, things: 'globe' } })
+    // Scales on a standard shelf: too tall and deep, omitted with warning in fillProps/checkHouse.
+    const h = withThing({ id: 's', from: 'shelf', options: { full: 0, things: 'scales' } })
     const res = await fillProps(h, {})
-    expect(res.problems.some((p) => p.severity === 'warning' && p.message.includes('globe is'))).toBe(true)
-    expect(res.house.objects[0]!.parts!.some((p) => p.name?.includes('.sea'))).toBe(false)
+    expect(res.problems.some((p) => p.severity === 'warning' && p.message.includes('scales is'))).toBe(true)
+    expect(res.house.objects[0]!.parts!.some((p) => p.name?.startsWith('thing '))).toBe(false)
   })
 })
 
 describe('shelf, wallshelf and plinth with piece options', () => {
   test('keep exact default hashes', async () => {
     const expected = {
-      shelf: '593a94d21ba28633',
+      shelf: '9a4a3c3ce63ba28c',
       wallshelf: '4dc5ec7d0673f26a',
       plinth: '119d8f70667ba751',
     }
@@ -398,6 +398,15 @@ describe('shelf, wallshelf and plinth with piece options', () => {
     expect(half.problems).toEqual([])
     expect(half.parts!.some((p) => p.name?.startsWith('book '))).toBe(true)
     expect(half.parts!.some((p) => p.name?.endsWith('.vase'))).toBe(true)
+  })
+
+  test('things with a single outer measure get smaller as a whole, and every one of them stands on a shelf', async () => {
+    const { text } = (await standardPiece('shelf'))!
+    for (const things of ['jars', 'jug', 'globe', 'lantern', 'tablelamp']) {
+      const { parts, problems, size } = await checkProp(text, { seed: 3, options: { full: 0, things } })
+      expect([things, problems, size]).toEqual([things, [], [0.9, 0.3, 1.9]])
+      expect(parts!.some((p) => p.name?.startsWith('thing 5.1.'))).toBe(true)
+    }
   })
 
   test('wallshelf holds pieces and weights cleanly', async () => {
@@ -427,15 +436,15 @@ describe('review fixes: edge cases across looks, caching, freezing, groups, room
       id: 's',
       from: 'shelf',
       seed: 3,
-      options: { full: 0, width: 0.9, things: { vase: 2, globe: 1 } },
+      options: { full: 0, width: 0.9, things: { vase: 2, scales: 1 } },
     })
     const { house: frozen, problems } = await freezeHouse(house, {})
     expect(problems).toEqual([])
     const obj = frozen.objects[0]!
-    expect(obj.recipe!.values.things).toEqual({ vase: 2, globe: 1 })
+    expect(obj.recipe!.values.things).toEqual({ vase: 2, scales: 1 })
     const wider = await adjusted(obj, { width: 1.2 }, undefined)
     expect(wider).toBeDefined()
-    expect(wider!.recipe.values.things).toEqual({ vase: 2, globe: 1 })
+    expect(wider!.recipe.values.things).toEqual({ vase: 2, scales: 1 })
     expect(wider!.parts.some((p) => p.name?.endsWith('.vase'))).toBe(true)
   })
 
@@ -619,7 +628,7 @@ describe('review fixes: edge cases across looks, caching, freezing, groups, room
     const cabinet = `export default () => ({
       parts: [
         part('base', { shape: 'box', size: [1, 0.35, 0.04], surface: 'wood' }),
-        put('rack', { from: 'shelf', options: { full: 0, things: 'globe' }, at: [0, 0, 0.04] }),
+        put('rack', { from: 'shelf', options: { full: 0, things: 'scales' }, at: [0, 0, 0.04] }),
       ],
     })`
     const nested = await fillProps(withThing({ id: 'c', from: 'cabinet.prop.ts' }), { 'cabinet.prop.ts': cabinet })

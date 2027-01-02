@@ -5,6 +5,8 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - Pieces can hold any other piece through options marked `means: 'piece'` (taking a name, a list, or weights rolled per spot in `put()`, and keeping unrolled weights from a look) and `put(..., { within: [width, depth, height] })` (auto-sizing `axis` options to fit or omitting oversized items with a warning). `shelf` and `wallshelf` gain `things` for what stands where no books are, and `plinth`'s `form` now accepts any fitting piece under its optional glass case, while all defaults stay identical.
+- Jars, a jug, a globe, lanterns and table lamps fit on a shelf: `put(…, { within })` makes a piece with a single outer measure smaller as a whole, and boards have spots of different widths. `jars` have a `width` instead of `spacing`, the `globe` a `width` instead of `diameter`, the `jug` a `height`.
+- A `vase` has one of five shapes, and a glaze of its own where no `accent` is set.
 
 ## [0.45.0] - 2027-01-02
 
