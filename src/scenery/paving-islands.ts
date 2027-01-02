@@ -60,14 +60,14 @@ function outer(borders: Border[], cuts: Cuts) {
 }
 
 const key = ([x, y]: P2) => Math.round(x * 10000) + ',' + Math.round(y * 10000)
-function startsOf(borders: Border[], margin: number) {
-  const cells = new Map<number, Border[]>()
-  for (const edge of borders) {
-    const [x, y] = edge.a
+function byCell<T>(items: T[], point: (item: T) => P2, margin: number) {
+  const cells = new Map<number, T[]>()
+  for (const item of items) {
+    const [x, y] = point(item)
     visitCells([x - margin, y - margin, x + margin, y + margin], (id) => {
       const list = cells.get(id)
-      if (list) list.push(edge)
-      else cells.set(id, [edge])
+      if (list) list.push(item)
+      else cells.set(id, [item])
     })
   }
   return cells
@@ -75,7 +75,11 @@ function startsOf(borders: Border[], margin: number) {
 
 /** A corner can land in the middle of a long edge. Both circuits then turn at that point. */
 function* splitAtCorners(borders: Border[]) {
-  const cells = startsOf(borders, 0)
+  // A wall may end against the middle of a strip with no edge starting at the contact.
+  const corners = borders.map((edge) => edge.a)
+  const starts = new Set(corners.map(key))
+  for (const { b } of borders) if (!starts.has(key(b))) corners.push(b)
+  const cells = byCell(corners, (p) => p, 0)
   for (const edge of borders) {
     const { a, b } = edge
     const dx = b[0] - a[0],
@@ -85,7 +89,7 @@ function* splitAtCorners(borders: Border[]) {
     const [w, s, e, n] = bounds([a, b])
     const stops: { p: P2; t: number }[] = []
     visitCells([w - 1e-5, s - 1e-5, e + 1e-5, n + 1e-5], (id) => {
-      for (const { a: p } of cells.get(id) ?? []) {
+      for (const p of cells.get(id) ?? []) {
         if (Math.abs(cross2(a, b, p)) > length * 1e-5) continue
         const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length
         if (t > 1e-5 && t < length - 1e-5) stops.push({ p, t })
@@ -111,7 +115,7 @@ function* loops(borders: Border[]) {
   // At a clipped tip the two ends can round to different keys. Search just its cell.
   let cells: Map<number, Border[]> | undefined
   function closeTo(p: P2) {
-    cells ??= startsOf(borders, 0.001)
+    cells ??= byCell(borders, (edge) => edge.a, 0.001)
     return (cells.get(cellAt(p)) ?? []).filter((e) => reach(p[0] - e.a[0], p[1] - e.a[1]) < 0.001)
   }
   const seen = new Set<Border>()

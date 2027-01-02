@@ -400,3 +400,16 @@ test('the ray behind a narrow house follows the turning normals of the road', ()
   expect(at(g, x(24), 24)).toBeUndefined()
   expect(at(g, x(24) + 0.7, 24)?.is).toBe('walk')
 })
+
+test('a wall ending halfway along a longer edge closes the island', () => {
+  const g = place([])
+  const paving = g.paving!
+  const borders: Border[] = [
+    { a: [0, -1], b: [0, 4], square: 'market' },
+    { a: [0, 4], b: [4, 4], square: 'market' },
+    { a: [4, 4], b: [4, 0], square: 'market' },
+    { a: [4, 0], b: [0, 0] },
+  ]
+  fillIslands(g, paving, new Cuts(), borders, (piece) => paving.pieces.push(piece))
+  expect(paving.pieces.map((p) => area(p.outline))).toEqual([16])
+})
