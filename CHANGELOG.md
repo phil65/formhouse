@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `kitchenrun` fits either or both returns, a matching island, a window and tall appliances. Choose the fronts and worktop and where to cook and wash. The old corner now has sliding blind cupboards and mitred tops. Straight runs and islands keep their previous parts. Piece files can declare up to 18 options.
+
 ## [0.43.0] - 2027-01-02
 
 - **For hosts**: a house material may name a pattern (`from`) instead of a picture, so its `image` can be missing. Fill the house first (`fillProps`), or write the drawings into it with `freezeHouse`. Older releases refuse houses with such a material and parts with a number as `glow`.

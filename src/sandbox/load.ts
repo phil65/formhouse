@@ -12,8 +12,8 @@ export async function readProgram(
   const generator = generatorOf(text, { ...settings, trusted: isOurs(text) })
   limits.signal?.throwIfAborted()
   const found = await generator.constants(names, limits)
-  function readOptions() {
-    const { options, wrong } = optionsIn(found.options)
+  function readOptions(piece = false) {
+    const { options, wrong } = optionsIn(found.options, piece)
     return { options, wrong: wrong.map(({ message, name }) => ({ message, line: generator.lineOf('options', name) })) }
   }
   return { generator, found, readOptions }
