@@ -42,7 +42,7 @@ export const options = {
 
 // Early and late wood, pairs of rings, strength of the pores, waves along the grain, depth in millimetres.
 const timber = {
-  oak: ['#dcb580', '#81552d', 5, 0.65, 3, 0.62],
+  oak: ['#d3ab77', '#8f6537', 5, 0.4, 2, 0.4],
   walnut: ['#956643', '#392116', 4, 0.48, 3, 0.36],
   pine: ['#f2d69a', '#b57737', 7, 0.19, 2, 0.37],
   birch: ['#f4e3bf', '#c3a071', 2, 0.29, 4, 0.23],
@@ -79,7 +79,7 @@ export default function wood(_where: unknown, dice: Dice, set: OptionsOf<typeof 
       -0.55,
       0.53,
       \`<feFuncA type="table" tableValues="\${steps}"/>\`,
-    ) + layer('pores', set.kind === 'beech' ? '.037 .25' : '.0078125 .32', 3, -1.23, pores)
+    ) + layer('pores', { beech: '.037 .25', oak: '.015625 .55' }[set.kind as string] ?? '.0078125 .32', 3, -1.23, pores)
   const draw = (
     base: string,
     ink: string,

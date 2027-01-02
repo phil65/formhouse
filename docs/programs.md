@@ -114,6 +114,9 @@ For relief, return `relief: { svg, depth }` alongside the color drawing. Give bo
 coordinates. Black is low and white is high, with `depth` metres between them, greater than zero and at most one.
 Both drawings pass the same checks as inline SVG. The renderer takes slopes across the edges of the repeat.
 
+`freezeHouse` puts the finished drawings in the place of the names, as `{ image, size, roughness, relief }`, so the house
+can be packed into a parcel.
+
 `patternOptions(text)` reads the options and metadata. `checkPattern(text, { options, seed })` gives the
 material and any problems. `standardPattern('wood')` gives its source and options.
 `findInStock(STOCK, { level: 'pattern' })` lists the patterns.

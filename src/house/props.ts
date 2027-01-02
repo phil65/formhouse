@@ -63,17 +63,13 @@ export type NamedProp = Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' |
   Partial<Pick<HouseObject, 'id' | 'position'>>
 /** Finds what a thing of a house is; undefined when that is not known (yet). */
 export interface FindProp {
-  pattern?: (name: string, source: PatternMaterial) => { material?: DrawnPattern; problems: PropFault[] } | undefined
+  pattern?: (name: string, source: PatternMaterial) => { material?: PhotoMaterial; problems: PropFault[] } | undefined
   (object: NamedProp): Prop | undefined
   /** What the file of a room made of it; when it has changed since, what it made the last time. */
   room?: FindRoom
 }
 
-/** Both images are checked SVG data URLs. Only a filled house has the height map. */
-export interface DrawnPattern extends PhotoMaterial {
-  relief?: { image: string; depth: number }
-}
-
+/** What patterns have drawn: it belongs to no written house. */
 const drawn = new WeakSet<object>()
 
 declare const FILLED: unique symbol
@@ -82,7 +78,6 @@ declare const FILLED: unique symbol
  * checks one takes the house that was written, and refuses this one.
  */
 export interface FilledHouse extends House {
-  materials: Record<string, DrawnPattern | PatternMaterial>
   readonly [FILLED]: true
 }
 /** Any house but a filled one. */

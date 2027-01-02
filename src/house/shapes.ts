@@ -424,7 +424,18 @@ export const SHAPES = {
   },
   zone: { id, name: text, note: remark, outline, surface, elevation: optional(number(0, 5)) },
   patternMaterial: { from: text, options: optional(options), seed: optional(seed) },
-  material: { image: text, size: numbers('width, height', 0.01, 100), roughness: optional(number(0, 1, '')) },
+  material: {
+    image: text,
+    size: numbers('width, height', 0.01, 100),
+    roughness: optional(number(0, 1, '')),
+    relief: optional(
+      small(
+        { image: text, depth: number(0.00001, 1) },
+        ['image', 'depth'],
+        '{image: inline SVG, depth: metres up to 1}',
+      ),
+    ),
+  },
   floor: {
     id,
     name: text,

@@ -247,6 +247,10 @@ export function fieldFaults(value: unknown): Fault[] {
       const image = isRecord(item) && typeof item.image === 'string' ? item.image : ''
       const problem = isPattern(image) ? patternProblem(image) : undefined
       if (problem) say(`material "${name}"`, problem, item, 'image')
+      const relief = isRecord(item) && isRecord(item.relief) ? item.relief.image : undefined
+      const flaw =
+        typeof relief !== 'string' ? undefined : isPattern(relief) ? patternProblem(relief) : 'must be inline SVG'
+      if (flaw) say(`material "${name}"`, `relief: ${flaw}`, item, 'relief')
       if (surface(name) || name.includes(':'))
         say(`material "${name}"`, 'its name must be letters, digits and "-"', value.materials, name)
     }

@@ -235,16 +235,7 @@ export { isModel, type ModelFacts, readModel } from './house/model.js'
 export { type Fit, fitUnderlay, underlaySize } from './house/underlay.js'
 
 // Pieces in files of their own
-export type {
-  DrawnPattern,
-  FilledHouse,
-  FindProp,
-  NamedProp,
-  Prop,
-  PropFault,
-  Props,
-  WrittenHouse,
-} from './house/props.js'
+export type { FilledHouse, FindProp, NamedProp, Prop, PropFault, Props, WrittenHouse } from './house/props.js'
 export {
   checkPattern,
   type PatternCheck,

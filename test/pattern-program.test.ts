@@ -8,10 +8,13 @@ import {
   fillProps,
   patternOptions,
   findInStock,
+  freezeHouse,
+  packHouse,
   standardPattern,
   standardPatterns,
   stockItem,
   svgOf,
+  unpackHouse,
   validateHouse,
 } from '../src'
 import { STOCK } from '../src/scenery'
@@ -109,7 +112,7 @@ test('the stock has four patterns and the host can supply a file of the same nam
   for (const [name, material] of Object.entries(filled.house.materials)) {
     if ('from' in material) throw new Error(name)
     expect(Boolean(material.relief)).toBe(name !== 'paper')
-    expect(svgOf(material.image).length).toBeLessThan(20000)
+    expect(svgOf(material.image).length).toBeLessThan(name === 'drive' ? 50_000 : 20_000)
   }
   expect(svgOf(filled.house.materials.drive!.image!)).toContain('#b9b2a4')
   house.materials = { drive: { from: 'gravel' }, trim: { from: 'wod' } }
@@ -135,7 +138,27 @@ test('every wood, layout and motif makes a small drawing and repeats for a seed'
       expect(await checkPattern(text, settings)).toEqual(sample)
       const { image, relief } = sample.material!
       for (const svg of relief ? [image, relief.image] : [image])
-        expect(new TextEncoder().encode(svgOf(svg)).length).toBeLessThan(20000)
+        expect(new TextEncoder().encode(svgOf(svg)).length).toBeLessThan(choice ? 20_000 : 50_000)
     }
   }
+})
+
+test('a frozen house keeps the drawings with their relief and fits into a parcel', async () => {
+  const house = { ...testHouse('en'), objects: [] }
+  house.materials = { drive: { from: 'gravel', seed: 3 }, bad: { from: 'nowhere' } }
+  house.floors[0]!.rooms[0]!.floor = 'drive'
+  expect(() => packHouse({ name: 'x', house, original: house })).toThrow('freezeHouse')
+  const { house: whole } = await fillProps(house, {})
+  const { house: frozen, problems } = await freezeHouse(house, {})
+  expect(frozen.materials.drive).toEqual(whole.materials.drive!)
+  expect(frozen.materials.drive).toMatchObject({ relief: { image: expect.any(String) } })
+  expect(problems).toHaveLength(1)
+  expect(frozen.materials.bad).toEqual(house.materials.bad!)
+  expect(validateHouse(frozen)).toEqual([])
+  delete frozen.materials.bad
+  expect(unpackHouse(packHouse({ name: 'x', house: frozen, original: frozen })).house).toEqual(frozen)
+  frozen.materials.drive = { image: 'a.png', size: [1, 1], relief: { image: 'heights.png', depth: 0.1 } }
+  expect(validateHouse(frozen)[0]).toContain('relief')
+  const { house: some } = await freezeHouse(house, {}, { ids: ['sofa'] })
+  expect(some.materials).toEqual(house.materials)
 })

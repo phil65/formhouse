@@ -1,8 +1,8 @@
 import type { RunOptions } from 'madmanscript'
 import { chance, optionFaults, valuesOf } from 'madmanscript/options'
 import { patternImage } from '../house/pattern.js'
-import type { DrawnPattern, PropFault } from '../house/props.js'
-import type { PatternMaterial, P2 } from '../house/schema.js'
+import type { PropFault } from '../house/props.js'
+import type { PatternMaterial, PhotoMaterial, P2 } from '../house/schema.js'
 import { isRecord, SHAPES } from '../house/shapes.js'
 import { error, faultOf, readProp } from './read.js'
 
@@ -14,7 +14,7 @@ export const patternProgramOf = (text: string, limits: RunOptions) =>
 export type PatternProgram = Awaited<ReturnType<typeof patternProgramOf>>
 
 export interface PatternCheck {
-  material?: DrawnPattern
+  material?: PhotoMaterial
   problems: PropFault[]
 }
 
@@ -49,12 +49,12 @@ function picture(svg: unknown, field: string): string {
   }
 }
 
-function checked(value: unknown): DrawnPattern {
+function checked(value: unknown): PhotoMaterial {
   if (!isRecord(value)) throw new Error('Give back { svg, size: [width, height] }')
   const { size, roughness, relief } = value
   const wrong = SHAPES.material.size(size)
   if (wrong) throw new Error(`size must be ${wrong}`)
-  const material: DrawnPattern = { image: picture(value.svg, 'svg'), size: size as P2 }
+  const material: PhotoMaterial = { image: picture(value.svg, 'svg'), size: size as P2 }
   if (roughness !== undefined) {
     if (SHAPES.material.roughness.optional(roughness)) throw new Error('roughness must be a number from 0 to 1')
     material.roughness = roughness as number

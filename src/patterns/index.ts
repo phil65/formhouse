@@ -11,7 +11,7 @@ interface Standard {
 export const STANDARD_PATTERN: Record<string, Standard> = {
   gravel: {
     meta: {
-      about: 'Crushed stone with chips of different sizes packed in fine grit for a path or drive',
+      about: 'Loose pebbles, each of its own size and shade, for a path, a drive or a bed',
       roles: ['gravel'],
       tags: ['stone', 'garden'],
     },

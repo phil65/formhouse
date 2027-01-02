@@ -727,7 +727,8 @@ const settledIn = (house: WrittenHouse, of: FindProp, isMeant: (room: Room) => b
 /**
  * The house with what its props are now in the place of their names, so that no other file and no later release changes
  * them: for a finished film, for somebody else, or to change one of them by hand (`ids`). They keep their sliders, their
- * seed, their look and their changes. What `problems` is about still names its file.
+ * seed, their look and their changes. Patterns become drawings, unless only some `ids` are meant. What `problems` is about
+ * still names its file.
  */
 export async function freezeHouse(
   house: WrittenHouse,
@@ -738,7 +739,8 @@ export async function freezeHouse(
   const textOf = reader(files, read)
   const isMeant = ({ id }: { id: string }) => !ids || ids.includes(id)
   const hasRooms = house.floors.some(({ rooms }) => rooms.some((room) => isFurnished(room) && isMeant(room)))
-  const ran = hasRooms ? await runHouse(house, files, { ...options, textOf }) : undefined
+  const hasPatterns = !ids && Object.values(house.materials).some((one) => 'from' in one)
+  const ran = hasRooms || hasPatterns ? await runHouse(house, files, { ...options, textOf }) : undefined
   const own = ran ? settledIn(house, ran, isMeant) : { house, problems: [] }
   const written = new Set(house.objects)
   // With all that is in a room that is meant.
@@ -784,8 +786,18 @@ export async function freezeHouse(
       },
     }
   })
-  const faults = propFaults(house, (object) => (meant.includes(object as HouseObject) ? of(object) : undefined))
-  const next = { ...own.house, objects }
+  const pattern = ids ? undefined : ran?.pattern
+  const materials = Object.fromEntries(
+    Object.entries(own.house.materials).map(([name, source]) => {
+      const made = 'from' in source ? pattern?.(name, source)?.material : undefined
+      return [name, made ? structuredClone(made) : source]
+    }),
+  )
+  const faults = propFaults(
+    house,
+    Object.assign((object: NamedProp) => (meant.includes(object as HouseObject) ? of(object) : undefined), { pattern }),
+  )
+  const next = { ...own.house, materials, objects }
   return {
     house: namesProps(next) ? next : withoutLooks(next),
     problems: [...problemsIn(house, faults, 'error'), ...own.problems],

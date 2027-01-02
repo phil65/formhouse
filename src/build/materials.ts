@@ -5,10 +5,9 @@
 import * as THREE from 'three'
 import { type FileContent, type Files, pictureIn } from '../house/files.js'
 import { isModel } from '../house/model.js'
-import type { DrawnPattern } from '../house/props.js'
 import { isAddress, isPattern } from '../house/pattern.js'
 import type { ModelError } from '../house/problem.js'
-import type { House, Part, Surface } from '../house/schema.js'
+import type { House, Part, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
 import { hasHoles, PictureMaterial } from './holes.js'
 import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
@@ -285,7 +284,7 @@ const photoColor = (surface: Surface, texture: THREE.Texture | undefined): THREE
   parseColor(splitSurface(surface).tint ?? '') ?? new THREE.Color(texture ? '#ffffff' : '#a9a9a9')
 
 interface Photo {
-  source: DrawnPattern
+  source: PhotoMaterial
   normalMap?: THREE.DataTexture
   /** Where its picture comes from; missing when the file is. */
   image: string | undefined
@@ -366,7 +365,7 @@ export class MaterialLibrary implements Materials {
     for (const name of new Set([...this.#photos.keys(), ...Object.keys(wanted)])) {
       const old = this.#photos.get(name)
       const source = wanted[name]
-      const next: DrawnPattern | undefined = source && !('from' in source) ? source : undefined
+      const next: PhotoMaterial | undefined = source && !('from' in source) ? source : undefined
       if (!old && !next) continue
       if (old && next && JSON.stringify(old.source) === JSON.stringify(next)) continue
       this.revision++
@@ -555,7 +554,7 @@ export class MaterialLibrary implements Materials {
       if ('from' in source) continue
       const image = this.#imageOf(source.image)
       if (image) wanted.add(image)
-      const { relief }: DrawnPattern = source
+      const { relief } = source
       if (relief && isPattern(relief.image)) wanted.add(relief.image)
     }
     const loading = [...wanted]
@@ -897,7 +896,7 @@ export class MaterialLibrary implements Materials {
     }
   }
 
-  #relief(name: string, photo: Photo, { image, depth }: NonNullable<DrawnPattern['relief']>): void {
+  #relief(name: string, photo: Photo, { image, depth }: NonNullable<PhotoMaterial['relief']>): void {
     const texture = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1)
     setUpTexture(texture, photo.source.size)
     texture.needsUpdate = true

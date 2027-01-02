@@ -57,11 +57,10 @@ export function packHouse({ name, picture, ...both }: Parcel): string {
   // What was tried and taken down again is nobody else's business.
   const [house, original] = [withoutUnused(both.house), withoutUnused(both.original)]
   for (const { materials } of [house, original])
-    for (const [name, { image }] of Object.entries(materials)) {
-      if (image === undefined)
-        throw new Error(
-          `material "${name}" names a pattern program. Keep it in a house file or supply an inline picture`,
-        )
+    for (const [name, source] of Object.entries(materials)) {
+      if ('from' in source)
+        throw new Error(`material "${name}" names the pattern "${source.from}": freezeHouse draws it into the house`)
+      const { image } = source
       if (!fits(image))
         throw new Error(
           `material "${name}": ${isPattern(image) ? patternProblem(image) : 'its picture is not in the house, or of a kind that no file takes: withPictures puts it there'}`,
