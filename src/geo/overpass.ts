@@ -688,6 +688,7 @@ function extractBuildingUse(tags: Record<string, string>, shop?: string): string
   const building = tags.building?.trim().toLowerCase()
   if (hasFuel(tags)) return 'fuel'
   if (building === 'roof' || building === 'carport') return building
+  if (building === 'kiosk' && shop === 'newsagent') return building
   // Keep the two existing use values. A more specific shop front changes neither roofs nor shells.
   if (shop) return shop === 'supermarket' ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
@@ -1191,7 +1192,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   const projectLine = (coords: readonly GeoLonLat[]): P2[] => coords.map((pt) => wgs84ToLocal(pt, origin))
 
   const buildings: GeoBuilding[] = []
-  const tenants: GeoTenant[] = []
+  const tenants = new Map<string, GeoTenant>()
   const grounds: Grounds[] = []
   const fuel: FuelSite[] = []
   const pendingParts: PendingPart[] = []
@@ -1439,7 +1440,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       const kind = station ? undefined : tenantKind(el.tags)
       if (kind && includesGround(el.tags.level)) {
         const name = el.tags.name?.trim()
-        tenants.push({ kind, at: wgs84ToLocal([el.lon, el.lat], origin), ...(name ? { name } : {}) })
+        tenants.set(`node-${el.id}`, { kind, at: wgs84ToLocal([el.lon, el.lat], origin), ...(name ? { name } : {}) })
       }
       if (el.tags.natural?.trim().toLowerCase() === 'tree') {
         const [x, y] = wgs84ToLocal([el.lon, el.lat], origin)
@@ -1656,7 +1657,10 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   }
 
   applyGrounds(buildings, grounds, ways)
-  for (const tenant of tenants) houseTenant(buildings, tenant)
+  const indoors = new Set<string>()
+  for (const [id, tenant] of tenants) {
+    if (houseTenant(buildings, tenant) && tenant.kind === 'kiosk') indoors.add(id)
+  }
   fuelStations(buildings, fuel)
 
   if (coastlinePoints.length) {
@@ -1667,7 +1671,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       ? waterWords
       : undefined
 
-  const pois = deduplicatePois(rawPois)
+  const pois = deduplicatePois(rawPois.filter(({ poi }) => poi.kind !== 'newsstand' || !indoors.has(poi.id)))
 
   return {
     origin,

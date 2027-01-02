@@ -31,7 +31,7 @@ export function mergedTenants(base: GeoBuilding, overlay: GeoBuilding): GeoTenan
 }
 
 /** A point belongs to the smallest enclosing building, even where outlines overlap. */
-export function houseTenant(buildings: GeoBuilding[], tenant: GeoTenant): void {
+export function houseTenant(buildings: GeoBuilding[], tenant: GeoTenant): boolean {
   let host: GeoBuilding | undefined
   let smallest = Infinity
   for (const building of buildings) {
@@ -43,8 +43,8 @@ export function houseTenant(buildings: GeoBuilding[], tenant: GeoTenant): void {
       smallest = area
     }
   }
-  if (host) {
-    host.tenants ??= []
-    host.tenants.push(tenant)
-  }
+  if (!host) return false
+  host.tenants ??= []
+  host.tenants.push(tenant)
+  return true
 }
