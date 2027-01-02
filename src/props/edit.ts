@@ -110,6 +110,7 @@ export async function editRunning(
 const heard = (house: House) =>
   JSON.stringify([
     house.look,
+    house.materials,
     house.floors.map((floor) => [
       floor.id,
       floor.height,

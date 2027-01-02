@@ -3,7 +3,7 @@
  * host. What runs them is only loaded when there is one to run.
  */
 import type { RunOptions, Signal } from 'madmanscript'
-import { chance, heard, optionFaults, schemaOf, taken, valuesOf } from 'madmanscript/options'
+import { chance, schemaOf, valuesOf } from 'madmanscript/options'
 import { partsSize } from '../house/catalog.js'
 import { changed, changedParts, gone, withoutGone } from '../house/changes.js'
 import {
@@ -75,6 +75,7 @@ import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
 import type { Meta } from '../meta.js'
 import type { Options, OptionsSchema } from '../sandbox/options.js'
+import { colorSettings, withColors } from './colors.js'
 import { controlsOf } from './controls.js'
 import { modelProp } from './model.js'
 import { onto } from './onto.js'
@@ -116,6 +117,7 @@ export interface PropsOptions {
 
 /** What a thing hears of where it stands. */
 export interface Around {
+  materials?: string[]
   high: number
   /** From the outside in, with its own. */
   looks: LookField[]
@@ -126,17 +128,20 @@ export interface Around {
 }
 export type Surroundings = (thing: NamedProp) => Around
 /** Of a house by itself. It has no seed: a list in its look always gives the same one. */
-export const aroundIn =
-  (house: Pick<House, 'floors' | 'look'>): Surroundings =>
-  (thing) => ({
+export const aroundIn = (house: Pick<House, 'floors' | 'look'> & Partial<Pick<House, 'materials'>>): Surroundings => {
+  const materials = Object.keys(house.materials ?? {})
+  return (thing) => ({
+    materials,
     high: house.floors.find(({ id }) => id === thing.floor)?.height ?? USUAL_HIGH,
     looks: looksOf(house, thing),
     roll: BY_ITSELF,
   })
+}
 
 type Values = NonNullable<HouseObject['options']>
 interface Asked extends Pick<Around, 'high' | 'looks' | 'roll'> {
   from: string
+  materials: string[]
   options: Values
   /** Meant for another file: only those that fit this one count. */
   wishes: Values
@@ -172,10 +177,10 @@ function keepRead(text: string, program: PropProgram): void {
 }
 
 /** The same for the same file and options, in whatever order those are. */
-const keyOf = ({ from, options, wishes, high, looks, roll, changes }: Asked) => {
+const keyOf = ({ from, options, wishes, high, looks, roll, changes, materials }: Asked) => {
   const sorted = (values: Values) => Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1))
   const more = looks.length || Object.keys(changes).length ? [looks, roll, changes] : []
-  return JSON.stringify([from, high, sorted(options), sorted(wishes), ...more])
+  return JSON.stringify([from, high, sorted(options), sorted(wishes), materials, ...more])
 }
 /** Those without dice are the same with every seed. */
 const findIn = (made: Made | undefined, asked: Asked) =>
@@ -266,11 +271,12 @@ export async function runProps(
   const made: Made = new Map(more && known.get(more))
   const asked = (thing: NamedProp): Asked => {
     const { from = '', options, seed, id = '', changes } = thing
-    const { high, looks, roll, seed: outer } = around(thing)
+    const { high, looks, roll, materials = [], seed: outer } = around(thing)
     return {
       from,
       options: options ?? {},
       wishes: {},
+      materials,
       seed: seed ?? (outer === undefined ? id : `${outer}/${id}`),
       high,
       looks,
@@ -344,20 +350,21 @@ export async function runProps(
       programs.set(text, program)
       if (!Array.isArray(program)) keepRead(text, program)
       if (Array.isArray(program)) return entry({ faults: program })
-      const wrong = optionFaults(program.options, options)
-      const fine = {
-        ...heard(program.options, look.values),
-        ...taken(program.options, wishes),
-        ...taken(program.options, options),
-      }
+      const { wrong, fine, lost } = colorSettings(program.options, one.materials, look.values, options, wishes)
       const controls = controlsOf(program.options, fine)
       if (wrong.length)
         return entry({ controls, faults: wrong.map(({ key, message }) => failed(message, { option: key })) })
       const roll = (name: string) => ((rolled = true), chance(seed, name))
-      const { puts, ...own } = await program.run({ high }, roll, valuesOf(program.options, fine), limits())
+      const { puts, ...own } = await program.run(
+        { high },
+        roll,
+        valuesOf(program.options, fine),
+        limits(),
+        one.materials,
+      )
       // With other options it would take as long.
       if (own.faults.some(({ endless }) => endless)) programs.set(text, own.faults)
-      const lost = optionFaults(program.options, wishes).map(({ message }): PropFault => {
+      const warnings = lost.map(({ message }): PropFault => {
         return { severity: 'warning', message: `${message}: that falls away` }
       })
       const { product, mass } = program.meta ?? {}
@@ -366,7 +373,7 @@ export async function runProps(
         ...(product && { product: { ...product } }),
         ...(mass !== undefined && { mass }),
         controls,
-        faults: [...own.faults, ...lost],
+        faults: [...own.faults, ...warnings],
       }
       const whole = entry(said, rolled ? { rolled } : {})
       if (errorsIn(own.faults).length) delete whole.prop.parts
@@ -839,7 +846,16 @@ export async function checkPattern(
 }
 
 /** What a file of a piece can be set to, as one JSON Schema, without making the piece; or why it can't be used. */
-export const propOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
+export async function propOptions(
+  text: string,
+  { materials = {}, ...work }: OptionsWork & Partial<Pick<House, 'materials'>> = {},
+): Promise<FileOptions> {
+  const result = await declaredOptions(text, work)
+  if (result.schema) result.schema = schemaOf(withColors(result.schema.properties, Object.keys(materials)))
+  return result
+}
+
+export const declaredOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
   optionsOf((await import('./program.js')).programOf, text, work)
 
 /** The same for the file of a room. */

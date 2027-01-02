@@ -9,6 +9,8 @@ import { STANDARD, isStandard } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { isStandardSuite, STANDARD_SUITE } from '../suites/index.js'
 import type { OptionsSchema } from '../sandbox/options.js'
+import type { House } from '../house/schema.js'
+import { withColors } from './colors.js'
 import { markPieceOptions } from './controls.js'
 import { ours } from '../sandbox/ours.js'
 
@@ -26,11 +28,14 @@ export const STANDARD_PIECES: Readonly<Record<string, string>> = Object.fromEntr
 )
 
 /** One of them by its name, with its options and the text of its file; nothing for any other name. */
-export async function standardPiece(name: string): Promise<StandardPiece | undefined> {
+export async function standardPiece(
+  name: string,
+  materials: House['materials'] = {},
+): Promise<StandardPiece | undefined> {
   if (!isStandard(name)) return undefined
   const { meta, load } = STANDARD[name]!
   const { default: text, options } = await load()
-  const schema = schemaOf(options)
+  const schema = schemaOf(withColors(options, Object.keys(materials)))
   markPieceOptions(schema.properties)
   return { name, ...meta, options: schema, text: ours(text) }
 }

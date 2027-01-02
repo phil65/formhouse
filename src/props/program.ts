@@ -10,6 +10,7 @@ import type { HouseObject, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
+import { namedSurface } from './colors.js'
 import { arc, arcPoints, offset } from './arc.js'
 import { cutAll, wholeText } from './cut-all.js'
 import { type About, error, faultOf, readProp } from './read.js'
@@ -82,7 +83,13 @@ export { type About, NoTime, ONE } from './read.js'
 export interface PropProgram extends About {
   options: Options
   /** `set` has every option. Rejects when it is aborted, or with `NoTime`. */
-  run(where: Where, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<Made>
+  run(
+    where: Where,
+    roll: (name: string) => number,
+    set: OptionValues,
+    limits: RunOptions,
+    materials?: string[],
+  ): Promise<Made>
 }
 
 const broken = (...faults: PropFault[]): Made => ({ parts: [], puts: [], faults })
@@ -122,6 +129,7 @@ async function runOnce(
   roll: (name: string) => number,
   set: OptionValues,
   limits: RunOptions,
+  materials: string[] = [],
 ): Promise<Made> {
   /** What the helpers made, by name, with the line of the call. */
   const made = new Map<string, MadeEntry>()
@@ -297,6 +305,9 @@ async function runOnce(
     if (!isRecord(fields)) throw fail(`${helper}("${name}", { … }): the fields are missing`)
     refuseTwice(name)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+    if (helper === 'part')
+      for (const key of ['surface', 'accent'])
+        if (typeof plain[key] === 'string') plain[key] = namedSurface(plain[key], materials)
     const own = helper === 'part' ? { ...plain, name } : { ...plain, id: name }
     const wrong = helper === 'part' ? wrongPiece({ parts: [own as unknown as Part] }) : wrongPut(own)
     if (wrong) throw fail(wrong)
