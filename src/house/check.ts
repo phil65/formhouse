@@ -106,7 +106,7 @@ function lightFaults({ scene }: House): Fault[] {
 /** Patterns that this library only draws as pictures, but that load or run something in a page that takes in the SVG. */
 const patternFaults = ({ materials }: House): Fault[] =>
   Object.entries(materials).flatMap(([name, item]) => {
-    const problem = disguisedIn(item.image)
+    const problem = item.image && disguisedIn(item.image)
     if (!problem) return []
     return [
       {

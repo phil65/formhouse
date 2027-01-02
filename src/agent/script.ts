@@ -1543,13 +1543,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 `"${name}" is an earlier look of their pattern "${own.name}" in this house. As it looks now: pattern("${name}", {own: true}) brings it and gives its name here.`,
               )
             }
-            const named = options.files && (!old || isFileName(old.image))
+            const named = (old && 'from' in old) || (options.files && (!old || isFileName(old.image)))
             if (old && !isPattern(old.image) && !named) {
               throw new Error(`"${name}" is a photo of the real house: give the pattern another name`)
             }
             if (fields === undefined) {
               if (!old) throw new Error(`There is no pattern "${name}"`)
-              return isPattern(old.image) ? svgOf(old.image) : { ...old }
+              return old.image && isPattern(old.image) ? svgOf(old.image) : { ...old }
             }
             const materials = { ...draft.materials }
             if (fields === null) delete materials[name]

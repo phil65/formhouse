@@ -360,7 +360,10 @@ export const SHAPES = {
     version: oneOf(1),
     name: text,
     scene: record({ $ref: '#/$defs/scene' }),
-    materials: record({ type: 'object', additionalProperties: { $ref: '#/$defs/material' } }),
+    materials: record({
+      type: 'object',
+      additionalProperties: { anyOf: [{ $ref: '#/$defs/material' }, { $ref: '#/$defs/patternMaterial' }] },
+    }),
     floors: many('floor'),
     roofs: many('roof'),
     building: optional(
@@ -424,7 +427,19 @@ export const SHAPES = {
     zones: many('zone'),
   },
   zone: { id, name: text, note: remark, outline, surface, elevation: optional(number(0, 5)) },
-  material: { image: text, size: numbers('width, height', 0.01, 100), roughness: optional(number(0, 1, '')) },
+  patternMaterial: { from: text, options: optional(options), seed: optional(seed) },
+  material: {
+    image: text,
+    size: numbers('width, height', 0.01, 100),
+    roughness: optional(number(0, 1, '')),
+    relief: optional(
+      small(
+        { image: text, depth: number(0.00001, 1) },
+        ['image', 'depth'],
+        '{image: inline SVG, depth: metres up to 1}',
+      ),
+    ),
+  },
   floor: {
     id,
     name: text,

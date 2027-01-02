@@ -8,6 +8,9 @@ All notable changes to **formhouse** are documented in this file.
   telescope, a globe, a grandfather clock, a chest, a dressing table, an easel, a console table, a chess set and a pool
   or snooker table. Curtains now reach from a short valance to a four-metre drop.
 - Parts that an edit writes into a house are kept to a tenth of a millimetre, as those from files are. A large house gets up to 15 % smaller.
+- House materials can name a [pattern program](docs/programs.md#patterns) with options and a seed. Wood, gravel, tiles and wallpaper come along. The first three include relief. `freezeHouse` draws them into the house, the gallery shows them, and a picture of your own can have `relief` too.
+- New lights include `chandelier`, `candlehoop`, `sputnik`, `starmobile`, `garland`, `sconce`, `picturelight`, `walllantern`, `lantern` and `bollard`. A `pendant` can have a wire cage.
+- A `winerack` holds bottles in square or diagonal bins. A `barrel` can lie on its side or in a cradle. A `pantry` puts rows of `jars` on its shelves.
 - New pieces: `wingchair`, `cornershower`, `baseunit` (kitchen cupboards with drawers), `letterbox` on a post, and a `hatchback` as a `kind` of `car`.
 - More options, with the defaults as before: shelves with any amount of books and a plant (`full`, `plant`), a lower shelf with magazines under the
   coffee table (`shelf`), painted `fronts` on the wardrobe, a medallion on the rug, an `oval` mirror, an `upright` plant, `notes` on the fridge,

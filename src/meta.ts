@@ -22,10 +22,11 @@ export interface Meta {
   mass?: number
 }
 /** What such a file is. */
-export type Level = 'piece' | 'suite' | 'room' | 'look' | 'style' | 'layout'
+export type Level = 'pattern' | 'piece' | 'suite' | 'room' | 'look' | 'style' | 'layout'
 
 /** The roles of each level. Under a wider one stand those that are one as well: who looks for a `seat` finds a `chair`. */
 export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly string[]>>>> = {
+  pattern: { wood: [], gravel: [], tiles: [], wallpaper: [] },
   piece: {
     seat: ['chair', 'armchair', 'sofa', 'bench', 'stool'],
     table: ['coffeetable', 'desk', 'counter', 'workbench', 'display'],

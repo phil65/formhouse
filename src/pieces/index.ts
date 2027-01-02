@@ -52,7 +52,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   barrel: {
     meta: {
-      about: 'A wooden cask bound with four iron hoops, with a bung in the head',
+      about: 'A hooped wooden cask standing upright, lying on its side or resting in a timber cradle',
       roles: ['barrel'],
       tags: ['rustic', 'wood', 'camp'],
     },
@@ -114,6 +114,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./board.js'),
   },
+  bollard: {
+    meta: {
+      about: 'A low path light with an overhanging cap and optional louvres',
+      roles: ['streetlamp'],
+      tags: ['garden', 'contemporary', 'metal'],
+    },
+    load: () => import('./bollard.js'),
+  },
   books: {
     meta: {
       about: 'A few books in a stack or standing side by side',
@@ -172,6 +180,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./campervan.js'),
   },
+  candlehoop: {
+    meta: {
+      about: 'One or two hoops of candles hung from a common stem on three stays apiece',
+      roles: ['pendant'],
+      tags: ['medieval', 'rustic', 'metal', 'festive'],
+    },
+    load: () => import('./candlehoop.js'),
+  },
   car: {
     meta: {
       about: 'A car with its nose at the front: a sedan, a hatchback, a taxi, a family car, a van, a pickup or a truck',
@@ -197,6 +213,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./chair.js'),
+  },
+  chandelier: {
+    meta: {
+      about: 'A chandelier with sweeping arms, candle sockets and optional crystal drops',
+      roles: ['pendant'],
+      tags: ['victorian', 'metal', 'elegant'],
+    },
+    load: () => import('./chandelier.js'),
   },
   chess: {
     meta: {
@@ -439,6 +463,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./fridge.js'),
   },
+  garland: {
+    meta: {
+      about: 'A string of lights in hanging bays, with optional stars and posts',
+      roles: ['lamp'],
+      tags: ['festive', 'garden', 'playful'],
+    },
+    load: () => import('./garland.js'),
+  },
   gazebo: {
     meta: {
       about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
@@ -529,6 +561,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./island.js'),
   },
+  jars: {
+    meta: {
+      about: 'Rows of preserves under checked lids, luminous potion flasks or corked bottles',
+      roles: ['ornament', 'storage'],
+      tags: ['glass', 'rustic', 'fairy-tale'],
+    },
+    load: () => import('./jars.js'),
+  },
   jetty: {
     meta: {
       about: 'A jetty of boards on posts, from the shore on the left out into the water on the right',
@@ -560,6 +600,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'metal'],
     },
     load: () => import('./ladder.js'),
+  },
+  lantern: {
+    meta: {
+      about: 'A candle lantern with a glazed door, a vented cap and a carrying ring',
+      roles: ['tablelamp'],
+      tags: ['rustic', 'camp', 'garden', 'metal', 'glass'],
+    },
+    load: () => import('./lantern.js'),
   },
   letterbox: {
     meta: {
@@ -652,6 +700,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./nightstand.js'),
   },
+  pantry: {
+    meta: {
+      about: 'Open pantry shelving with rows of jars, flasks or bottles and optional slatted bins',
+      roles: ['shelf'],
+      tags: ['wood', 'rustic', 'glass'],
+    },
+    load: () => import('./pantry.js'),
+  },
   parade: {
     meta: {
       about: 'Three neighbourhood shops under striped awnings, with flats over the shop windows',
@@ -676,6 +732,14 @@ export const STANDARD: Record<string, Standard> = {
       mass: 5,
     },
     load: () => import('./picture.js'),
+  },
+  picturelight: {
+    meta: {
+      about: 'A picture light on twin bent arms with a rolled metal hood open below',
+      roles: ['lamp'],
+      tags: ['metal', 'elegant'],
+    },
+    load: () => import('./picturelight.js'),
   },
   pithos: {
     meta: {
@@ -764,6 +828,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'wood'],
     },
     load: () => import('./schooldesk.js'),
+  },
+  sconce: {
+    meta: {
+      about: 'A wall lamp with a curved arm and a globe, candle, stepped fan or star',
+      roles: ['lamp'],
+      tags: ['art-deco', 'metal', 'glass'],
+    },
+    load: () => import('./sconce.js'),
   },
   seesaw: {
     meta: {
@@ -861,6 +933,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./springrider.js'),
   },
+  sputnik: {
+    meta: {
+      about: 'A Sputnik ceiling lamp with opal globes in flared sockets radiating from a ball',
+      roles: ['pendant'],
+      tags: ['midcentury', 'metal', 'glass'],
+    },
+    load: () => import('./sputnik.js'),
+  },
   stall: {
     meta: {
       about: 'A market stall under a striped awning; one buys from its front',
@@ -868,6 +948,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['village', 'city', 'cloth', 'festive'],
     },
     load: () => import('./stall.js'),
+  },
+  starmobile: {
+    meta: {
+      about: 'A star mobile with a moon lamp inside a ring of dangling stars',
+      roles: ['pendant'],
+      tags: ['fairy-tale', 'playful', 'metal'],
+    },
+    load: () => import('./starmobile.js'),
   },
   stepstool: {
     meta: {
@@ -1050,6 +1138,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./wagon.js'),
   },
+  walllantern: {
+    meta: {
+      about: 'A porch lantern with a swept wall bracket, tapered glass and a hipped cap',
+      roles: ['lamp'],
+      tags: ['victorian', 'garden', 'metal', 'glass'],
+    },
+    load: () => import('./walllantern.js'),
+  },
   wallshelf: {
     meta: {
       about: 'A wall shelf on folded steel brackets, with an optional lip for pictures',
@@ -1114,6 +1210,14 @@ export const STANDARD: Record<string, Standard> = {
       mass: 25,
     },
     load: () => import('./whiteboard.js'),
+  },
+  winerack: {
+    meta: {
+      about: 'A wooden wine rack with square bins or a diagonal lattice and bottles laid on their sides',
+      roles: ['shelf'],
+      tags: ['rustic', 'wood', 'glass'],
+    },
+    load: () => import('./winerack.js'),
   },
   wingchair: {
     meta: {
