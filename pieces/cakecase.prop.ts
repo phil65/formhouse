@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   width: { type: 'number', minimum: 1, maximum: 2.2, multipleOf: 0.1, default: 1.6, description: 'Length of case' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Plinth and trim' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Enamel front' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c', description: 'Enamel front' },
 } as const
 
 export default function cakecase(_: Where, dice: Dice, set: OptionsOf<typeof options>) {

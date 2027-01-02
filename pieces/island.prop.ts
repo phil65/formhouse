@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   width: { type: 'number', minimum: 1.2, maximum: 2, multipleOf: 0.1, default: 1.6, description: 'Length of the worktop' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Square, turned or braced legs' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame, drawers and shelf' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Frame, drawers and shelf' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Handles and towel rails' },
 } as const
 

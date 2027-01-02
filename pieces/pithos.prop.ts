@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   high: { type: 'number', minimum: 0.6, maximum: 1.3, default: 0.95, description: 'Height to the rim in metres' },
-  clay: { type: 'string', format: 'color', default: '#bf6941', description: 'Fired clay of the jar and handles' },
+  clay: { type: 'string', means: 'color', format: 'color', default: '#bf6941', description: 'Fired clay of the jar and handles' },
   lid: { type: 'boolean', default: false, description: 'Cover the mouth with a wooden disc' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Wood of the lid' },
 } as const

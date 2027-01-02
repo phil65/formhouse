@@ -9,7 +9,7 @@ export const meta = {
 
 export const options = {
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Folding frame' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Leather of the case' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c', description: 'Leather of the case' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Buckles and clasps' },
 } as const
 

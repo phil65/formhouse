@@ -11,6 +11,7 @@ export const options: Options = {
   },
   metal: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#3b3d40',
     description: 'Casing and stand',
@@ -38,7 +39,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 0.46, maximum: 0.78, default: 0.6, description: 'Outside width of screen' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Casing and stand' },
+  metal: { type: 'string', means: 'color', format: 'color', default: '#3b3d40', description: 'Casing and stand' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Desktop colour' },
   awake: { type: 'boolean', default: true, description: 'An open document on the screen' },
 } as const

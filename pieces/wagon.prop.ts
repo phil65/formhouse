@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   covered: { type: 'boolean', default: true, description: 'Stretch canvas on five bows over the load' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Bed and side boards' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Bed and side boards' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Tyres and axles' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Paint on spokes and uprights' },
   canvas: { type: 'string', format: 'color', default: '#ede0bd', description: 'Colour of the tilt' },

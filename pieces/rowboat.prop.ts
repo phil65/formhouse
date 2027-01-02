@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   long: { type: 'number', minimum: 2.6, maximum: 5.4, multipleOf: 0.1, default: 3.8 },
-  hull: { type: 'string', format: 'color', default: '#e9e3d3' },
+  hull: { type: 'string', means: 'color', format: 'color', default: '#e9e3d3' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Its edge and a stripe' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Inside, the seats and the oars' },
   oars: { type: 'boolean', default: true },

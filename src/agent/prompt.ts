@@ -81,7 +81,7 @@ ${catalogText()}
 
 # Anything else: design it, type "custom" with parts
 ${pieceGuide(examples, firstRoom)}
-You see it alone, from two sides: correct it with set and the whole new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes. One with options, or several for later: write_furniture, which leaves the house alone (helpers you start can write one each). Set options with add(id, {options: {"${examples.stool.width}": 0.5}}).` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. What is kept there can be added to any house, with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.${props ? `\n${PROPS} \`prop("armchair.prop.ts")\` or \`prop(id)\` gives controls and size. Look there first.` : ''}
+You see both sides. Correct with set and all new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes. One with options, or several for later: write_furniture, which leaves the house alone (helpers you start can write one each). Set options with add(id, {options: {"${examples.stool.width}": 0.5}}).` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. Add a saved piece to any house with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.${props ? `\n${PROPS} \`prop("armchair.prop.ts")\` or \`prop(id)\` gives controls and size. Look there first.` : ''}
 
 # Surfaces
 ${surfaceGuide(materials)}
@@ -100,7 +100,7 @@ const PART_FUNCTIONS = `- part(name, fields): makes a part, or changes only thes
 - parts(): the list, every part with its fields and where it ends (left, right, front, back, bottom, top: here its upper edge, not the width there; a copy such as part("b", {...a, at}) keeps its shape). box(names?): the same for some or all together, and size.
 - move(names, [right, back, up]). turn(names, {about: [x, y, z], toward: [x, y, z]}): what is built upright over \`about\` leans so that its top points there (the head of a lamp); or {about, rotate: [x, y, z]}.`
 const PARAM_KINDS =
-  'A number with {min, max, step} is a slider (metres or a whole count), "#rrggbb" a color, true or false a switch, {options: ["floral", "checked:#7a8f6a", "velvet:#5d6f4f"]} a list of up to 12. For each direction people may resize, mark one slider with axis: "width", "depth" or "height" for the full outer measure in metres. All your programs run again when a control changes. Add seats or boards as they fit and keep legs the same thickness.'
+  'A number with {min, max, step} is a slider (metres or a whole count), "#rrggbb" a color, true or false a switch, {options: ["floral", "checked:#7a8f6a", "velvet:#5d6f4f"]} a list of up to 12. For each direction people may resize, mark one slider with axis: "width", "depth" or "height" for the full outer measure in metres. Mark the main color with means: "color", a material or era list with means: "material" or "era". All your programs run again when a control changes. Add seats or boards as they fit and keep legs the same thickness.'
 const stoolProgram = ({
   stool,
 }: Examples) => `Use the language: constants for the measures, \`repeat\` for slats and spokes, functions for what comes twice. A stool, with a cushion for each seat:

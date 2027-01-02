@@ -19,6 +19,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Trays and grip',
@@ -48,7 +49,7 @@ export const meta = {
 export const options = {
   trays: { type: 'integer', minimum: 2, maximum: 3, default: 3, description: 'Number of trays' },
   width: { type: 'number', minimum: 0.69, maximum: 0.99, multipleOf: 0.01, default: 0.79, description: 'Including the handle' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Trays and grip' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Trays and grip' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Tubular frame' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Tray rims' },
 } as const

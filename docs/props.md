@@ -16,7 +16,7 @@ import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
 export const options = {
   width: { type: 'number', minimum: 0.6, maximum: 1.4, multipleOf: 0.05, default: 0.8, axis: 'width' },
-  fabric: { type: 'string', format: 'color', default: '#7a8f6a' },
+  fabric: { type: 'string', format: 'color', means: 'color', default: '#7a8f6a' },
   pillow: { type: 'boolean', default: true },
 } as const
 
@@ -69,7 +69,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 - One run may take 3 s, and a piece has 2,000 parts at most, with what is on it.
 - `import type … from 'formhouse/piece'` also tells an editor what `part`, `put`, `group`, `box`, `arc`, `arcPoints`, `offset` and `cutAll` are.
 
-Three things that cost a detour otherwise:
+A few details that save work:
 
 - **A slanted leg** is a tube with both its ends in `path` and `foot: true`. It ends at z 0 and stands flat; without `foot` its end is cut square and dips
   into the floor: `part('leg', { shape: 'tube', path: [[0.2, 0.1, 0.4], [0.3, 0.2, 0]], thick: 0.04, foot: true, mirror: 'xy', surface: 'wood' })`.
@@ -79,8 +79,14 @@ Three things that cost a detour otherwise:
 - **`width`, `depth` and `height`** give the whole piece's outer size in metres as `checkProp` measures it, including overhangs, handles and anything it puts on itself.
   They are what a piece is resized by. An option with another name can be it, too, with `axis: 'width'`, one for each direction. Use a name such as `rimHeight` for the size of one part.
   Check the smallest, usual and largest settings with each shape. Let the program decide how many seats or boards fit, and keep the legs the same thickness.
+- **`means`** says which option to change when someone points at one piece. Use each meaning at most once.
+  Mark the main color with `means: 'color'`. It takes a color, which can also be one branch of `anyOf`, as with the car's paint.
+  Use `means: 'material'` or `means: 'era'` on a list of texts. An option called `era` with the choices `modern`, `classic` and `rustic` already means that.
+  Leave the mark off when the choice is unclear. A plant has leaves and a pot. A fridge takes its color from different options as its era changes.
 
-An option called `wood`, `fabric` or `accent` also follows the [look](programs.md#looks) of the house, where nobody has set it.
+The [look](programs.md#looks) of the house still sets options by name. It can give all the wood one color.
+To turn one piece red, the gallery marks `fabric` on a sofa, `wood` on a table and `paint` on a car.
+The same marks appear on `Control` and can be given to `param()` in the workshop.
 
 ### Doors, drawers, lids
 
@@ -136,6 +142,20 @@ it is when the house is loaded again. With the same seed they are alike.
 
 `from` may also be a **kind** without an ending, such as `"armchair"`: the look says which file that is, or the host has a file of that very
 name. Else it is the [standard piece](#standard-pieces). The look may also name another standard piece, or [several to choose from](programs.md#looks).
+
+### Changing one piece
+
+```ts
+const result = await restyleObject(house, 'sofa-1', { color: '#b3261e', material: 'velvet' }, { read, before })
+```
+
+Give any of `color` as `#rrggbb`, `material` and `era`. Like `resizeObject`, this takes the written house, an optional file reader
+and an optional previous result. It returns an edit with the new written `house` and `of` for looking up the made parts.
+The file chosen by the look supplies the options. On the standard sofa this sets `fabric` and `cloth`, keeping its other settings.
+For a sofa the room put there, the edit goes into that room's `changes`. In an agent program use `restyle(id, { material: 'velvet' })`.
+
+Older types take color and material together on `surface`. A color tints an existing material. Parts written by hand have their own surfaces to edit.
+An unsupported choice or an edit that leaves all the made parts unchanged raises an `EditError`.
 
 ### Changes by hand
 

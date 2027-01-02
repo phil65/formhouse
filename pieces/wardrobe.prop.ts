@@ -13,7 +13,7 @@ export const options = {
   drawers: { type: 'boolean', default: false, description: 'A row of drawers below the doors' },
   mirror: { type: 'boolean', default: false, description: 'On one door' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  fronts: { type: 'string', anyOf: [{ enum: ['wood'] }, { format: 'color' }], default: 'wood', description: 'Leave the doors and sides wooden or paint them under a wooden top' },
+  fronts: { type: 'string', means: 'color', anyOf: [{ enum: ['wood'] }, { format: 'color' }], default: 'wood', description: 'Leave the doors and sides wooden or paint them under a wooden top' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Of the handles' },
 } as const
 

@@ -4,6 +4,7 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   paint: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#165da4',
     description: 'Paint on the chairs and the table frame',
@@ -36,7 +37,7 @@ export const meta = {
 } as const
 
 export const options = {
-  paint: { type: 'string', format: 'color', default: '#165da4', description: 'Paint on the chairs and the table frame' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#165da4', description: 'Paint on the chairs and the table frame' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Boards of the table top' },
   rush: { type: 'string', format: 'color', default: '#deb572', description: 'Rush woven from the edges inwards' },
   round: { type: 'boolean', default: false, description: 'A round top instead of a square one' },

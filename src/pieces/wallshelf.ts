@@ -31,6 +31,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Board',
@@ -62,7 +63,7 @@ export const options = {
   use: { type: 'string', enum: ['books', 'pictures', 'decor'], default: 'books', description: 'Depth and retaining lip of the bare board' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0, description: 'Use 0 for no books, 0.5 for half full or 1 for a full row' },
   plant: { type: 'boolean', default: false, description: 'Keep space for a pot on the right, even without books' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Board' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Board' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Brackets' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Lip on the picture rail' },
 } as const

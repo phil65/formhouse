@@ -18,6 +18,7 @@ export const options: Options = {
   },
   paint: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#2d4f86',
   },
@@ -45,7 +46,7 @@ export const meta = {
 export const options = {
   height: { type: 'number', minimum: 0.9, maximum: 1.5, multipleOf: 0.05, default: 1.25 },
   width: { type: 'number', minimum: 0.4, maximum: 0.93, multipleOf: 0.01, default: 0.59 },
-  paint: { type: 'string', format: 'color', default: '#2d4f86' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#2d4f86' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
   word: { type: 'boolean', default: true, description: 'It says what it is for' },
 } as const

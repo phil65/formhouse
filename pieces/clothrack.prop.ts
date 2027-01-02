@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 0.9, maximum: 1.8, multipleOf: 0.1, default: 1.2, description: 'Length of rails' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Frame' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Plain rolls' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Stripes and checks' },
 } as const

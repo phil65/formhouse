@@ -11,6 +11,7 @@ export const options: Options = {
   },
   soft: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#e6dac4',
     description: 'Light towels',
@@ -33,7 +34,7 @@ export const meta = {
 
 export const options = {
   count: { type: 'integer', minimum: 2, maximum: 6, default: 4, description: 'Number of towels' },
-  soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Light towels' },
+  soft: { type: 'string', means: 'color', format: 'color', default: '#e6dac4', description: 'Light towels' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Coloured towels' },
 } as const
 

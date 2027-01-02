@@ -12,7 +12,7 @@ export const options = {
   shade: { type: 'string', enum: ['dome', 'cone'], default: 'dome', description: 'Profile of the shade' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Ceiling plate and cords' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Turned collars' },
-  soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Outside of the shade' },
+  soft: { type: 'string', means: 'color', format: 'color', default: '#e6dac4', description: 'Outside of the shade' },
   lit: { type: 'boolean', default: true, description: 'Warm light inside' },
 } as const
 

@@ -9,6 +9,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'The hollowed trunk and upright post',
@@ -31,7 +32,7 @@ export const meta = {
 
 export const options = {
   running: { type: 'boolean', default: true, description: 'A stream from the spout and water in the log' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'The hollowed trunk and upright post' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'The hollowed trunk and upright post' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Spout and straps' },
 } as const
 

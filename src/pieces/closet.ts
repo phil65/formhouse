@@ -30,6 +30,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Cases and drawers',
@@ -61,7 +62,7 @@ export const options = {
   doors: { type: 'string', enum: ['hinged', 'open', 'sliding'], default: 'hinged', description: 'Front above the drawers' },
   inside: { type: 'string', enum: ['mixed', 'hanging', 'folded'], default: 'mixed', description: 'Alternate hanging and folded clothes or fit all bays alike' },
   drawers: { type: 'integer', minimum: 0, maximum: 3, default: 2, description: 'Drawers at the foot of each bay' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Cases and drawers' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Cases and drawers' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Door panels' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Rails and grips' },
 } as const

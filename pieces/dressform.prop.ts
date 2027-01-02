@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Linen cover' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80', description: 'Linen cover' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Base and turned neck cap' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Measuring tape' },
 } as const

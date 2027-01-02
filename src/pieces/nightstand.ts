@@ -30,6 +30,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
   },
@@ -59,7 +60,7 @@ export const options = {
   height: { type: 'number', minimum: 0.4, maximum: 0.7, multipleOf: 0.05, default: 0.5 },
   drawers: { type: 'integer', minimum: 0, maximum: 2, default: 1 },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square feet' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Of the knobs' },
   book: { type: 'boolean', default: true, description: 'Something to read in it' },
 } as const

@@ -10,7 +10,7 @@ export const options = {
   width: { type: 'number', minimum: 2.1, maximum: 3.9, multipleOf: 0.1, default: 2.9, description: 'Across the awning' },
   goods: { type: 'string', enum: ['fruit', 'bread', 'pots', 'flowers', 'none'], default: 'fruit', description: 'What lies there' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'The stripes of the awning' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c', description: 'The stripes of the awning' },
   snow: { type: 'boolean', default: false, description: 'It lies on the awning' },
 } as const
 

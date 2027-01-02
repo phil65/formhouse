@@ -4,6 +4,7 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   metal: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#3b3d40',
     description: 'Enamel casting',
@@ -31,7 +32,7 @@ export const meta = {
 } as const
 
 export const options = {
-  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Enamel casting' },
+  metal: { type: 'string', means: 'color', format: 'color', default: '#3b3d40', description: 'Enamel casting' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Spool and ornament' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Work in hand' },
 } as const

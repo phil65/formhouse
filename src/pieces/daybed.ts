@@ -22,6 +22,7 @@ export const options: Options = {
   },
   fabric: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#6f8a80',
     description: 'Mattress cover',
@@ -52,7 +53,7 @@ export const options = {
   pillows: { type: 'integer', minimum: 0, maximum: 3, default: 2, description: 'Loose cushions against the back' },
   bolsters: { type: 'boolean', default: true, description: 'Round cushions at both ends' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame and spindles' },
-  fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Mattress cover' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80', description: 'Mattress cover' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Bolster covers' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Contrasting cushion' },
 } as const

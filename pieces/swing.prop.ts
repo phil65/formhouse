@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   compact: { type: 'boolean', default: false, description: 'A lower garden frame with rope swings on a 2.4 metre beam' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c' },
 } as const

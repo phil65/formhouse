@@ -16,6 +16,7 @@ export const options: Options = {
   },
   paint: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#ffe169',
     description: 'Body of the duck',
@@ -33,7 +34,7 @@ export const meta = {
 export const options = {
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Spring and foot' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Wings and bill' },
-  paint: { type: 'string', format: 'color', default: '#ffe169', description: 'Body of the duck' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#ffe169', description: 'Body of the duck' },
 } as const
 
 export default function springrider(_: Where, _dice: Dice, { metal, accent, paint }: OptionsOf<typeof options>) {
