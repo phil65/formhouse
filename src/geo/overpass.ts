@@ -19,6 +19,7 @@ import {
   wgs84ToLocal,
 } from './project.js'
 import { buildGeoScenery } from './scenery.js'
+import { amenities, houseTenant } from './tenants.js'
 import type {
   GeoBbox,
   GeoBuilding,
@@ -34,6 +35,7 @@ import type {
   GeoRailwayKind,
   GeoRoofSpec,
   GeoScene,
+  GeoTenant,
   GeoTree,
   GeoWay,
   GeoWayKind,
@@ -459,7 +461,13 @@ function resolveOrigin(
       if (!Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
       const pt: GeoLonLat = [el.lon, el.lat]
       allCoords.push(pt)
-      if (el.tags && Object.keys(el.tags).length > 0) featureCenters.push(pt)
+      // Asking for the shops as well must not move the rest of the map.
+      if (
+        el.tags &&
+        Object.keys(el.tags).length &&
+        ((!el.tags.shop && !tenantKind(el.tags)) || classifyPoi(el.tags) || el.tags.natural === 'tree')
+      )
+        featureCenters.push(pt)
     } else if (el.type === 'way') {
       const coords = resolveWayCoords(el, nodeMap)
       const avg = averageLonLat(coords)
@@ -626,9 +634,32 @@ function extractBuildingName(tags: Record<string, string>): string | undefined {
   return undefined
 }
 
-function extractBuildingUse(tags: Record<string, string>): string | undefined {
+function includesGround(level?: string): boolean {
+  if (!level?.trim()) return true
+  return level.split(';').some((part) => {
+    const range = /^([+-]?\d+(?:\.\d+)?)\s*(?:-\s*([+-]?\d+(?:\.\d+)?))?$/.exec(part.trim())
+    if (!range) return false
+    const first = Number(range[1])
+    const last = Number(range[2] ?? range[1])
+    return Math.min(first, last) <= 0 && Math.max(first, last) >= 0
+  })
+}
+
+function shopKind(tags: Record<string, string>): string | undefined {
   const shop = tags.shop?.trim().toLowerCase()
-  if (shop && shop !== 'no') return 'retail'
+  return shop && shop !== 'no' ? shop : undefined
+}
+
+function tenantKind(tags: Record<string, string>): string | undefined {
+  const shop = shopKind(tags)
+  if (shop) return shop
+  const amenity = tags.amenity?.trim().toLowerCase()
+  return amenity && amenities.includes(amenity) ? amenity : undefined
+}
+
+function extractBuildingUse(tags: Record<string, string>, shop?: string): string | undefined {
+  // Keep the two existing use values. A more specific shop front changes neither roofs nor shells.
+  if (shop) return shop === 'supermarket' ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
   if (amenity && amenity !== 'no') return amenity
   const office = tags.office?.trim().toLowerCase()
@@ -642,6 +673,8 @@ function extractBuildingUse(tags: Record<string, string>): string | undefined {
 
 interface ParsedBuildingAttrs {
   name?: string
+  signName?: false
+  shop?: string
   height?: number
   minHeight?: number
   eaves?: number
@@ -738,8 +771,12 @@ function parseBuildingAttrs(
     }
   }
 
+  const name = extractBuildingName(tags)
+  const shop = shopKind(tags)
+  const use = extractBuildingUse(tags, shop)
   return {
-    ...(extractBuildingName(tags) ? { name: extractBuildingName(tags) } : {}),
+    ...(name ? { name } : {}),
+    ...(name && !tags.name?.trim() ? { signName: false } : {}),
     ...(height !== undefined ? { height } : {}),
     ...(minHeight !== undefined ? { minHeight } : {}),
     ...(eaves !== undefined ? { eaves } : {}),
@@ -747,7 +784,8 @@ function parseBuildingAttrs(
     ...(roof ? { roof } : {}),
     ...(wallSurface ? { wallSurface } : {}),
     ...(roofSurface ? { roofSurface } : {}),
-    ...(extractBuildingUse(tags) ? { use: extractBuildingUse(tags) } : {}),
+    ...(use ? { use } : {}),
+    ...(shop ? { shop } : {}),
   }
 }
 
@@ -1118,6 +1156,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   const projectLine = (coords: readonly GeoLonLat[]): P2[] => coords.map((pt) => wgs84ToLocal(pt, origin))
 
   const buildings: GeoBuilding[] = []
+  const tenants: GeoTenant[] = []
   const pendingParts: PendingPart[] = []
   const ways: GeoWay[] = []
   const open: GeoOpen[] = []
@@ -1177,6 +1216,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       footprint: ring,
       ...(holes?.length ? { holes } : {}),
       ...(attrs.name ? { name: attrs.name } : {}),
+      ...(attrs.signName === false ? { signName: false } : {}),
       ...(ground !== undefined ? { ground } : {}),
       ...(attrs.height !== undefined ? { height: attrs.height } : {}),
       ...(attrs.eaves !== undefined ? { eaves: attrs.eaves } : {}),
@@ -1185,6 +1225,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       ...(attrs.wallSurface ? { wallSurface: attrs.wallSurface } : {}),
       ...(attrs.roofSurface ? { roofSurface: attrs.roofSurface } : {}),
       ...(attrs.use ? { use: attrs.use } : {}),
+      ...(attrs.shop ? { shop: attrs.shop } : {}),
     })
   }
 
@@ -1341,6 +1382,11 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   for (const el of elements) {
     if (el.type === 'node') {
       if (!el.tags || !Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
+      const kind = tenantKind(el.tags)
+      if (kind && includesGround(el.tags.level)) {
+        const name = el.tags.name?.trim()
+        tenants.push({ kind, at: wgs84ToLocal([el.lon, el.lat], origin), ...(name ? { name } : {}) })
+      }
       if (el.tags.natural?.trim().toLowerCase() === 'tree') {
         const [x, y] = wgs84ToLocal([el.lon, el.lat], origin)
         const at: P2 = [roundMm(x), roundMm(y)]
@@ -1534,6 +1580,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         id: part.id,
         footprint: part.footprint,
         ...(part.attrs.name ? { name: part.attrs.name } : {}),
+        ...(part.attrs.signName === false ? { signName: false } : {}),
         ...(ground !== undefined ? { ground } : {}),
         ...(part.attrs.height !== undefined ? { height: part.attrs.height } : {}),
         ...(part.attrs.eaves !== undefined ? { eaves: part.attrs.eaves } : {}),
@@ -1542,9 +1589,12 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         ...(part.attrs.wallSurface ? { wallSurface: part.attrs.wallSurface } : {}),
         ...(part.attrs.roofSurface ? { roofSurface: part.attrs.roofSurface } : {}),
         ...(part.attrs.use ? { use: part.attrs.use } : {}),
+        ...(part.attrs.shop ? { shop: part.attrs.shop } : {}),
       })
     }
   }
+
+  for (const tenant of tenants) houseTenant(buildings, tenant)
 
   if (coastlinePoints.length) {
     waterWords.sea = detectSide(coastlinePoints)
@@ -1600,6 +1650,8 @@ export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {})
     lines.push(`  relation["building"]${box};`)
     lines.push(`  way["building:part"]${box};`)
     lines.push(`  relation["building:part"]${box};`)
+    lines.push(`  node["shop"]${box};`)
+    lines.push(`  node["amenity"~"^(${amenities.join('|')})$"]${box};`)
   }
   if (options.roads !== false) {
     lines.push(`  way["highway"]${box};`)

@@ -5,6 +5,7 @@ import { buildGeoHouse } from './house.js'
 import { cleanPolygon, dist, localToWgs84, pointsBounds, polygonArea, roundCm, wgs84ToLocal } from './project.js'
 import { guessRoofs } from './roofs.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
+import { mergedTenants, signNameOf } from './tenants.js'
 import type {
   GeoBuilding,
   GeoBuildingPart,
@@ -144,6 +145,7 @@ export function reprojectGeoScene(scene: GeoScene, targetOrigin: GeoOrigin): Geo
   const buildings: GeoBuilding[] = scene.buildings.map((b) => ({
     ...b,
     footprint: b.footprint.map(move),
+    ...(b.tenants ? { tenants: b.tenants.map((tenant) => ({ ...tenant, at: move(tenant.at) })) } : {}),
     ...(b.holes ? { holes: b.holes.map((h) => h.map(move)) } : {}),
     ...(b.ground !== undefined || dz !== 0 ? { ground: roundCm((b.ground ?? 0) + dz) } : {}),
     ...(b.parts
@@ -286,11 +288,16 @@ function partUnder(part: GeoBuildingPart, roof: GeoRoofSpec | undefined): GeoBui
   return { ...rest, roofSurface: part.roofSurface ?? guess.surface }
 }
 
-function mergeBuildingPair(primary: GeoBuilding, secondary: GeoBuilding): GeoBuilding {
+function mergeBuildingPair(base: GeoBuilding, overlay: GeoBuilding, prefer: 'base' | 'overlay'): GeoBuilding {
+  const [primary, secondary] = prefer === 'overlay' ? [overlay, base] : [base, overlay]
   const roof = mergeRoof(primary.roof, secondary.roof)
+  const tenants = mergedTenants(base, overlay)
+  const name = primary.name ?? secondary.name
+  const signName = signNameOf(primary) ?? signNameOf(secondary)
   return {
     ...primary,
-    name: primary.name ?? secondary.name,
+    name,
+    signName: signName === name ? undefined : (signName ?? false),
     ground: primary.ground ?? secondary.ground,
     height: primary.height ?? secondary.height,
     eaves: primary.eaves ?? secondary.eaves,
@@ -300,6 +307,8 @@ function mergeBuildingPair(primary: GeoBuilding, secondary: GeoBuilding): GeoBui
     wallSurface: primary.wallSurface ?? secondary.wallSurface,
     roofSurface: primary.roofSurface ?? secondary.roofSurface,
     use: primary.use ?? secondary.use,
+    shop: primary.shop ?? secondary.shop,
+    ...(tenants.length ? { tenants } : {}),
     frontAngle: primary.frontAngle ?? secondary.frontAngle,
   }
 }
@@ -572,7 +581,7 @@ export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: Merge
     const baseIdx = matchedOv.get(ovIdx)
     if (baseIdx !== undefined) {
       const baseB = baseInfo[baseIdx]!.b
-      mergedBuildings.push(prefer === 'overlay' ? mergeBuildingPair(ov.b, baseB) : mergeBuildingPair(baseB, ov.b))
+      mergedBuildings.push(mergeBuildingPair(baseB, ov.b, prefer))
     } else {
       mergedBuildings.push(ov.b)
     }

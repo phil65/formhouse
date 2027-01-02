@@ -1,8 +1,10 @@
 /** Convert a normalized GeoBuilding into a validated formhouse House with OBB alignment, roofs and heuristic facades. */
 import { floorElevation, hasFloorAbove, wallJunctions, wallPoint } from '../house/plan.js'
 import { roofAt } from '../house/roof.js'
-import type { Floor, House, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
+import type { Floor, House, HouseObject, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
 import { PLINTH, SLAB } from '../house/schema.js'
+import { faceWall, frontOf } from './facade.js'
+import { byWall } from './fronts/tenants.js'
 import {
   classifyBuildingUse,
   closestOnSegment,
@@ -903,349 +905,11 @@ function makeRoof(
 }
 
 /** Push an opening only if it satisfies all schema & non-overlap bounds on its wall. */
-function tryPushOpening(list: Opening[], wallLength: number, floorHeight: number, opening: Opening): boolean {
-  const { at, width, height, sill } = opening
-  if (width < 0.35 || width > 12 || height < 0.35 || height > 8 || sill < 0 || sill > 8) return false
-  if (at <= 0 || at >= 200) return false
-  if (at - width / 2 < 0.2 || at + width / 2 > wallLength - 0.2) return false
-  if (sill + height > floorHeight - 0.05) return false
-  if (opening.arch !== undefined) {
-    if (opening.type === 'garage' || opening.arch < 0.05 || opening.arch > height) return false
-  }
-  if (list.some((o) => Math.abs(o.at - at) < (o.width + width) / 2 + 0.15)) return false
-  list.push(opening)
-  return true
-}
-
-function fitWidth(preferred: number, minW: number, maxW: number): number | undefined {
-  if (maxW < minW) return undefined
-  return roundCm(clamp(preferred, minW, maxW))
-}
-
-/** Generate clean heuristic door/window openings on an exposed exterior wall according to building use. */
-function makeWallOpenings(
-  wallId: string,
-  length: number,
-  floorIndex: number,
-  floorHeight: number,
-  isPrimaryFront: boolean,
-  isStreetFacing: boolean,
-  archetype: FacadeArchetype,
-): Opening[] {
-  if (length < 1.8 || floorHeight < 1.5) return []
-  const openings: Opening[] = []
-  const isGround = floorIndex === 0
-
-  // Garage / outbuilding: real garage door on front, skip windows on short side walls.
-  if (archetype === 'garage') {
-    if (isGround && isPrimaryFront) {
-      if (length >= 3.2 && floorHeight >= 2.3) {
-        const doorH = roundCm(clamp(Math.min(2.1, floorHeight - 0.2), 1.9, 2.15))
-        if (length >= 7.4) {
-          const w = 2.6
-          tryPushOpening(openings, length, floorHeight, {
-            id: `${wallId}-garage-1`,
-            type: 'garage',
-            at: roundCm(length * 0.3),
-            width: w,
-            height: doorH,
-            sill: 0,
-          })
-          tryPushOpening(openings, length, floorHeight, {
-            id: `${wallId}-garage-2`,
-            type: 'garage',
-            at: roundCm(length * 0.7),
-            width: w,
-            height: doorH,
-            sill: 0,
-          })
-        } else {
-          const w = roundCm(clamp(length - 0.7, 2.5, 2.8))
-          tryPushOpening(openings, length, floorHeight, {
-            id: `${wallId}-garage`,
-            type: 'garage',
-            at: roundCm(length / 2),
-            width: w,
-            height: doorH,
-            sill: 0,
-          })
-        }
-        return openings
-      }
-      if (length >= 1.8 && floorHeight >= 2.05) {
-        const doorH = roundCm(clamp(Math.min(2.05, floorHeight - 0.2), 1.8, 2.1))
-        tryPushOpening(openings, length, floorHeight, {
-          id: `${wallId}-door`,
-          type: 'door',
-          at: roundCm(length / 2),
-          width: 0.95,
-          height: doorH,
-          sill: 0,
-        })
-      }
-      return openings
-    }
-    if (length < 5.5 || floorHeight < 2.2) return []
-    const margin = 0.9
-    const usable = length - 2 * margin
-    const bays = Math.max(1, Math.min(4, Math.floor(usable / 3.8)))
-    const step = usable / bays
-    const h = 0.65
-    const sill = roundCm(clamp(floorHeight - 0.9, 1.2, floorHeight - h - 0.15))
-    for (let i = 0; i < bays; i++) {
-      tryPushOpening(openings, length, floorHeight, {
-        id: `${wallId}-w${i + 1}`,
-        type: 'window',
-        at: roundCm(margin + (i + 0.5) * step),
-        width: 0.9,
-        height: h,
-        sill,
-        panes: 1,
-      })
-    }
-    return openings
-  }
-
-  // Industrial / warehouse: loading garage door on ground front + high clerestory ribbon windows.
-  if (archetype === 'industrial') {
-    if (length < 2.4) return []
-    const highClerestory = floorHeight >= 3.2
-    const sill = highClerestory
-      ? roundCm(clamp(floorHeight - 1.35, 1.85, floorHeight - 0.95))
-      : roundCm(clamp(floorHeight - 1.15, 1.3, floorHeight - 0.8))
-    const winH = roundCm(clamp(floorHeight - sill - 0.25, 0.6, 1.05))
-    const margin = 0.7
-    const usable = length - 2 * margin
-    const baySpacing = 3.2
-    const bays = Math.max(1, Math.min(12, Math.round(usable / baySpacing)))
-    const step = usable / bays
-    const doorBay = isGround && isPrimaryFront && length >= 3.8 && floorHeight >= 2.5 ? Math.floor(bays / 2) : -1
-
-    if (doorBay !== -1) {
-      const doorAt = roundCm(margin + (doorBay + 0.5) * step)
-      const doorW = roundCm(clamp(3.0, 2.5, Math.min(3.2, length - 1.0)))
-      const doorH = roundCm(clamp(floorHeight - 0.35, 2.2, 2.8))
-      tryPushOpening(openings, length, floorHeight, {
-        id: `${wallId}-loading`,
-        type: 'garage',
-        at: doorAt,
-        width: doorW,
-        height: doorH,
-        sill: 0,
-      })
-    }
-
-    const maxW = bays === 1 ? length - 0.7 : step - 0.55
-    for (let i = 0; i < bays; i++) {
-      if (i === doorBay) continue
-      const at = roundCm(margin + (i + 0.5) * step)
-      const w = fitWidth(2.05, 0.9, Math.min(2.3, maxW))
-      if (!w) continue
-      tryPushOpening(openings, length, floorHeight, {
-        id: `${wallId}-w${i + 1}`,
-        type: 'window',
-        at,
-        width: w,
-        height: winH,
-        sill,
-        panes: w >= 1.9 ? 3 : w >= 1.2 ? 2 : 1,
-      })
-    }
-    return openings
-  }
-
-  // Church / religious: tall narrow lancet windows + grand centered portal door.
-  if (archetype === 'church') {
-    if (length < 2.2) return []
-    const margin = 0.75
-    const usable = length - 2 * margin
-    if (usable < 0.7) return []
-    const baySpacing = 3.4
-    const bays = Math.max(1, Math.min(10, Math.round(usable / baySpacing)))
-    const step = usable / bays
-    const maxW = bays === 1 ? length - 0.6 : step - 0.45
-    const doorBay = isGround && isPrimaryFront && floorHeight >= 2.2 ? Math.floor(bays / 2) : -1
-
-    const sill = roundCm(clamp(floorHeight * 0.22, 0.7, Math.max(0.7, floorHeight - 1.35)))
-    const winH = roundCm(clamp(floorHeight - sill - 0.25, 0.95, Math.min(3.4, floorHeight - sill - 0.2)))
-
-    for (let i = 0; i < bays; i++) {
-      const at = roundCm(margin + (i + 0.5) * step)
-      if (i === doorBay) {
-        const doorW = fitWidth(1.6, 1.0, Math.min(1.7, maxW))
-        const doorH = roundCm(clamp(Math.min(2.6, floorHeight - 0.25), 1.95, 2.7))
-        if (doorW) {
-          tryPushOpening(openings, length, floorHeight, {
-            id: `${wallId}-door`,
-            type: 'door',
-            at,
-            width: doorW,
-            height: doorH,
-            sill: 0,
-            arch: roundCm(clamp(doorW * 0.4, 0.2, doorH * 0.35)),
-          })
-        }
-        continue
-      }
-      const w = fitWidth(0.92, 0.6, Math.min(1.0, maxW))
-      if (!w) continue
-      tryPushOpening(openings, length, floorHeight, {
-        id: `${wallId}-w${i + 1}`,
-        type: 'window',
-        at,
-        width: w,
-        height: winH,
-        sill,
-        panes: 1,
-        arch: roundCm(clamp(w * 0.55, 0.15, winH * 0.38)),
-      })
-    }
-    return openings
-  }
-
-  // Commercial ground-floor street-facing shopfront across ALL street-facing walls.
-  if (archetype === 'commercial' && isGround && isStreetFacing) {
-    if (length < 2.2) return []
-    const margin = 0.55
-    const usable = length - 2 * margin
-    if (usable < 0.9) return []
-    const baySpacing = 2.75
-    const bays = Math.max(1, Math.min(12, Math.round(usable / baySpacing)))
-    const step = usable / bays
-    const maxW = bays === 1 ? length - 0.55 : step - 0.38
-    const doorBay = isPrimaryFront && floorHeight >= 2.15 ? Math.floor(bays / 2) : -1
-    const doorH = roundCm(clamp(Math.min(2.3, floorHeight - 0.25), 1.9, 2.4))
-    const sill = 0.35
-    const winH = roundCm(clamp(floorHeight - sill - 0.3, 1.1, 2.35))
-
-    for (let i = 0; i < bays; i++) {
-      const at = roundCm(margin + (i + 0.5) * step)
-      if (i === doorBay) {
-        const doorW = fitWidth(1.5, 0.9, Math.min(1.6, maxW))
-        if (doorW) {
-          tryPushOpening(openings, length, floorHeight, {
-            id: `${wallId}-door`,
-            type: 'glassdoor',
-            at,
-            width: doorW,
-            height: doorH,
-            sill: 0,
-            panes: doorW >= 1.3 ? 2 : 1,
-          })
-        }
-        continue
-      }
-      const w = fitWidth(2.1, 0.75, Math.min(2.2, maxW))
-      if (!w) continue
-      tryPushOpening(openings, length, floorHeight, {
-        id: `${wallId}-w${i + 1}`,
-        type: 'window',
-        at,
-        width: w,
-        height: winH,
-        sill,
-        panes: w >= 1.85 ? 3 : w >= 1.1 ? 2 : 1,
-      })
-    }
-    return openings
-  }
-
-  // Civic / school / office: crisp rhythmic wide windows + wide glassdoor entrance.
-  if (archetype === 'civic') {
-    if (length < 2.2) return []
-    const margin = 0.6
-    const usable = length - 2 * margin
-    if (usable < 0.9) return []
-    const baySpacing = 2.7
-    const bays = Math.max(1, Math.min(12, Math.round(usable / baySpacing)))
-    const step = usable / bays
-    const maxW = bays === 1 ? length - 0.55 : step - 0.42
-    const doorBay = isGround && isPrimaryFront && floorHeight >= 2.15 ? Math.floor(bays / 2) : -1
-    const doorH = roundCm(clamp(Math.min(2.3, floorHeight - 0.25), 1.95, 2.4))
-    const winH = roundCm(clamp(floorHeight - 1.15, 0.95, 1.85))
-    const winSill = roundCm(clamp(0.85, 0.5, Math.max(0.5, floorHeight - winH - 0.2)))
-
-    for (let i = 0; i < bays; i++) {
-      const at = roundCm(margin + (i + 0.5) * step)
-      if (i === doorBay) {
-        const doorW = fitWidth(1.7, 1.0, Math.min(1.85, maxW))
-        if (doorW) {
-          tryPushOpening(openings, length, floorHeight, {
-            id: `${wallId}-door`,
-            type: 'glassdoor',
-            at,
-            width: doorW,
-            height: doorH,
-            sill: 0,
-            panes: doorW >= 1.35 ? 2 : 1,
-          })
-        }
-        continue
-      }
-      const w = fitWidth(1.65, 0.75, Math.min(1.8, maxW))
-      if (!w) continue
-      tryPushOpening(openings, length, floorHeight, {
-        id: `${wallId}-w${i + 1}`,
-        type: 'window',
-        at,
-        width: w,
-        height: winH,
-        sill: winSill,
-        panes: w >= 1.65 ? 3 : w >= 1.1 ? 2 : 1,
-      })
-    }
-    return openings
-  }
-
-  // Residential / default (and upper floors or non-street walls of commercial buildings).
-  if (length < 2.2) return []
-  const margin = 0.65
-  const usable = length - 2 * margin
-  if (usable < 0.9) return []
-  const baySpacing = 2.6
-  const bays = Math.max(1, Math.min(12, Math.round(usable / baySpacing)))
-  const step = usable / bays
-  const maxW = bays === 1 ? length - 0.55 : step - 0.45
-  const doorBay = isGround && isPrimaryFront && floorHeight >= 2.05 ? Math.floor(bays / 2) : -1
-  const doorH = roundCm(clamp(Math.min(2.15, floorHeight - 0.25), 1.85, 2.25))
-  const winH = roundCm(clamp(floorHeight - 1.35, 0.85, 1.55))
-  const winSill = roundCm(clamp(0.88, 0.45, Math.max(0.45, floorHeight - winH - 0.2)))
-
-  for (let i = 0; i < bays; i++) {
-    const at = roundCm(margin + (i + 0.5) * step)
-    if (i === doorBay) {
-      const doorW = fitWidth(1.05, 0.8, Math.min(1.15, maxW))
-      if (doorW) {
-        tryPushOpening(openings, length, floorHeight, {
-          id: `${wallId}-door`,
-          type: 'door',
-          at,
-          width: doorW,
-          height: doorH,
-          sill: 0,
-        })
-      }
-      continue
-    }
-    const w = fitWidth(1.3, 0.65, Math.min(1.35, maxW))
-    if (!w) continue
-    tryPushOpening(openings, length, floorHeight, {
-      id: `${wallId}-w${i + 1}`,
-      type: 'window',
-      at,
-      width: w,
-      height: winH,
-      sill: winSill,
-      panes: w >= 1.15 ? 2 : 1,
-    })
-  }
-  return openings
-}
-
 /** Infer storey count and per-storey wall height from total height, eaves, and floor count. */
 function resolveStoreys(
   building: Pick<GeoBuilding, 'height' | 'eaves' | 'floors' | 'roof'>,
   defaultStoreyHeight: number,
+  defaultStoreys = 2,
 ): { count: number; storeyHeight: number; eaves: number } {
   const roofType = building.roof?.type
   const isFlat = roofType === 'flat'
@@ -1267,7 +931,7 @@ function resolveStoreys(
   if (count === undefined && eaves !== undefined) {
     count = Math.max(1, Math.round(eaves / defaultStoreyHeight))
   }
-  count = clamp(count ?? 2, 1, 18)
+  count = clamp(count ?? defaultStoreys, 1, 18)
 
   let storeyHeight: number
   if (eaves !== undefined) {
@@ -1613,7 +1277,8 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   if (cleanedLocal.length < 3) return skip('fewer than three corners after rounding')
   const mainRect = pointsBounds(cleanedLocal)
 
-  const initialStoreys = resolveStoreys(building, storeyDefault)
+  const { front, tenants: occupants } = frontOf(building)
+  const initialStoreys = resolveStoreys(building, storeyDefault, front.defaultStoreys)
   const resolvedParts = resolveParts(
     building,
     rotation,
@@ -1683,29 +1348,35 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   }
 
   const { count: baseFloorCount, storeyHeight, eaves: baseEaves } = baseStoreys
-  const archetype = classifyBuildingUse(building.use)
   const addOpenings = options.openings !== false
-
+  const tenants = byWall(occupants, edgeWorld, streetFacing)
+  const objects: HouseObject[] = []
+  const facade = { building, front, objects }
   const floors: Floor[] = []
   for (let f = 0; f < baseFloorCount; f++) {
     const floorId = f === 0 ? 'ground' : `floor-${f}`
     const walls: Wall[] = cleanedLocal.map((from, i) => {
       const to = cleanedLocal[(i + 1) % cleanedLocal.length]!
       const wallId = `${floorId}-w${i + 1}`
-      const len = dist(from, to)
-      const openings =
-        addOpenings && !shared[i]
-          ? makeWallOpenings(wallId, len, f, storeyHeight, i === primaryEdge, streetFacing.has(i), archetype)
-          : []
-      return {
+      const wall: Wall = {
         id: wallId,
         from,
         to,
         thickness: wallThickness,
         exterior: true,
         surface: wallSurface,
-        openings,
+        openings: [],
       }
+      if (addOpenings && !shared[i])
+        faceWall(wall, facade, {
+          storey: f,
+          height: storeyHeight,
+          lift: roundCm(PLINTH + f * (storeyHeight + SLAB)),
+          isFront: i === primaryEdge,
+          isStreet: streetFacing.has(i),
+          places: f === 0 ? tenants.get(i) : undefined,
+        })
+      return wall
     })
     floors.push({
       id: floorId,
@@ -1802,27 +1473,24 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
               const segLen = dist(segFrom, segTo)
               if (segLen < 0.12) continue
               const wallId = segments.length === 1 ? `${partPrefix}-w${i + 1}` : `${partPrefix}-w${i + 1}-${segIdx + 1}`
-              const openings =
-                addOpenings && seg.exterior && !partShared[i] && partClearance >= 1.1
-                  ? makeWallOpenings(
-                      wallId,
-                      segLen,
-                      floorIndex,
-                      partClearance,
-                      false,
-                      partFacings.streetFacing.has(i),
-                      archetype,
-                    )
-                  : []
-              walls.push({
+              const wall: Wall = {
                 id: wallId,
                 from: segFrom,
                 to: segTo,
                 thickness: wallThickness,
                 exterior: seg.exterior,
                 surface: partInfo.wallSurface,
-                openings,
-              })
+                openings: [],
+              }
+              if (addOpenings && seg.exterior && !partShared[i])
+                faceWall(wall, facade, {
+                  storey: floorIndex,
+                  height: partClearance,
+                  lift: floorBottom,
+                  isFront: false,
+                  isStreet: partFacings.streetFacing.has(i),
+                })
+              walls.push(wall)
             }
           }
 
@@ -1910,7 +1578,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     materials: {},
     floors,
     roofs,
-    objects: [],
+    objects,
   }
 
   clampOpeningsToRoofs(house)

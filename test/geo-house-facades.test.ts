@@ -450,12 +450,12 @@ describe('Stage 1: semantic architectural facades by building.use', () => {
     }
   })
 
-  test('school / office emits rhythmic wide multi-pane windows and a wide glassdoor entrance', () => {
+  test('office emits rhythmic wide multi-pane windows and a wide glassdoor entrance', () => {
     const footprint = rectPoly(0, 0, 18, 12)
     const imp = buildGeoHouse(
       {
-        id: 'primary-school',
-        use: 'school',
+        id: 'office',
+        use: 'office',
         footprint,
         floors: 3,
         height: 11,
