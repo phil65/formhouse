@@ -308,7 +308,13 @@ export function thing(house: House, found: Found): Bag {
       return { ...item, kind, floor: item.floor ?? null, x, y, size: underlaySize(house, item) }
     }
     case 'house':
-      return { id, kind, name: found.item.name, building: found.item.building }
+      return {
+        id,
+        kind,
+        name: found.item.name,
+        building: found.item.building,
+        ...(found.item.trim !== undefined && { trim: found.item.trim }),
+      }
     default:
       return { ...found.item, kind, id }
   }
@@ -2163,7 +2169,16 @@ const shorten = (lines: string[]) =>
 function colorOnly(before: House, after: House, id: string): boolean {
   const [a, b] = [find(before, id), find(after, id)]
   if (!a || !b || a.kind !== b.kind) return false
-  const looks = ['surface', 'accent', 'walls', 'name', 'note', 'shutters', ...(a.kind === 'room' ? ['floor'] : [])]
+  const looks = [
+    'surface',
+    'accent',
+    'walls',
+    'name',
+    'note',
+    'shutters',
+    'trim',
+    ...(a.kind === 'room' ? ['floor'] : []),
+  ]
   const rest = (item: object) => JSON.stringify(Object.entries(item).filter(([key]) => !looks.includes(key)))
   return rest(a.item) === rest(b.item)
 }

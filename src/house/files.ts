@@ -342,7 +342,10 @@ function usersOf(house: House): Map<string, string[]> {
     // Of a room `floor` is a surface, of other things where they are.
     const fields = SURFACE_FIELDS.filter((field) => field !== 'floor' || kind === 'room')
     const values = [item, ...parts].flatMap((one) =>
-      fields.map((field) => (one as unknown as Record<string, unknown>)[field]),
+      fields.map((field) => {
+        const value = (one as unknown as Record<string, unknown>)[field]
+        return field === 'trim' && value === 'none' ? undefined : value
+      }),
     )
     const names = values.flatMap((value) => (typeof value === 'string' ? [value.split(':')[0]!.trim()] : []))
     for (const name of new Set(names)) users.set(name, [...(users.get(name) ?? []), id])

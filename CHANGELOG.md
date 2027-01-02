@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `trim` on a house, a room or an opening adds interior surrounds (lined reveals, architraves, a stepped head, and on raised windows a sill and apron) on every side facing an enclosed room, in any color or material; `"none"` turns it off for a room or opening, garage doors and skylights stay untouched, and houses without `trim` keep the exact same geometry.
+
 ## [0.44.0] - 2027-01-02
 
 - Kitchens with `fitted: true` can turn one or both corners, leave windows clear above a worktop or add a matching island with space to walk around it.
