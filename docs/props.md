@@ -370,6 +370,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `planter` | A concrete, timber or metal planter with grasses, flowers, herbs or bare earth | `width`, `depth`, `rimHeight`, `shell`, `finish`, `planting`, `growth` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
+| `railing` | A railing for galleries, stairwells, terraces, balconies and stairs, straight, around corners or sloping | `width`, `left`, `right`, `rise`, `style`, `wood`, `metal`, `infill` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
 | `recliner` | A lounge chair with curved plywood shells and a matching footstool on star bases | `width`, `lean`, `gap`, `wood`, `metal`, `fabric`, `cloth` |
 | `recordplayer` | A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet | `wood`, `metal`, `accent`, `fabric` |
@@ -455,6 +456,10 @@ Set `accent` to a lilac such as `#a78bd0` for wisteria.
 For **no books**, set `full: 0` on either `shelf` or `wallshelf`. Use `0.5` for half full or `1` for full rows.
 Add `plant: true` with any of these settings, even on an otherwise empty shelf. The bookcase starts at `0.7` and the wall shelf
 starts empty. On the wall shelf, `use` chooses the board and its lip. The board gets deeper when its contents need room.
+
+A `railing` runs straight along `width`, turns one or two corners with `left` and `right`, and climbs a stair with `rise` while
+keeping its posts and bars upright. Choose `bars`, `glass`, `wood`, `turned`, `stone` or `stars` for `style`; `infill` tints
+balusters, stone, glass or glowing finials, or leaves them to the style with `auto`.
 
 On either shape of `coffeetable`, `shelf: true` adds a shelf with magazines. Set `laid: false` to leave the tabletop clear.
 

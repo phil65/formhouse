@@ -877,6 +877,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./plinth.js'),
   },
+  railing: {
+    meta: {
+      about: 'A railing for galleries, stairwells, terraces, balconies and stairs, straight, around corners or sloping',
+      roles: ['railing'],
+      tags: ['wood', 'metal', 'stone', 'glass'],
+    },
+    load: () => import('./railing.js'),
+  },
   rangehood: {
     meta: {
       about: 'A professional range with stockpots under a broad extractor canopy',
