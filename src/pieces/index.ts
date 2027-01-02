@@ -837,6 +837,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./plant.js'),
   },
+  planter: {
+    meta: {
+      about: 'A concrete, timber or metal planter with grasses, flowers, herbs or bare earth',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./planter.js'),
+  },
   plinth: {
     meta: {
       about: 'An abstract sculpture on a plinth, optionally under glass',
@@ -1217,6 +1225,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./vase.js'),
+  },
+  vegetables: {
+    meta: {
+      about: 'A raised bed of vegetables, herbs or sunflowers in rows, with snow in winter',
+      roles: ['plant'],
+      tags: ['garden'],
+    },
+    load: () => import('./vegetables.js'),
   },
   wagon: {
     meta: {
