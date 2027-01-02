@@ -41,8 +41,8 @@ export async function standardPiece(
 }
 
 /** All of them, for a list to choose from. */
-export const standardPieces = async (): Promise<StandardPiece[]> =>
-  Promise.all(Object.keys(STANDARD).map(async (name) => (await standardPiece(name))!))
+export const standardPieces = async (materials?: House['materials']): Promise<StandardPiece[]> =>
+  Promise.all(Object.keys(STANDARD).map(async (name) => (await standardPiece(name, materials))!))
 
 /** The rooms that come along, for `from` of a room: their names, with a line each. */
 export const STANDARD_ROOMS: Readonly<Record<string, string>> = Object.fromEntries(

@@ -7,7 +7,7 @@ import { isPlainColor, MATERIAL_NAMES, splitSurface } from '../house/surface.js'
 import { MEANINGS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
 import { adjusting } from './adjust.js'
-import { WOODS } from './colors.js'
+import { isWood, WOODS } from './colors.js'
 import { standardPattern } from './standard.js'
 import { checkPattern, type PropsOptions } from './fill.js'
 
@@ -40,11 +40,11 @@ function settings(
     material &&
     paint &&
     (!recipe || recipe.file) &&
-    (Object.hasOwn(house.materials, material) || (paint.name === 'wood' && WOODS.includes(material)))
+    (Object.hasOwn(house.materials, material) || (isWood(paint.name, paint) && WOODS.includes(material)))
   ) {
     if (wanted.color) throw new EditError([`${id}: ${paint.name} takes either a color or "${material}". Give only one`])
     const finish = controls.find((one) => one.means === 'material')
-    const wood = paint.name === 'wood' && finish?.options?.includes('wood')
+    const wood = isWood(paint.name, paint) && finish?.options?.includes('wood')
     wanted = { ...wanted, color: material, material: wood ? 'wood' : undefined }
   }
   const values: [string, string][] = []
@@ -107,7 +107,8 @@ export async function restyleObject(
       `${id}: ${Object.keys(changes).join(', ')} changed no parts. Check its settings and changes by hand`,
     ])
   // A frozen piece has no file left to ask for this drawing on the next fill.
-  const wood = changes.wood
+  const paint = controls.find((one) => one.means === 'color')
+  const wood = paint && isWood(paint.name, paint) && changes[paint.name]
   if (recipe?.file && wood && WOODS.includes(wood) && !Object.hasOwn(house.materials, wood)) {
     const { text } = (await standardPattern('wood'))!
     const { material, problems } = await checkPattern(text, { ...options, options: { kind: wood }, seed: wood })

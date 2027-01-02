@@ -1256,7 +1256,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const key = keyOf(name, opts)
               if (suiteInfoCache.has(key)) return
               try {
-                const info = await suiteInfo(name, isBag(opts) ? opts : {}, {}, { read, signal })
+                const info = await suiteInfo(
+                  name,
+                  isBag(opts) ? opts : {},
+                  {},
+                  { read, signal, materials: written.materials },
+                )
                 suiteInfoCache.set(key, info)
               } catch (error) {
                 throw error instanceof Error ? fail(`suiteInfo: ${error.message}`) : error

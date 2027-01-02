@@ -150,3 +150,21 @@ test('restyling a frozen file keeps the new material when the piece is built aga
     expect(frozen.house.materials.walnut).toBeUndefined()
   }
 })
+
+test('a wood option can listen under another name even after freezing', async () => {
+  const text = `export const options = { legs: {type:'string',format:'color',default:'#776644',look:'wood',means:'color'} }
+    export default (_, dice, set) => ({parts:[part('leg',{shape:'box',size:[0.1,0.1,0.8],surface:'wood:'+set.legs})]})`
+  const house = bench({ type: 'custom', from: 'leg.prop.ts' })
+  const result = await restyleObject(
+    house,
+    PIECE,
+    { material: 'walnut' },
+    { read: (name) => (name === 'leg.prop.ts' ? text : undefined) },
+  )
+  expect(onBench(result.house)!.options).toEqual({ legs: 'walnut' })
+  const frozen = await freezeHouse(result.house, { 'leg.prop.ts': text })
+  const next = await restyleObject(frozen.house, PIECE, { material: 'cherry' })
+  expect(onBench(next.house)!.parts![0]!.surface).toBe('cherry')
+  expect(next.house.materials.cherry!.image).toBeDefined()
+  expect(checkHouse(next.house)).toEqual([])
+})

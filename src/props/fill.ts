@@ -352,26 +352,17 @@ export async function runProps(
       programs.set(text, program)
       if (!Array.isArray(program)) keepRead(text, program)
       if (Array.isArray(program)) return entry({ faults: program })
-      const { wrong, fine, lost } = colorSettings(program.options, one.materials, look.values, options, wishes)
-      const missing: PropFault[] = []
-      if (preview) {
-        for (const [key, option] of Object.entries(program.options)) {
-          if (option.type !== 'string' || 'enum' in option) continue
-          const value = options[key] ?? look.values[key] ?? (option.look && look.values[option.look])
-          if (typeof value !== 'string' || !/^[\p{L}\d][\p{L}\d _.-]*$/u.test(value) || fine[key] === value) continue
-          const color = option.default.startsWith('#') ? option.default : '#b98d63'
-          fine[key] = color
-          missing.push({
-            severity: 'warning',
-            option: key,
-            message: `no material "${value}" here for ${key}. Showing ${color} until you supply it in materials`,
-          })
-        }
-      }
+      const { wrong, fine, lost, missing } = colorSettings(
+        program.options,
+        one.materials,
+        look.values,
+        options,
+        wishes,
+        preview,
+      )
       const controls = controlsOf(program.options, fine)
-      const errors = missing.length ? wrong.filter(({ key }) => !missing.some((one) => one.option === key)) : wrong
-      if (errors.length)
-        return entry({ controls, faults: errors.map(({ key, message }) => failed(message, { option: key })) })
+      if (wrong.length)
+        return entry({ controls, faults: wrong.map(({ key, message }) => failed(message, { option: key })) })
       const roll = (name: string) => ((rolled = true), chance(seed, name))
       const { puts, ...own } = await program.run(
         { high },
@@ -489,6 +480,7 @@ export async function runProps(
       for (const fault of made.prop.faults) {
         if (fault.change) prop.faults.push({ ...fault, change: [id, ...fault.change] })
         else if (fault.severity === 'error') say(behind(from, fault), fault)
+        else if (preview && fault.option) prop.faults.push({ ...fault, message: behind(from, fault) })
       }
       if (entry.count > MOST_PUTS) {
         say(`at most ${MOST_PUTS} things can stand on a piece, with those on them`)

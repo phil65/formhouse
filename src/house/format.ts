@@ -517,6 +517,8 @@ export interface Control {
   axis?: 'width' | 'depth' | 'height'
   /** What to change on this piece alone. Each meaning may occur once. */
   means?: 'color' | 'material' | 'era'
+  /** Another name this option listens for in a look. */
+  look?: string
   /** A count rather than metres. */
   whole?: boolean
   options?: string[]
