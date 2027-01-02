@@ -6,7 +6,9 @@ import { drivingAngle, type Slab, station } from './pumps.js'
 import { signNameOf } from './tenants.js'
 import type { BuildHouseContext, GeoBuilding, ImportedHouse } from './types.js'
 
+/** One that is mapped in parts is more than a slab on posts, and is built from those. */
 export function isCanopy(building: GeoBuilding): boolean {
+  if (building.parts?.length) return false
   const use = building.use?.trim().toLowerCase()
   return use === 'roof' || use === 'carport' || use === 'fuel'
 }

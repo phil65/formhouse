@@ -5,6 +5,9 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - [`formhouse/geo`](docs/geo.md#shops-and-schools) now reads shops inside buildings from Overpass and Overture points, keeps them as `GeoBuilding.tenants` and gives them named street fronts. Supermarkets and schools have fronts of their own.
+- Restaurants, cafés, pubs, bars and fast food have fronts one can tell apart, as shops in a building and as buildings of their own.
+- Fire stations have red gates for their engines. Grounds of schools, kindergartens, fire stations, hospitals, colleges and universities say what the plain buildings on them are for, and the main one carries the name.
+- Roofs without walls (`building=roof`, carports) stand on posts and one can walk under them: they were houses with walls and windows. Over a petrol station they have a band with the name, islands and pumps.
 
 ## [0.41.0] - 2027-01-02
 

@@ -1,6 +1,7 @@
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { isCanopy } from './canopy.js'
+import { shopFront } from './facade.js'
 import { closestOnSegment, overlapFraction } from './geom.js'
 import { dist, polygonArea } from './project.js'
 import { signNameOf } from './tenants.js'
@@ -66,6 +67,7 @@ export function fuelStations(buildings: GeoBuilding[], sites: FuelSite[]): void 
         shop = candidate
       }
     }
-    if (shop) shop.use = 'fuel_shop'
+    // Not its use: roofs are guessed from that.
+    if (shop && !(shop.shop && shopFront(shop.shop))) shop.shop = 'fuel_shop'
   }
 }
