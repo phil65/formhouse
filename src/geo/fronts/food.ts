@@ -1,9 +1,8 @@
 import { PLINTH, type Opening, type Part } from '../../house/schema.js'
 import { chance, pick } from '../../scenery/dice.js'
 import { clamp, roundCm } from '../project.js'
-import { commercial } from './commercial.js'
 import { type Front, type Stretch, tryPushOpening } from './front.js'
-import { doorstep, fascia } from './shop.js'
+import { doorstep, fascia, shop } from './shop.js'
 
 type Kind = 'cafe' | 'restaurant' | 'pub' | 'bar' | 'fast_food'
 
@@ -12,40 +11,34 @@ function food(kind: Kind, sill: number, spacing: number, colors: string[]): Fron
     is: [kind],
     shop: true,
     make(at) {
-      if (at.storey || !at.isFront || at.height < 2.2 || at.length < 2.4) return commercial.make(at)
-      const { length, height, seed, name } = at
-      const color = pick(colors, seed, 'paint')
+      if (at.storey || !at.isFront || at.height < 2.2 || at.length < 2.35) return shop.make(at)
+      const { length, height, seed } = at
+      const color = pick(colors, seed, 'color')
       const top = roundCm(clamp(height - (kind === 'fast_food' ? 0.8 : 0.6), 1.9, 2.45))
-      const side = seed < 0.5 ? -1 : 1
+      const side = seed < 0.5 && length < 200 ? -1 : 1
       const openings = bays(at, kind, color, side, top, sill, spacing)
-      const [door, first] = openings
+      const [door, ...windows] = openings
+      const first = windows[0]
       if (!door || !first) return { openings }
-      const width = length - 0.16
-      const parts = fascia(name, width, top + 0.04, Math.min(0.7, height - top - 0.06), color)
-      const sign = parts[1]
-      if (sign) {
-        sign.font = kind === 'restaurant' || kind === 'pub' ? 'serif' : 'plain'
-        sign.glow = kind === 'bar' || kind === 'fast_food'
-      }
-      parts.push(doorstep(door, length, 0.38))
-      const windows = openings.slice(1)
+      const parts = surround(at, door, color, kind)
       const start = first.at - (side * first.width) / 2 - length / 2
-      const span = length / 2 - side * start - 0.24
-      const middle = start + (side * span) / 2
-      for (const edge of [-1, 1]) {
-        parts.push(box(color, [0.16, 0.12, top + PLINTH + 0.04], [edge * (width / 2 - 0.08), -0.06, -PLINTH]))
+      if (kind === 'cafe') {
+        const span = length / 2 - side * start - 0.24
+        parts.push(...terrace(start + (side * span) / 2, span, top, color, side))
       }
-      parts.push(box(color, [width, 0.22, 0.055], [0, -0.11, top]))
-      if (kind === 'cafe') parts.push(...terrace(middle, span, top, color, side))
       if (kind === 'restaurant') parts.push(...menu(start - side * 0.3, color))
       if (kind === 'bar' || kind === 'pub') {
-        parts.push(...hangingSign(at, side * (width / 2 - 0.08), top, color, kind === 'bar'))
+        parts.push(...hangingSign(at, side * (length / 2 - 0.16), top, color, kind === 'bar'))
       }
       for (const window of windows) {
         const x = window.at - length / 2
-        if (kind === 'restaurant') parts.push(...planter(x, window.width, sill, seed))
-        if (kind === 'bar' || kind === 'pub') parts.push(...panels(x, window.width, sill, top, color, kind))
-        if (kind === 'fast_food') parts.push(...counter(x, window.width, sill, top, color))
+        if (kind === 'restaurant') parts.push(...planter(x, window.width, window.sill, seed))
+        if (kind === 'bar' || kind === 'pub') {
+          const post = x - side * (window.width / 2 + 0.11)
+          parts.push(box(color, [0.2, 0.1, top + PLINTH], [post, -0.05, -PLINTH]))
+          parts.push(...panels(x, window.width, window.sill, top, color, kind))
+        }
+        if (kind === 'fast_food') parts.push(...counter(x, window.width, window.sill, top, color))
       }
       return { openings, parts }
     },
@@ -58,7 +51,7 @@ export const pub = food('pub', 0.98, 1.75, ['#12392d', '#511d23', '#202e39', '#4
 export const bar = food('bar', 0.85, 2.35, ['#282438', '#26262a', '#203338', '#3e2032'])
 export const fastFood = food('fast_food', 1, 3.2, ['#db3121', '#ed6718', '#1176c2', '#b91d46'])
 
-function bays(at: Stretch, kind: Kind, color: string, side: number, top: number, sill: number, spacing: number) {
+function bays(at: Stretch, kind: Kind, color: string, side: number, top: number, usualSill: number, spacing: number) {
   const { id, length, height, seed } = at
   const openings: Opening[] = []
   const along = (distance: number) => roundCm(side === 1 ? distance : length - distance)
@@ -81,7 +74,10 @@ function bays(at: Stretch, kind: Kind, color: string, side: number, top: number,
   const width = roundCm(step - 0.22)
   const panes = kind === 'pub' ? (width > 1.3 ? 3 : 2) : width > 2.6 ? 2 : 1
   const arch = kind === 'restaurant' && chance(seed, 'arch') < 0.6 ? 0.2 : undefined
+  // A wide pub or bar has a low display window beside the door.
+  const display = count >= 3 && (kind === 'pub' || kind === 'bar')
   for (let i = 0; i < count; i++) {
+    const sill = display && i === 0 ? 0.36 : usualSill
     tryPushOpening(openings, length, height, {
       id: id + '-w' + (i + 1),
       type: 'window',
@@ -91,7 +87,7 @@ function bays(at: Stretch, kind: Kind, color: string, side: number, top: number,
       sill,
       surface: color,
       panes,
-      arch,
+      ...(arch && { arch }),
     })
   }
   return openings
@@ -101,15 +97,46 @@ function box(surface: string, size: [number, number, number], at: [number, numbe
   return { shape: 'box', surface, size, at }
 }
 
+function surround({ length, height, name }: Stretch, door: Opening, color: string, kind: Kind): Part[] {
+  const width = length - 0.16
+  const top = door.height
+  const parts = fascia(name, width, top + 0.04, Math.min(0.7, height - top - 0.06), color)
+  const sign = parts.find((part) => part.shape === 'text')
+  if (sign) {
+    sign.font = kind === 'restaurant' || kind === 'pub' ? 'serif' : 'plain'
+    sign.glow = kind === 'bar' || kind === 'fast_food'
+  }
+  parts.push(doorstep(door, length, 0.38))
+  for (const edge of [-1, 1]) {
+    parts.push(box(color, [0.15, 0.12, top + PLINTH + 0.04], [edge * (width / 2 - 0.075), -0.06, -PLINTH]))
+  }
+  parts.push(box(color, [width, 0.22, 0.055], [0, -0.11, top]))
+  return parts
+}
+
 function terrace(x: number, width: number, top: number, color: string, side: number): Part[] {
-  const cloth = 'stripes:' + color
+  const count = Math.round((width + 0.16) / 0.42)
+  const stripe = (width + 0.16) / (count * 2 + 1)
+  const edgeHeight = Math.max(1.86, top - 0.31)
+  const low = top < 2.17
+  const cream = '#fff1cb'
   const board = x - side * (width / 2 - 0.32)
   const parts: Part[] = [
-    { ...box(cloth, [width + 0.16, 0.91, 0.035], [x, -0.52, top - 0.06]), rotate: [14, 0, 0] },
-    box(cloth, [width + 0.16, 0.03, 0.14], [x, -0.96, top - 0.29]),
+    {
+      ...box(color, [width + 0.16, 0.91, 0.035], [x, -0.52, edgeHeight + (low ? 0.215 : 0.25)]),
+      rotate: [low ? 10 : 14, 0, 0],
+    },
+    box(color, [width + 0.16, 0.03, 0.16], [x, -0.96, edgeHeight]),
+    {
+      ...box(cream, [stripe, 0.04, 0.164], [x - stripe * (count - 1), -0.96, edgeHeight - 0.002]),
+      repeat: { count, step: [stripe * 2, 0, 0] },
+    },
     box('wood', [0.54, 0.07, 0.9], [board, -0.72, 0]),
     box('#1c302c', [0.47, 0.015, 0.82], [board, -0.76, 0.04]),
-    { ...box('#f9efce', [0.31, 0.01, 0.02], [board, -0.77, 0.25]), repeat: { count: 5, step: [0, 0, 0.1] } },
+    { ...box(cream, [0.19, 0.01, 0.12], [board, -0.77, 0.59]), top: 1.35 },
+    box(cream, [0.31, 0.01, 0.02], [board, -0.77, 0.55]),
+    { ...box(cream, [0.2, 0.01, 0.015], [board - 0.06, -0.77, 0.17]), repeat: { count: 4, step: [0, 0, 0.08] } },
+    { ...box(cream, [0.045, 0.01, 0.015], [board + 0.13, -0.77, 0.17]), repeat: { count: 4, step: [0, 0, 0.08] } },
   ]
   for (const edge of [-1, 1]) parts.push(box('wood', [0.04, 0.22, PLINTH], [board + edge * 0.24, -0.72, -PLINTH]))
   if (width >= 2.3) {
@@ -173,11 +200,13 @@ function panels(x: number, width: number, sill: number, top: number, color: stri
 
 function hangingSign({ name, height }: Stretch, x: number, top: number, color: string, lit: boolean): Part[] {
   const high = Math.min(top + 0.44, height - 0.09)
+  const bottom = Math.max(1.85, high - 0.58)
+  const size = high - bottom - 0.1
   const trim = lit ? '#f5846c' : '#d9af66'
   const parts: Part[] = [
     box('#242322', [0.055, 0.97, 0.05], [x, -0.485, high]),
-    { ...box(trim, [0.09, 0.74, 0.48], [x, -0.55, high - 0.58]), glow: lit },
-    box(color, [0.11, 0.69, 0.43], [x, -0.55, high - 0.555]),
+    { ...box(trim, [0.09, 0.74, size], [x, -0.55, bottom]), glow: lit },
+    box(color, [0.11, 0.69, size - 0.05], [x, -0.55, bottom + 0.025]),
   ]
   for (const side of [-1, 1]) {
     parts.push(box('#242322', [0.025, 0.025, 0.1], [x, -0.55 + side * 0.24, high - 0.1]))
@@ -188,8 +217,8 @@ function hangingSign({ name, height }: Stretch, x: number, top: number, color: s
         font: lit ? 'plain' : 'serif',
         surface: trim,
         glow: lit,
-        size: [0.63, 0, 0.35],
-        at: [x + side * 0.06, -0.55, high - 0.515],
+        size: [0.63, 0, size - 0.09],
+        at: [x + side * 0.06, -0.55, bottom + 0.045],
         rotate: side * 90,
       })
   }
