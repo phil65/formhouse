@@ -11,6 +11,14 @@ export interface StyleProblem {
   plots: string[]
 }
 
+/** A problem with the whole program, before there is a plot to name. */
+export const whole = (message: string, line?: number, severity: StyleProblem['severity'] = 'error'): StyleProblem => ({
+  severity,
+  message,
+  ...(line !== undefined && { line }),
+  plots: [],
+})
+
 /** Notes what is wrong with which plots: the same thing with other numbers in it is the same. */
 export class Reasons {
   private readonly found = new Map<string, StyleProblem>()

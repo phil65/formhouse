@@ -1,7 +1,6 @@
 /** Runs the file of a room: options, and a function that gives back things with a place in words. */
-import { CodeError, fail, type Generator, generatorOf, type Help, NO_FUNCTION, type RunOptions } from 'madmanscript'
+import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
 import type { OptionValues } from 'madmanscript/options'
-import { isOurs } from '../sandbox/ours.js'
 import { checkPlace, type Place, type Places, PlaceError } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { readLook } from '../house/look.js'
@@ -9,11 +8,12 @@ import { isRecord } from '../house/shapes.js'
 import type { HouseObject, Look, P2, P3, Rect, Side, Surface } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Access } from '../house/ways.js'
-import { type Options, optionsIn } from '../sandbox/options.js'
+import type { Options } from '../sandbox/options.js'
+import { got } from '../sandbox/words.js'
+import { rounded } from './program.js'
+import { type About, error, faultOf, readProp } from './read.js'
 import { roomAreas } from './room-areas.js'
 import { roomGrid } from './room-grid.js'
-import { got } from '../sandbox/words.js'
-import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
 
 /** The functions there are in the file of a room. */
 export const HELPERS = ['thing', 'suite', 'roomGrid', 'roomAreas'] as const
@@ -140,41 +140,14 @@ export interface RoomProgram extends About {
   run(where: RoomWhere, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<RoomRun>
 }
 
-const error = (message: string, line?: number): PropFault => ({
-  severity: 'error',
-  message,
-  ...(line !== undefined && { line }),
-})
 const broken = (...faults: PropFault[]): RoomRun => ({ arrangements: [], faults })
 
 export async function roomProgramOf(text: string, limits: RunOptions = {}): Promise<RoomProgram | PropFault[]> {
-  try {
-    const generator = generatorOf(text, {
-      trusted: isOurs(text),
-      timeout: ONE,
-      most: LARGEST,
-      helpers: HELPERS,
-      yielding: LATER,
-      refuse: REFUSE,
-    })
-    const found = await generator.constants(['options', 'meta'], limits)
-    const { options, wrong } = optionsIn(found.options)
-    if (wrong.length)
-      return wrong.map(({ message, name }) => error(`can't run: ${message}`, generator.lineOf('options', name)))
-    return { options, ...aboutOf(generator, found.meta, 'room'), run: (...given) => runOnce(generator, ...given) }
-  } catch (problem) {
-    return [faultOf(problem, limits)]
-  }
-}
-
-function faultOf(problem: unknown, { signal, timeout = ONE }: RunOptions): PropFault {
-  signal?.throwIfAborted()
-  if (!(problem instanceof CodeError)) throw problem
-  const { kind, line, message } = problem
-  if (kind === 'endless' && timeout < ONE) throw new NoTime()
-  if (kind === 'endless') return { ...error(`comes to no end: a run may take ${ONE / 1000} s`), endless: true }
-  if (message === NO_FUNCTION) return error(`can't run: ${NO_ROOM}`)
-  return error(`${kind === 'read' ? "can't run" : 'stopped'}: ${message.split('\n')[0]}`, line)
+  const settings = { most: LARGEST, helpers: HELPERS, yielding: LATER, refuse: REFUSE }
+  const program = await readProp(text, 'room', settings, limits, NO_ROOM)
+  if (Array.isArray(program)) return program
+  const { generator, ...about } = program
+  return { ...about, run: (...given) => runOnce(generator, ...given) }
 }
 
 async function runOnce(
@@ -212,7 +185,7 @@ async function runOnce(
   try {
     value = await generator.make(where, roll, { settings: set, help, ...limits })
   } catch (problem) {
-    return broken(faultOf(problem, limits))
+    return broken(faultOf(problem, limits, NO_ROOM))
   }
   return sorted(rounded(value), made)
 }
