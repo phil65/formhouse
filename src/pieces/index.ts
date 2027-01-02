@@ -407,6 +407,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./fridge.js'),
   },
+  garland: {
+    meta: {
+      about: 'A string of lights in hanging bays, with optional stars and posts',
+      roles: ['lamp'],
+      tags: ['festive', 'garden', 'playful'],
+    },
+    load: () => import('./garland.js'),
+  },
   gazebo: {
     meta: {
       about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
@@ -797,6 +805,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./springrider.js'),
   },
+  sputnik: {
+    meta: {
+      about: 'A Sputnik ceiling lamp with opal globes in flared sockets radiating from a ball',
+      roles: ['pendant'],
+      tags: ['midcentury', 'metal', 'glass'],
+    },
+    load: () => import('./sputnik.js'),
+  },
   stall: {
     meta: {
       about: 'A market stall under a striped awning; one buys from its front',
@@ -804,6 +820,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['village', 'city', 'cloth', 'festive'],
     },
     load: () => import('./stall.js'),
+  },
+  starmobile: {
+    meta: {
+      about: 'A star mobile with a moon lamp inside a ring of dangling stars',
+      roles: ['pendant'],
+      tags: ['fairy-tale', 'playful', 'metal'],
+    },
+    load: () => import('./starmobile.js'),
   },
   stepstool: {
     meta: {
