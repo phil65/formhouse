@@ -108,7 +108,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   books: {
     meta: {
-      about: 'A few books on each other, to lie on something',
+      about: 'A few books in a stack or standing side by side',
       roles: ['books'],
       tags: [],
     },

@@ -38,6 +38,11 @@ export const options: Options = {
     enum: ['wood', 'marble', 'glass'],
     default: 'wood',
   },
+  shelf: {
+    type: 'boolean',
+    default: false,
+    description: 'A lower shelf with magazines below the tabletop',
+  },
   laid: {
     type: 'boolean',
     default: true,
@@ -60,6 +65,7 @@ export const options = {
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square legs' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   top: { type: 'string', enum: ['wood', 'marble', 'glass'], default: 'wood' },
+  shelf: { type: 'boolean', default: false, description: 'A lower shelf with magazines below the tabletop' },
   laid: { type: 'boolean', default: true, description: 'Books and a vase on it' },
 } as const
 
@@ -82,6 +88,9 @@ export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof 
   const leg = LEGS[era]!
   const [x, y] = isRound ? [width * 0.25, width * 0.25] : [width / 2 - 0.06, depth / 2 - 0.06]
   const isLarge = width >= 0.7
+  const level = height * 0.3
+  const pair = width >= (isRound ? 0.9 : 0.8)
+  const scale = Math.min(1, (isRound ? width * 0.44 : 2 * y) / 0.33)
   return {
     name: 'Coffee table',
     parts: [
@@ -92,6 +101,20 @@ export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof 
       !isRound &&
         part('rim', { shape: 'box', size: [2 * x, 2 * y, 0.05], at: [0, 0, under - 0.05], surface: wood }),
       isRound && part('rim', { shape: 'cylinder', size: [width * 0.8, width * 0.8, 0.03], at: [0, 0, under - 0.03], surface: wood }),
+      set.shelf && [
+        part('shelf', {
+          shape: isRound ? 'cylinder' : 'box', size: isRound ? [width * 0.76, width * 0.76, 0.018] : [2 * x, 2 * y, 0.018],
+          at: [0, 0, level], surface: wood, rest: true,
+        }),
+        ['#bb503b', '#ede4ce'].map((surface, i) => group('magazine ' + (i + 1), {
+          at: [pair ? -width * 0.16 : 0, 0, level + 0.018 + i * 0.009], rotate: i ? 5 : -13,
+          parts: [
+            part('cover', { shape: 'box', size: [0.21 * scale, 0.28 * scale, 0.009], surface, material: 'paper' }),
+            part('title', { shape: 'box', size: [0.17 * scale, 0.035 * scale, 0.001], at: [0, 0.1 * scale, 0.009], surface: '#375670' }),
+          ],
+        })),
+        pair && put('book', { from: 'books', options: { count: 1, accent: '#5f8ca3' }, at: [width * 0.16, 0, level + 0.018], turn: -78 }),
+      ],
       set.laid && isLarge &&
         put('books', { from: 'books', at: [-width * 0.2, depth * 0.06, height], turn: dice.between('books', -25, 25) }),
       set.laid &&
