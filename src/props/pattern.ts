@@ -51,10 +51,14 @@ function picture(svg: unknown, field: string): string {
 
 function checked(value: unknown): PhotoMaterial {
   if (!isRecord(value)) throw new Error('Give back { svg, size: [width, height] }')
-  const { size, roughness, relief } = value
+  const { size, roughness, relief, grain } = value
   const wrong = SHAPES.material.size(size)
   if (wrong) throw new Error(`size must be ${wrong}`)
   const material: PhotoMaterial = { image: picture(value.svg, 'svg'), size: size as P2 }
+  if (grain !== undefined) {
+    if (typeof grain !== 'boolean') throw new Error('grain must be true or false')
+    material.grain = grain
+  }
   if (roughness !== undefined) {
     if (SHAPES.material.roughness.optional(roughness)) throw new Error('roughness must be a number from 0 to 1')
     material.roughness = roughness as number

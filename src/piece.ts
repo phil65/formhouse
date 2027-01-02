@@ -39,6 +39,8 @@ export interface PieceMade {
 }
 
 declare global {
+  /** For calculations, a hex color as it is or a material's fallback color, usually the option's default. */
+  function baseColor(value: string, fallback?: string): string
   /** Makes one shape, or says at once what is wrong with it. Give back what it returns. */
   function part(name: string, fields: PartFields): Part
   /** Puts a piece from another file on this one. Give back what it returns. */

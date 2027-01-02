@@ -494,7 +494,8 @@ export class MaterialLibrary implements Materials {
     for (const [surface, material] of this.#materials) {
       // Without what a copy of it is for.
       const plain = surface.replace(/:@.*$/, '')
-      if (splitSurface(plain).name === name) yield [surface, material as THREE.MeshStandardMaterial]
+      const parts = splitSurface(plain)
+      if (parts.name === name || parts.tint === name) yield [surface, material as THREE.MeshStandardMaterial]
     }
   }
 
@@ -513,7 +514,8 @@ export class MaterialLibrary implements Materials {
       // On the horizon there is only its color.
       if (surface.endsWith(':@far')) continue
       material.map = texture ?? null
-      material.color.copy(photoColor(surface.replace(/:@.*$/, ''), texture))
+      const plain = surface.replace(/:@.*$/, '')
+      material.color.copy(photoColor(splitSurface(plain).tint === name ? name : plain, texture))
       if (material instanceof PictureMaterial) material.cut = hasHoles(texture)
       material.needsUpdate = true
     }
@@ -573,6 +575,8 @@ export class MaterialLibrary implements Materials {
   }
 
   get(surface: Surface): THREE.Material {
+    const tint = splitSurface(surface).tint
+    if (tint && this.#photos.has(tint) && !surface.startsWith('planks:')) surface = tint
     let material = this.#materials.get(surface)
     if (!material) {
       material = this.#create(surface)
@@ -676,7 +680,8 @@ export class MaterialLibrary implements Materials {
 
   /** Whether a surface is a photo or a pattern of the house, which may be called like a color. */
   isPhoto(surface: Surface): boolean {
-    return this.#photos.has(splitSurface(surface).name)
+    const { name, tint } = splitSurface(surface)
+    return this.#photos.has(name) || (!!tint && this.#photos.has(tint))
   }
 
   /** Window glass; `lit`: a warm light behind it. */
@@ -822,14 +827,17 @@ export class MaterialLibrary implements Materials {
       return surface === GLOSS ? this.#mirrorSky(material) : material
     }
     const { name, tint } = splitSurface(surface)
-    const photo = this.#photos.get(name)
+    const boards = name === 'planks' && tint && this.#photos.has(tint)
+    const photo = this.#photos.get(boards ? tint : name)
     if (photo) {
       const material = new PictureMaterial({
-        color: photoColor(surface, photo.texture),
+        color: photoColor(boards ? tint : surface, photo.texture),
         map: photo.texture ?? null,
         normalMap: photo.normalMap ?? null,
         roughness: photo.source.roughness ?? 0.9,
       })
+      if (photo.source.grain) material.userData.grain = true
+      if (boards) material.boards = true
       material.cut = hasHoles(photo.texture)
       return material
     }

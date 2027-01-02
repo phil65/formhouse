@@ -99,15 +99,16 @@ const rect = test(corners.schema, (v) => {
 
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const COLOR_FUNCTION = /^(rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\([^()]+\)$/i
+export const MATERIAL_NAME = /^[\p{L}\d][\p{L}\d _.-]*$/u
 const SURFACE = 'a color ("#a33", "tomato"), a material ("brick") or a tinted one ("brick:#c8a27a")'
 export const surface = test({ type: 'string', description: `A${SURFACE.slice(1)}` }, (v) => {
   if (typeof v !== 'string') return SURFACE
   if (COLOR_FUNCTION.test(v)) return undefined
   const [name = '', tint, ...rest] = v.split(':')
   if (rest.length) return SURFACE
-  const color = (s: string) => HEX.test(s) || COLOR_FUNCTION.test(s) || /^[a-z]+$/i.test(s)
+  const color = (s: string) => HEX.test(s) || COLOR_FUNCTION.test(s) || MATERIAL_NAME.test(s)
   if (name.startsWith('#')) return tint === undefined && HEX.test(name) ? undefined : SURFACE
-  return /^[\p{L}\d][\p{L}\d _.-]*$/u.test(name) && (tint === undefined || color(tint)) ? undefined : SURFACE
+  return MATERIAL_NAME.test(name) && (tint === undefined || color(tint)) ? undefined : SURFACE
 })
 /** More are hardly one part any more. */
 export const MOST_CUTS = 60
@@ -204,6 +205,8 @@ const file = test({}, (v) =>
   v === undefined ||
   (isRecord(v) &&
     !seed(v.seed) &&
+    (v.materials === undefined ||
+      (Array.isArray(v.materials) && v.materials.every((name) => typeof name === 'string'))) &&
     Number.isFinite(v.high) &&
     (v.look === undefined || !lookFault(v.look, MOST_LAID)) &&
     (v.changes === undefined || !changesFault(v.changes)) &&
@@ -432,6 +435,7 @@ export const SHAPES = {
     image: text,
     size: numbers('width, height', 0.01, 100),
     roughness: optional(number(0, 1, '')),
+    grain: optional(boolean),
     relief: optional(
       small(
         { image: text, depth: number(0.00001, 1) },

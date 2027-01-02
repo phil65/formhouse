@@ -44,7 +44,8 @@ function row(field: Field, change: (value: Field['value']) => void) {
     if (field.color || field.kind === 'color') {
       input.type = 'color'
       input.setAttribute('aria-label', label.textContent + ' color')
-      input.value = '#42788d'
+      const usual = String(field.initial)
+      input.value = usual.startsWith('#') ? usual : '#42788d'
       if (field.kind === 'color') value.append(output)
       value.append(input)
     }

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three'
 import { clip, counterClockwise, edges, rect, subtract } from '../house/clipping.js'
+import { bounds } from '../house/plan.js'
 import type { P2, Rect } from '../house/schema.js'
 
 export {
@@ -215,6 +216,12 @@ export function plate(
   if (cut.length < 3) return
   const [low, high] = [Math.min(c0, c1), Math.max(c0, c1)]
   const mirror = Math.sign(dot(cross(frame.b, frame.c), frame.a)) || 1
+  const grain = material.userData.grain === true
+  let along = false
+  if (grain) {
+    const [x0, y0, x1, y1] = bounds(outline)
+    along = y1 - y0 > x1 - x0
+  }
   for (const [i, [c, sign]] of (
     [
       [high, 1],
@@ -224,7 +231,7 @@ export function plate(
     if (!seen(i)) continue
     b.face(
       cut.map((p) => place(frame, p[0], p[1], c)),
-      cut.map((p) => [p[0] * mirror * sign, p[1]]),
+      cut.map(([x, y]) => (along ? [y, -x * mirror * sign] : [x * mirror * sign, y])),
       material,
       add([0, 0, 0], frame.c, sign),
     )
@@ -234,8 +241,8 @@ export function plate(
     const q = cut[(i + 1) % cut.length]!
     const l = Math.hypot(q[0] - p[0], q[1] - p[1])
     const out = add(add([0, 0, 0], frame.a, q[1] - p[1]), frame.b, p[0] - q[0])
-    // Upright edges keep the grain upright.
-    const upright = Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0])
+    // The grain follows the edge even where the edge is upright.
+    const upright = !grain && Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0])
     b.face(
       [
         place(frame, p[0], p[1], low),

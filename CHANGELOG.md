@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [Piece colors](docs/props.md#one-material-for-many-pieces) in options and looks can name house materials. Wood also takes kinds such as `walnut`. Change one piece with `restyle(id, { material: "walnut" })`.
 - Twelve new pieces include a kitchen dresser, a hall stand with coats, a grand piano with two lifting covers, a
   telescope, a globe, a grandfather clock, a chest, a dressing table, an easel, a console table, a chess set and a pool
   or snooker table. Curtains now reach from a short valance to a four-metre drop.
