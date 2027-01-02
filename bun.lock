@@ -5,7 +5,7 @@
     "": {
       "name": "formhouse",
       "dependencies": {
-        "madmanscript": "^0.3.0",
+        "madmanscript": "^0.6.0",
       },
       "devDependencies": {
         "@types/bun": "^1.5.0",
@@ -46,7 +46,7 @@
 
     "fflate": ["fflate@0.8.4", "", {}, "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ=="],
 
-    "madmanscript": ["madmanscript@0.3.0", "", { "dependencies": { "psychoscript": "^0.22.0" } }, "sha512-l+Ogwz2MCbhS3CzmWydnIKqjQVjxaPD4VZlJulOBk1ogXKPiq+crDJF6USOBHHevFnxpTmqrVOrf9j5iBe03Zg=="],
+    "madmanscript": ["madmanscript@0.6.0", "", { "dependencies": { "psychoscript": "^0.22.0" } }, "sha512-FBCPfmb5WNCyflAXfm404KPWLqu7dveY8AhtW4Kg0h5CxVscc3b8xGn1QfaE6YQitENGAEPibVBEl0LWF34UHg=="],
 
     "meshoptimizer": ["meshoptimizer@1.1.1", "", {}, "sha512-oRFNWJRDA/WTrVj7NWvqa5HqE1t9MYDj2VaWirQCzCCrAd2GHrqR/sQezCxiWATPNlKTcRaPRHPJwIRoPBAp5g=="],
 
