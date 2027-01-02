@@ -16,6 +16,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Rail and shelf',
@@ -45,7 +46,7 @@ export const meta = {
 export const options = {
   hooks: { type: 'integer', minimum: 3, maximum: 8, default: 5, description: 'Hooks at 16 cm centres' },
   shelf: { type: 'boolean', default: true, description: 'Hat shelf on two brackets' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Rail and shelf' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Rail and shelf' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Hooks and brackets' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Ends of the hooks' },
 } as const

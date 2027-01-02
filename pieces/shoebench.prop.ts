@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   pairs: { type: 'integer', minimum: 2, maximum: 5, default: 3, description: 'Pairs of shoes per shelf' },
   pad: { type: 'boolean', default: true, description: 'Upholstered seat' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Seat board and slats' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Seat board and slats' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'End frames' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Seat pad' },
 } as const

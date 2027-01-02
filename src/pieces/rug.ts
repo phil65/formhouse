@@ -34,6 +34,7 @@ export const options: Options = {
   },
   soft: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#e6dac4',
   },
@@ -59,7 +60,7 @@ export const options = {
   depth: { type: 'number', minimum: 0.4, maximum: 3, multipleOf: 0.1, default: 1.6, description: 'For a circle, set this equal to the width' },
   pattern: { type: 'string', enum: ['plain', 'border', 'bands', 'medallion'], default: 'border' },
   fringe: { type: 'boolean', default: true, description: 'At both ends of an oblong one' },
-  soft: { type: 'string', format: 'color', default: '#e6dac4' },
+  soft: { type: 'string', means: 'color', format: 'color', default: '#e6dac4' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of its pattern' },
 } as const
 

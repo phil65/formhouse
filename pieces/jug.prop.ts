@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   cups: { type: 'boolean', default: true },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
 } as const
 

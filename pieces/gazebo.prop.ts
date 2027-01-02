@@ -13,7 +13,7 @@ export const options = {
   eavesHeight: { type: 'number', minimum: 1.9, maximum: 2.6, multipleOf: 0.1, default: 2.1, description: 'Height at the edge of the roof' },
   walls: { type: 'string', enum: ['none', 'back', 'three'], default: 'none', description: 'Cloth that hangs down on some sides' },
   lights: { type: 'boolean', default: true, description: 'A string of small lamps along the edge' },
-  fabric: { type: 'string', format: 'color', default: '#6f8a80' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'The border that hangs from the roof' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
 } as const

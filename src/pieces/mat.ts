@@ -11,6 +11,7 @@ export const options: Options = {
   },
   soft: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#e6dac4',
     description: 'Colour of the mat',
@@ -33,7 +34,7 @@ export const meta = {
 
 export const options = {
   length: { type: 'number', minimum: 1.6, maximum: 2, default: 1.8, description: 'Length of mat' },
-  soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Colour of the mat' },
+  soft: { type: 'string', means: 'color', format: 'color', default: '#e6dac4', description: 'Colour of the mat' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Band at the foot' },
 } as const
 

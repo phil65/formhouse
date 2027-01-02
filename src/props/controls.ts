@@ -1,11 +1,13 @@
 import { type OptionValues, textsOf, valuesOf } from 'madmanscript/options'
 import type { Control } from '../house/schema.js'
-import { AXES, type Option, type Options } from '../sandbox/options.js'
+import { AXES, type Option, type Options, usualEra } from '../sandbox/options.js'
 import { isRecord } from '../sandbox/values.js'
 
-/** Fill in implicit measures on a piece file's declarations before checking or showing them. */
-export function markAxes(options: unknown): void {
+/** Fill in implicit measures and era on a piece file's declarations before checking or showing them. */
+export function markPieceOptions(options: unknown): void {
   if (!isRecord(options)) return
+  const { era } = options
+  if (isRecord(era) && era.means === undefined && usualEra('era', era.enum)) options.era = { ...era, means: 'era' }
   for (const axis of AXES) {
     const one = options[axis]
     if (isRecord(one) && (one.type === 'number' || one.type === 'integer') && one.axis === undefined)
@@ -19,6 +21,7 @@ export function controlsOf(options: Options, set: OptionValues): Control[] {
   return Object.entries(options).map(([name, option]) => ({
     name,
     ...kindOf(option, all[name]!),
+    ...(option.means && { means: option.means }),
     value: all[name]!,
     initial: option.default,
   }))

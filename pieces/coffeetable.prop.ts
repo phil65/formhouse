@@ -11,8 +11,8 @@ export const options = {
   width: { type: 'number', minimum: 0.4, maximum: 1.4, multipleOf: 0.05, default: 1.1 },
   topHeight: { type: 'number', minimum: 0.3, maximum: 0.65, multipleOf: 0.01, default: 0.4, description: 'Height of the tabletop' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square legs' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  top: { type: 'string', enum: ['wood', 'marble', 'glass'], default: 'wood' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
+  top: { type: 'string', means: 'material', enum: ['wood', 'marble', 'glass'], default: 'wood' },
   shelf: { type: 'boolean', default: false, description: 'A lower shelf with magazines below the tabletop' },
   laid: { type: 'boolean', default: true, description: 'Books and a vase on it' },
 } as const

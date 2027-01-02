@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   width: { type: 'number', minimum: 1.94, maximum: 2.94, multipleOf: 0.02, default: 2.44 },
   covered: { type: 'boolean', default: true, description: 'With a roof, a winch and a bucket' },
-  stone: { type: 'string', format: 'color', default: '#b3a894' },
+  stone: { type: 'string', means: 'color', format: 'color', default: '#b3a894' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   roof: { type: 'string', format: 'color', default: '#8f4a38' },
   snow: { type: 'boolean', default: false, description: 'It lies on the roof and the ring' },

@@ -495,6 +495,8 @@ export interface Control {
   step?: number
   /** The outer measure of the piece in metres. Only one number control per axis. */
   axis?: 'width' | 'depth' | 'height'
+  /** What to change on this piece alone. Each meaning may occur once. */
+  means?: 'color' | 'material' | 'era'
   /** A count rather than metres. */
   whole?: boolean
   options?: string[]

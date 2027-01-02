@@ -17,6 +17,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Panelling',
@@ -46,7 +47,7 @@ export const meta = {
 export const options = {
   width: { type: 'number', minimum: 1.1, maximum: 6, default: 2, description: 'Length of the serving top' },
   service: { type: 'string', enum: ['shop', 'cafe', 'bar', 'none'], default: 'cafe', description: 'Equipment on the counter' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Panelling' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Panelling' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Base and equipment' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Case and coffee machine' },
 } as const

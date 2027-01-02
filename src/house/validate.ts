@@ -1,4 +1,4 @@
-import { axisFault } from '../sandbox/options.js'
+import { axisFault, meansFault } from '../sandbox/options.js'
 import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
@@ -581,9 +581,17 @@ export function recipeFaults(house: House): Fault[] {
     const [wrong] = Array.isArray(base) && !base.length ? [] : validateObject({ type: 'custom', parts: base })
     if (wrong) say(`base must be the parts it began with; ${wrong}`, recipe, 'base')
     checkAxes(recipe.controls, (message, control) => say(message, control, 'axis'))
+    const meanings = new Map<string, string>()
     for (const control of recipe.controls) {
-      const { name, kind, value, options } = control
+      const { name, kind, value, options, means } = control
       const what = `control "${name}"`
+      if (means !== undefined) {
+        // A file can offer a color alongside named choices in one control.
+        const mixed = recipe.file && kind === 'choice' && means === 'color'
+        const problem = meansFault(means, mixed ? 'color' : kind, meanings.get(means))
+        if (problem) say(`${what}: ${problem}`, control, 'means')
+        else meanings.set(means, name)
+      }
       if (!['number', 'choice', 'color', 'switch'].includes(kind))
         say(`${what}: kind must be "number", "choice", "color" or "switch", got ${show(kind)}`, control, 'kind')
       else if (!isSetting(value))

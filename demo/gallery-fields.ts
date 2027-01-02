@@ -49,6 +49,12 @@ function row(field: Field, change: (value: Field['value']) => void) {
       value.append(input)
     }
   }
+  if (field.means) {
+    const mark = document.createElement('span')
+    mark.className = 'means'
+    mark.textContent = field.means
+    label.append(' ', mark)
+  }
   if (field.description || field.name === 'slope') {
     const description = document.createElement('small')
     description.textContent =

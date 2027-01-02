@@ -95,6 +95,7 @@ import {
   roomFaults,
   type WrittenHouse,
 } from '../house/props.js'
+import { restyleObject } from '../props/restyle.js'
 import { asking, isAlike, propRunner, readOnce, refuseBroken } from '../props/edit.js'
 import {
   type PlacedSuite,
@@ -825,6 +826,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           return build ? thingsOfBuild(written, build).map((one) => one.id) : [id]
         })
       const idsOf = (ids: unknown, ...kinds: Found['kind'][]) => withThings(ids).map((id) => must(id, ...kinds).id)
+      const styled = new WeakMap<WrittenHouse, Map<string, Awaited<ReturnType<typeof restyleObject>>>>()
       /** What came of a build, by the house it was in: its program runs before the call, for the program waits for it. */
       const built = new WeakMap<WrittenHouse, Map<string, BuildResult>>()
       /** The same for what was changed by hand, for whoever reads one. */
@@ -1161,6 +1163,27 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             ),
         },
         ...(!running && {
+          restyle: prepared(
+            (id: unknown, fields: unknown) => {
+              const result = inThis(styled).get(keyOf(id, fields))!
+              pieceProps = { env: propEnv(result.house), of: result.of }
+              change(result.house)
+              for (const one of result.changed) changed.add(one)
+            },
+            async ({ args: [id, fields], signal }) => {
+              if (!isBag(fields)) throw fail('restyle(id, {color, material, era}): give at least one of these')
+              const key = keyOf(id, fields)
+              const cache = inThis(styled)
+              await new Promise<void>((go) => setTimeout(go, 0))
+              if (cache.has(key)) return
+              try {
+                const before = pieceProps ?? (ran && { of: ran })
+                cache.set(key, await restyleObject(written, must(id, 'object').id, fields, { read, signal, before }))
+              } catch (error) {
+                throw error instanceof Error ? fail(error.message) : error
+              }
+            },
+          ),
           build: building(
             ([id, fields]) => {
               // Without fields it is read, if it is there.

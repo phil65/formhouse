@@ -66,7 +66,7 @@ test('Every declaration has a control, including colors alongside choices and ro
     if (item.level === 'style') expect(Object.keys(show.space)).toContain('plotWidth')
   }
   expect(fieldsOf(await exhibit(find('piece/car')), {})).toContainEqual(
-    expect.objectContaining({ name: 'paint', kind: 'choice', color: true }),
+    expect.objectContaining({ name: 'paint', kind: 'choice', color: true, means: 'color' }),
   )
   expect((await exhibit(find('style/tents'))).space.slope).toBeDefined()
 })

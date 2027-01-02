@@ -40,6 +40,7 @@ export const options: Options = {
   },
   metal: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#3b3d40',
   },
@@ -76,7 +77,7 @@ export const options = {
   },
   seat: { type: 'boolean', default: true, description: 'A bench for those who wait' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40' },
+  metal: { type: 'string', means: 'color', format: 'color', default: '#3b3d40' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'The sign and the poster' },
 } as const
 

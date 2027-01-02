@@ -9,7 +9,7 @@ export const meta = {
 
 export const options = {
   length: { type: 'number', minimum: 1.65, maximum: 2.15, default: 1.9, description: 'Total length of deck' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Frame and console' },
+  metal: { type: 'string', means: 'color', format: 'color', default: '#3b3d40', description: 'Frame and console' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Trim on the side steps' },
 } as const
 

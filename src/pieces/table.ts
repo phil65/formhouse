@@ -30,11 +30,13 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
   },
   top: {
     type: 'string',
+    means: 'material',
     enum: ['wood', 'marble', 'glass'],
     default: 'wood',
   },
@@ -64,8 +66,8 @@ export const options = {
   width: { type: 'number', minimum: 0.7, maximum: 2.8, multipleOf: 0.1, default: 1.6 },
   depth: { type: 'number', minimum: 0.6, maximum: 1.6, multipleOf: 0.05, default: 0.85, description: 'For a circle, set this equal to the width' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Splayed, turned or square legs' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  top: { type: 'string', enum: ['wood', 'marble', 'glass'], default: 'wood' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
+  top: { type: 'string', means: 'material', enum: ['wood', 'marble', 'glass'], default: 'wood' },
   runner: { type: 'boolean', default: false, description: 'A strip of cloth along the middle' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Of that cloth' },
 } as const

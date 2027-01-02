@@ -25,6 +25,7 @@ export const options: Options = {
   },
   fabric: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#6f8a80',
   },
@@ -54,7 +55,7 @@ export const options = {
   width: { type: 'number', minimum: 0.725, maximum: 1.425, multipleOf: 0.025, default: 0.825, description: 'Including the arms and cup holder' },
   height: { type: 'number', minimum: 0.8, maximum: 1.1, multipleOf: 0.05, default: 0.95, description: 'Of its back' },
   cup: { type: 'boolean', default: true, description: 'In one of its arms' },
-  fabric: { type: 'string', format: 'color', default: '#6f8a80' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'A band across the back, the cup' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
 } as const

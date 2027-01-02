@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   bodyHeight: { type: 'number', minimum: 0.1, maximum: 0.4, multipleOf: 0.01, default: 0.2, description: 'Without what is in it' },
   twigs: { type: 'integer', minimum: 0, maximum: 7, default: 0, description: 'With small flowers' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c' },
 } as const
 
 export default function vase(_: Where, dice: Dice, { bodyHeight: height, twigs, accent }: OptionsOf<typeof options>) {

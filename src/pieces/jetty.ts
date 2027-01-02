@@ -39,6 +39,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
   },
@@ -58,7 +59,7 @@ export const options = {
   high: { type: 'number', minimum: 1.2, maximum: 4, multipleOf: 0.01, default: 2, description: 'Where one walks above the foot of its posts' },
   posts: { type: 'number', minimum: 1.5, maximum: 5, multipleOf: 0.1, default: 2.8, description: 'From one to the next' },
   ladder: { type: 'boolean', default: true, description: 'Down to the water at its end' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
 } as const
 
 export default function jetty(_: Where, dice: Dice, set: OptionsOf<typeof options>) {

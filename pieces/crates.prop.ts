@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   produce: { type: 'boolean', default: true, description: 'Tilted fruit stand instead of stacked shipping crates' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Slats' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Slats' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'One variety of fruit' },
 } as const
 

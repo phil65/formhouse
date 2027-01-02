@@ -10,7 +10,7 @@ export const options = {
   bays: { type: 'integer', minimum: 3, maximum: 5, default: 3, description: 'Number of 48 cm units' },
   screen: { type: 'string', enum: ['medium', 'small', 'large', 'none'], default: 'medium', description: 'Television width of 112, 90 or 132 cm, or a bare top' },
   doors: { type: 'boolean', default: true, description: 'Drop fronts on the two outer bays' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Cabinet and feet' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Cabinet and feet' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Painted fronts' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Television and back panels' },
 } as const

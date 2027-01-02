@@ -11,6 +11,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Boards of the surround',
@@ -38,7 +39,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 1.6, maximum: 3, default: 2.2, description: 'Outside of the square in metres' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Boards of the surround' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Boards of the surround' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Bucket' },
   castle: { type: 'boolean', default: true, description: 'Turrets of damp sand' },
 } as const

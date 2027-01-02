@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   trim: { type: 'string', format: 'color', default: '#fff2d6' },
   roof: { type: 'string', format: 'color', default: '#804332' },
-  brick: { type: 'string', format: 'color', default: '#a15a42' },
+  brick: { type: 'string', means: 'color', format: 'color', default: '#a15a42' },
 } as const
 
 export default function parade(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {

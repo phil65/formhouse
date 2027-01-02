@@ -29,6 +29,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
   },
@@ -63,7 +64,7 @@ export const options = {
   back: { type: 'boolean', default: true, description: 'Something to lean on, with arms' },
   boards: { type: 'integer', minimum: 2, maximum: 5, default: 4, description: 'Of its seat' },
   frame: { type: 'string', enum: ['wood', 'metal'], default: 'metal', description: 'What its feet are made of' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
   pads: { type: 'boolean', default: false, description: 'A long cushion on it' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Of that cushion' },
