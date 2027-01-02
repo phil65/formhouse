@@ -344,7 +344,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   firewood: {
     meta: {
-      about: 'A winter supply of split firewood between two stakes under a plank cap',
+      about: 'A winter supply of split firewood between two stakes with an optional cap or roof',
       roles: ['storage', 'hearth'],
       tags: ['village', 'wood', 'rustic'],
     },

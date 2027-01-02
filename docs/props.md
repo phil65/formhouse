@@ -249,7 +249,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `campervan` | An old camper van in two colors, with its nose at the front | `roof`, `paint`, `top`, `accent` |
 | `car` | A car with its nose at the front and separate tyres | `kind` (sedan, hatchback, taxi, family, van, pickup or truck), `paint`, `trim`, `lit` |
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
-| `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `chair` | A dining or desk chair with slats, rails, a panel, a curved rail or a padded back | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
@@ -269,7 +269,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `display` | Trays of bread, books, flowers, groceries, records, hardware or lamps | `width`, `levels`, `window`, `goods`, `wood`, `accent` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
 | `dressform` | A linen dress form with a waist tape on an adjustable stand | `fabric`, `wood`, `accent` |
-| `firewood` | A stack of split logs under a plank cover | `columns`, `rows`, `wood` |
+| `firewood` | A winter supply of split firewood between two stakes with an optional cap or roof | `columns`, `rows`, `cover`, `snow`, `wood` |
 | `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
