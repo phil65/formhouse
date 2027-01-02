@@ -1,6 +1,6 @@
 /** How the doors of rooms hang: the builders read it, and so does the question of how far one opens. */
 import { roomAt, wallLength, wallPoint } from './plan.js'
-import type { Floor, Opening, P2, Room, Wall } from './schema.js'
+import type { Floor, House, Opening, P2, Room, Surface, Wall } from './schema.js'
 import { INNER_TURN } from './switch.js'
 
 /** How far off a wall's face the room in front of it is looked up. */
@@ -10,6 +10,17 @@ export const PROBE = 0.02
 export function roomBeside(floor: Floor, wall: Wall, distance: number, side: number, reach = PROBE): Room | undefined {
   const room = roomAt(floor, wallPoint(wall, distance, side * (wall.thickness / 2 + reach)))
   return room?.open ? undefined : room
+}
+
+/** The surface of an opening's interior surround on the side facing `room`, or undefined for none. */
+export function trimOf(
+  house: Pick<House, 'trim'>,
+  room: Pick<Room, 'trim' | 'open'> | undefined,
+  opening: Pick<Opening, 'type' | 'trim'>,
+): Surface | undefined {
+  if (!room || room.open || opening.type === 'garage') return undefined
+  const chosen = opening.trim ?? room.trim ?? house.trim
+  return chosen && chosen !== 'none' ? chosen : undefined
 }
 
 /**

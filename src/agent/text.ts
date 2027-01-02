@@ -107,7 +107,7 @@ export function openingSpot(floor: Floor, wall: Wall, o: Opening): { range: stri
 
 function openingLine(floor: Floor, wall: Wall, o: Opening): string {
   const { range, sides } = openingSpot(floor, wall, o)
-  const extra = fields(o, 'arch', 'round', 'surface', 'hinge', 'panes', 'shutters')
+  const extra = fields(o, 'arch', 'round', 'surface', 'hinge', 'panes', 'shutters', 'trim')
   return `${o.id} ${o.type} at ${n(o.at)} (${range}), ${n(o.width)}x${n(o.height)}, sill ${n(o.sill)}, joins ${sides.join(' and ')}${extra.length ? `, ${extra.join(', ')}` : ''}`
 }
 
@@ -139,7 +139,7 @@ export function roomLine(house: House, floor: Floor, room: Room): string {
   const hole = openingArea(house, floor, room)
   const without = hole > 0.005 ? ` without the opening of the stairs from below (${n(hole)} m2)` : ''
   const shape = isBox(room.outline) ? '' : `, outline ${room.outline.map(at).join(' ')}`
-  return `${quoted(room)}: ${extent(box)}${shape}, ${n(roomArea(house, floor, room))} m2${without}, floor ${room.floor}, walls ${room.walls}${room.open ? ', open: a balcony' : ''}${noted(room)}`
+  return `${quoted(room)}: ${extent(box)}${shape}, ${n(roomArea(house, floor, room))} m2${without}, floor ${room.floor}, walls ${room.walls}${room.trim ? `, trim ${room.trim}` : ''}${room.open ? ', open: a balcony' : ''}${noted(room)}`
 }
 
 function roomLines(house: House, floor: Floor, room: Room): string[] {
@@ -248,6 +248,7 @@ export function aboutLines(house: House): string[] {
     ...(house.building
       ? [`It is ${flatText(house, house.building)}. The rest of the building is drawn by itself.`]
       : []),
+    ...(house.trim ? [`Trim: ${house.trim}`] : []),
     ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
     ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
     ...(house.builds ?? []).map((build) => buildLine(house, build)),

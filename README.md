@@ -61,6 +61,8 @@ assert.equal(empty.objects.length, 0)
 
 `HouseStore` keeps a house with its steps to undo, and saves it where you want.
 
+`trim` on a house, a room or an opening gives windows an interior surround (lined reveal, architraves, head, sill and apron) and doors and passages a matching frame on every side facing an enclosed room; `"none"` on a room or opening turns it off. The nearest word wins (opening, room, house), and houses without `trim` build identically to before.
+
 ## What is wrong, and where
 
 `validateHouse` says in sentences why a file is no house. `checkHouse` says the same as data, and of a house that is one what

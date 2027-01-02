@@ -1,18 +1,28 @@
 /** What sits in the walls: windows, doors, the garage door; and their sills, shutters and steps. */
 import * as THREE from 'three'
-import { frameDepth, type Hinges, hingesOf, isCurved, outerSide, panesOf, PROBE, roomBeside } from '../house/doors.js'
+import {
+  frameDepth,
+  type Hinges,
+  hingesOf,
+  isCurved,
+  outerSide,
+  panesOf,
+  PROBE,
+  roomBeside,
+  trimOf,
+} from '../house/doors.js'
 import { area, bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import type { Opening, P2, Rect, Wall } from '../house/schema.js'
 import { usuallyOpen } from '../house/switch.js'
 import type { FloorContext } from './context.js'
-import { standsOnGround, topHeight, TRIM, wallTop } from './context.js'
+import { SASH, standsOnGround, topHeight, TRIM, wallTop } from './context.js'
 import type { Frame, V3 } from './geometry.js'
 import { Builder, clipAll, edges, inset, minus, place, plate, rect, ring, rod, toThree } from './geometry.js'
 import { moveLeaf, type Moves } from './moving.js'
+import { buildSideSurround, buildSurrounds } from './trim.js'
 import type { Hole } from './walls.js'
 
-/** So far the sashes of a window or glass door stand out of the frame around them. */
-export const SASH = 0.012
+export { SASH }
 
 interface Site {
   b: Builder
@@ -75,6 +85,7 @@ export function buildOpening(context: FloorContext, wall: Wall, { opening, outli
       break
     case 'passage':
       if (wall.exterior && opening.sill < 0.01) threshold(site)
+      buildSurrounds(site)
       break
   }
   const group = b.group(opening.id, 'opening')
@@ -161,29 +172,33 @@ function glazing(site: Site): void {
   if (door) {
     if (wall.exterior) threshold(site)
     if (outdoors) steps(site)
+    buildSurrounds(site)
     return
   }
+  const hasInnerTrim = Boolean(trimOf(context.house, roomBeside(context.floor, wall, opening.at, -site.outer), opening))
   // A round one stands on a point: it has no sills.
   const [a0, a1] = acrossAt(outline, sill)
-  if (!wall.exterior || a1 - a0 < 0.15) return
-  // Sills: stone outside, a board inside.
-  plate(b, frame, rect(a0 - 0.04, sill - 0.035, a1 + 0.04, sill + 0.012), 0.045, -front - 0.01, lib.get('#cdc6b8'))
-  if (wall.thickness - back > 0.06) {
-    plate(
-      b,
-      frame,
-      rect(a0 - 0.03, sill - 0.012, a1 + 0.03, sill + 0.014),
-      -back,
-      -wall.thickness - 0.035,
-      lib.get(TRIM),
-    )
+  if (wall.exterior && a1 - a0 >= 0.15) {
+    // Sills: stone outside, a board inside (unless interior trim provides its own sill).
+    plate(b, frame, rect(a0 - 0.04, sill - 0.035, a1 + 0.04, sill + 0.012), 0.045, -front - 0.01, lib.get('#cdc6b8'))
+    if (!hasInnerTrim && wall.thickness - back > 0.06) {
+      plate(
+        b,
+        frame,
+        rect(a0 - 0.03, sill - 0.012, a1 + 0.03, sill + 0.014),
+        -back,
+        -wall.thickness - 0.035,
+        lib.get(TRIM),
+      )
+    }
+    if (winter && outdoors) {
+      const snow = lib.get('snow')
+      plate(b, frame, rect(a0 - 0.03, sill + 0.012, a1 + 0.03, sill + 0.035), 0.036, -front + 0.005, snow)
+      plate(b, frame, rect(a0 + 0.02, sill + 0.035, a1 - 0.02, sill + 0.055), 0.015, -front + 0.005, snow)
+    }
+    if (opening.shutters && outdoors) shutters(site, opening.shutters)
   }
-  if (winter && outdoors) {
-    const snow = lib.get('snow')
-    plate(b, frame, rect(a0 - 0.03, sill + 0.012, a1 + 0.03, sill + 0.035), 0.036, -front + 0.005, snow)
-    plate(b, frame, rect(a0 + 0.02, sill + 0.035, a1 - 0.02, sill + 0.055), 0.015, -front + 0.005, snow)
-  }
-  if (opening.shutters && outdoors) shutters(site, opening.shutters)
+  buildSurrounds(site)
 }
 
 /** From where to where a shape without dents goes at a height. */
@@ -392,26 +407,17 @@ function outerDoor(site: Site): void {
   handle(b, swing, at, low + 1.03, c1, -1, turn, metal)
   threshold(site)
   if (outdoors) steps(site)
+  buildSurrounds(site)
 }
 
 /** A lined opening with the door ajar. */
 function innerDoor(site: Site): void {
   const { context, wall, opening, outline, frame, metal, outer } = site
-  const { lib, floor } = context
+  const { lib, floor, house } = context
   const trim = lib.get(TRIM)
   const t = wall.thickness
   const inner = doorInset(outline, 0.03)
   if (inner.length === 0) return
-  ring(site.b, frame, outline, inner, 0.002, -t - 0.002, trim)
-  const casing = doorInset(outline, -0.055)
-  const [, low] = bounds(outline)
-  const above = clipAll(casing, [(p) => p[1] - low])
-  for (const [c0, c1] of [
-    [0, 0.014],
-    [-t, -t - 0.014],
-  ] as const) {
-    ring(site.b, frame, above, doorInset(outline, 0.012), c0, c1, trim)
-  }
 
   const [a0, z0, a1, z1] = bounds(inner)
   const hinges = hingesOf(floor, wall, opening)!
@@ -419,6 +425,40 @@ function innerDoor(site: Site): void {
   // The frame's c axis points out of the wall's `outer` side.
   const swing = hinges.into * outer
   const along = hinges.atStart ? 1 : -1
+
+  const outerTrim = trimOf(house, roomBeside(floor, wall, opening.at, outer), opening)
+  const innerTrim = trimOf(house, roomBeside(floor, wall, opening.at, -outer), opening)
+  if (!outerTrim && !innerTrim) {
+    ring(site.b, frame, outline, inner, 0.002, -t - 0.002, trim)
+    const casing = doorInset(outline, -0.055)
+    const [, low] = bounds(outline)
+    const above = clipAll(casing, [(p) => p[1] - low])
+    for (const [c0, c1] of [
+      [0, 0.014],
+      [-t, -t - 0.014],
+    ] as const) {
+      ring(site.b, frame, above, doorInset(outline, 0.012), c0, c1, trim)
+    }
+  } else {
+    const outerMat = outerTrim ? lib.get(outerTrim) : trim
+    const innerMat = innerTrim ? lib.get(innerTrim) : trim
+    const cOuter = outerTrim ? 0 : 0.002
+    const cInner = innerTrim ? -t : -t - 0.002
+    if (outerMat === innerMat) {
+      ring(site.b, frame, outline, inner, cOuter, cInner, outerMat)
+    } else {
+      const mid = swing === 1 ? Math.max(-t / 2, -0.04) : Math.min(-t / 2, -t + 0.04)
+      ring(site.b, frame, outline, inner, cOuter, mid, outerMat)
+      ring(site.b, frame, outline, inner, mid, cInner, innerMat)
+    }
+    const casing = doorInset(outline, -0.055)
+    const [, low] = bounds(outline)
+    const above = clipAll(casing, [(p) => p[1] - low])
+    if (outerTrim) buildSideSurround(site, outer, outerMat, 0.012)
+    else ring(site.b, frame, above, doorInset(outline, 0.012), 0, 0.014, trim)
+    if (innerTrim) buildSideSurround(site, -outer as 1 | -1, innerMat, 0.012)
+    else ring(site.b, frame, above, doorInset(outline, 0.012), -t, -t - 0.014, trim)
+  }
   // It lies flush with the side of the wall it opens to.
   const { b } = hang(site, [pivot, z0, swing === 1 ? 0 : -t], turning(hinges))
   // From the hinge: a leads to the handle, c to where it opens.

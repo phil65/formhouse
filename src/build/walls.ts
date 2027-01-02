@@ -1,6 +1,6 @@
 /** Walls: a grid of quads around the openings, on both sides, closed at the top and at free ends. */
 import type * as THREE from 'three'
-import { frameDepth, outerSide, PROBE, roomBeside } from '../house/doors.js'
+import { frameDepth, outerSide, PROBE, roomBeside, trimOf } from '../house/doors.js'
 import { bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import type { P2, Wall } from '../house/schema.js'
 import {
@@ -354,7 +354,7 @@ function lining(
 
 /** The wall's thickness around an opening, up to its frame on both sides. */
 function reveals(b: Builder, context: FloorContext, wall: Wall, { opening, outline }: Hole): void {
-  const { cut, floor } = context
+  const { cut, floor, house, lib } = context
   const h = wall.thickness / 2
   const outer = outerSide(floor, wall, opening.at)
   const [front, far] = frameDepth(wall, opening)
@@ -372,7 +372,9 @@ function reveals(b: Builder, context: FloorContext, wall: Wall, { opening, outli
     ] as const) {
       if (to - from < 1e-3) continue
       const at = (s: number, depth: number) => wallPoint(wall, Math.min(Math.max(s, 0), length), outer * (h - depth))
-      lining(b, wall, [p, q], [from, to], at, sideMaterial(context, wall, opening.at, side))
+      const trim = trimOf(house, roomBeside(floor, wall, opening.at, side), opening)
+      const material = trim ? lib.get(trim) : sideMaterial(context, wall, opening.at, side)
+      lining(b, wall, [p, q], [from, to], at, material)
     }
   })
 }

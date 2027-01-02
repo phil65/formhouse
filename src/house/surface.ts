@@ -129,4 +129,4 @@ export function splitSurface(surface: Surface): { name: string; tint: string | u
 }
 
 /** Where things have surfaces. Only a room's `floor` is one: other things stand on theirs. */
-export const SURFACE_FIELDS = ['surface', 'accent', 'shutters', 'lights', 'ground', 'floor', 'walls'] as const
+export const SURFACE_FIELDS = ['surface', 'accent', 'shutters', 'trim', 'lights', 'ground', 'floor', 'walls'] as const
