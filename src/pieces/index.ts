@@ -106,6 +106,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./board.js'),
   },
+  bollard: {
+    meta: {
+      about: 'A low path light with an overhanging cap and optional louvres',
+      roles: ['streetlamp'],
+      tags: ['garden', 'contemporary', 'metal'],
+    },
+    load: () => import('./bollard.js'),
+  },
   books: {
     meta: {
       about: 'A few books in a stack or standing side by side',
@@ -504,6 +512,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'metal'],
     },
     load: () => import('./ladder.js'),
+  },
+  lantern: {
+    meta: {
+      about: 'A candle lantern with a glazed door, a vented cap and a carrying ring',
+      roles: ['tablelamp'],
+      tags: ['rustic', 'camp', 'garden', 'metal', 'glass'],
+    },
+    load: () => import('./lantern.js'),
   },
   letterbox: {
     meta: {
