@@ -313,7 +313,7 @@ export class Kit {
         const width = barkWidth(radiusBottom)
         const uv = part.attributes.uv!
         for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width, uv.getY(i) * height)
-      } else metreUvs(part, surface, this.#count++)
+      } else metreUvs(part, material.userData.grain === true || /^wood\b/.test(surface), this.#count++)
     }
     part.applyMatrix4(this.#matrix.clone().multiply(transform(at, rot)))
     if (color) tint(part, color)
@@ -473,10 +473,9 @@ const C = new THREE.Vector3()
  * UVs in metres, projected from the side a triangle faces. Wood runs along the longer side of a
  * face, and every part starts at another place in the grain; other materials stay level.
  */
-function metreUvs(geometry: THREE.BufferGeometry, surface: Surface, part: number): void {
+function metreUvs(geometry: THREE.BufferGeometry, wood: boolean, part: number): void {
   geometry.computeBoundingBox()
   const size = geometry.boundingBox!.getSize(new THREE.Vector3())
-  const wood = /^wood\b/.test(surface)
   const shift = wood ? part * 0.377 : 0
   const position = geometry.getAttribute('position')
   const uv = new Float32Array(position.count * 2)

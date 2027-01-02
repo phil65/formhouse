@@ -435,6 +435,7 @@ export const SHAPES = {
     image: text,
     size: numbers('width, height', 0.01, 100),
     roughness: optional(number(0, 1, '')),
+    grain: optional(boolean),
     relief: optional(
       small(
         { image: text, depth: number(0.00001, 1) },

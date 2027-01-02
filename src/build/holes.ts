@@ -44,6 +44,7 @@ const PLAIN = new THREE.MeshStandardMaterial().customProgramCacheKey()
 /** The surface of a photo or a pattern. Without holes it is the usual one, for the card, too. */
 export class PictureMaterial extends THREE.MeshStandardMaterial {
   #cut = false
+  boards = false
 
   /** Its picture has holes: both sides are drawn, and one sees through. */
   get cut(): boolean {
@@ -69,6 +70,24 @@ export class PictureMaterial extends THREE.MeshStandardMaterial {
    * there as much as they are, else a thin net would be gone.
    */
   override onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms): void {
+    if (this.boards && this.map) {
+      // The joints stay fourteen centimetres apart even when the grain is scaled.
+      shader.uniforms.boardSize = { value: new THREE.Vector2(1 / this.map.repeat.x, 1 / this.map.repeat.y) }
+      shader.fragmentShader =
+        'uniform vec2 boardSize;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+        vec2 board = vMapUv * boardSize / vec2(1.2, 0.14);
+        vec2 pixel = max(fwidth(board), vec2(0.0001));
+        board.x += fract(floor(board.y) * 0.618);
+        vec2 gap = abs(fract(board + 0.5) - 0.5);
+        vec2 line = clamp((vec2(0.0015, 0.013) - gap) / pixel + 0.5, 0.0, 1.0);
+        line *= min(vec2(1.0), vec2(0.003, 0.026) / pixel);
+        float tone = fract(dot(floor(board), vec2(0.37, 0.73)));
+        diffuseColor.rgb *= (0.90 + 0.16 * tone) * (1.0 - 0.67 * max(line.x, line.y));`,
+        )
+    }
     if (!this.#cut) return
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -91,12 +110,13 @@ export class PictureMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return this.#cut ? 'picture with holes' : PLAIN
+    return (this.#cut ? 'picture with holes' : PLAIN) + (this.boards ? ' boards' : '')
   }
 
   override copy(source: this): this {
     super.copy(source)
     this.#cut = source.cut
+    this.boards = source.boards
     return this
   }
 }

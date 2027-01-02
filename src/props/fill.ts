@@ -1262,9 +1262,11 @@ async function drawMaterials(
   const woods: Record<string, PatternMaterial> = {}
   for (const object of objects)
     for (const part of of(object)?.parts ?? [])
-      for (const name of [part.surface, part.accent])
+      for (const surface of [part.surface, part.accent]) {
+        const name = surface?.startsWith('planks:') ? surface.slice(7) : surface
         if (name && WOODS.includes(name) && !Object.hasOwn(materials, name))
           woods[name] ??= { from: 'wood', options: { kind: name } }
+      }
   if (Object.keys(woods).length) of.woods = woods
   const sources = onlyWood ? woods : { ...woods, ...materials }
   if (Object.values(sources).some((one) => 'from' in one))

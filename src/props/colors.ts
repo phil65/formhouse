@@ -55,7 +55,7 @@ export function colorSettings(
 /** A named material supplies the whole surface, including its own color. */
 export function namedSurface(surface: string, names: readonly string[]): string {
   const at = surface.indexOf(':')
-  if (at < 0) return surface
+  if (at < 0 || surface.startsWith('planks:')) return surface
   const name = surface.slice(at + 1)
   return names.includes(name) || WOODS.includes(name) ? name : surface
 }

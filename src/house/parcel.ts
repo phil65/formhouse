@@ -120,7 +120,7 @@ export function withoutUnused(house: House, gone: (name: string) => boolean = ()
   if (!photos.length) return house
   const used = new Set<string>()
   JSON.stringify(rest, (_key, value: unknown) => {
-    if (typeof value === 'string') used.add(value.split(':')[0]!.trim())
+    if (typeof value === 'string') for (const word of value.split(':', 2)) used.add(word.trim())
     return value
   })
   // A piece's program may show another one when its sliders are moved.

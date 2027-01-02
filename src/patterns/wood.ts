@@ -94,6 +94,7 @@ export default function wood(_where: unknown, dice: Dice, set: OptionsOf<typeof 
     }</g></svg>\`
   return {
     svg: draw(light, dark),
+    grain: true,
     size: [1.6 * set.scale, 0.6 * set.scale],
     roughness: set.kind === 'weathered' ? 0.9 : 0.51,
     relief: { svg: draw('#fff', '#000'), depth: depth / 1000 },

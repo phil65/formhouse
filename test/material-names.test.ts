@@ -200,3 +200,12 @@ test('a look passes through a put and a suite with color settings', async () => 
   expect(room.problems).toEqual([])
   expect(room.house.objects[0]!.parts![0]!.surface).toBe('my-oak')
 })
+
+test('planks keep their joints over a shared drawing, even when frozen', async () => {
+  const house = bench({ type: 'custom', from: 'island', options: { wood: 'walnut' } })
+  const { house: frozen } = await freezeHouse(house, {})
+  expect(checkHouse(frozen)).toEqual([])
+  expect(onBench(frozen)!.parts![0]!.surface).toBe('planks:walnut')
+  expect(frozen.materials.walnut).toMatchObject({ grain: true })
+  expect(Object.keys(frozen.materials)).toEqual(['walnut'])
+})

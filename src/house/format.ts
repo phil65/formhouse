@@ -251,6 +251,7 @@ export interface PatternMaterial {
   image?: never
   size?: never
   roughness?: never
+  grain?: never
   relief?: never
 }
 
@@ -260,6 +261,8 @@ export interface PhotoMaterial {
   /** What the picture covers in reality, metres [width, height]; it repeats beyond that. */
   size: P2
   roughness?: number
+  /** Run the grain along the longer edge of each face of a piece. */
+  grain?: boolean
   /** Its heights as a second drawing, inline SVG: black is low, white is \`depth\` metres higher. */
   relief?: { image: string; depth: number }
 }
@@ -532,6 +535,8 @@ export interface Recipe {
     seed: number | string
     /** How high the room is, in metres. */
     high: number
+    /** Material names that the file can use again when a slider moves. */
+    materials?: string[]
     /** The files of what it puts on itself, by the names it has for them. */
     files?: Record<string, string>
     /** That it stood in, and the changes by hand to it. */

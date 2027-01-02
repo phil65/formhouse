@@ -248,6 +248,7 @@ export interface PatternMaterial {
   image?: never
   size?: never
   roughness?: never
+  grain?: never
   relief?: never
 }
 
@@ -257,6 +258,8 @@ export interface PhotoMaterial {
   /** What the picture covers in reality, metres [width, height]; it repeats beyond that. */
   size: P2
   roughness?: number
+  /** Run the grain along the longer edge of each face of a piece. */
+  grain?: boolean
   /** Its heights as a second drawing, inline SVG: black is low, white is `depth` metres higher. */
   relief?: { image: string; depth: number }
 }
