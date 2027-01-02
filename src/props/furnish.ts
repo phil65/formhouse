@@ -945,7 +945,7 @@ async function expandRoomSuite(
 
   for (const place of places) {
     const where = suiteWhereInRoom(floor, room, place)
-    const run = await program.run(where, roll, valuesOf(program.options, fine), time())
+    const run = await program.run(where, roll, valuesOf(program.options, fine as OptionValues), time())
     for (const f of run.faults) faults.push({ ...f, message: `suite "${call.suite}": ${f.message}`, line: call.line })
     if (!run.arrangements.length) continue
     const callerPlace = anchorOf(place)
@@ -1023,7 +1023,12 @@ export async function furnish(
         { controls },
       )
     const roll = (name: string) => chance(seed, name)
-    const made = await program.run(whereOf(house, floor, room), roll, valuesOf(program.options, fine), time())
+    const made = await program.run(
+      whereOf(house, floor, room),
+      roll,
+      valuesOf(program.options, fine as OptionValues),
+      time(),
+    )
     if (!made.arrangements.length) return none(made.faults, { controls })
 
     const own = weaker(made.look, look)
@@ -1403,7 +1408,7 @@ export async function inspectSuite(
   const { wrong, fine } = colorSettings(program.options, materials, {}, options)
   if (wrong.length) return { faults: wrong.map(({ key, message }) => failed(message, { option: key })) }
   const where = openSuiteWhere([10, 10], place)
-  const made = await program.run(where, (n) => chance(name, n), valuesOf(program.options, fine), time())
+  const made = await program.run(where, (n) => chance(name, n), valuesOf(program.options, fine as OptionValues), time())
   if (!made.arrangements.length) return { faults: made.faults }
   const items = [...new Set(made.arrangements[0]!.map((t) => t.id))]
   return {
@@ -1473,7 +1478,7 @@ export async function furnishSuite(
   }
 
   const suiteSeed = seed ?? (prefix ? `${prefix}/${name}` : name)
-  const set = valuesOf(program.options, fine)
+  const set = valuesOf(program.options, fine as OptionValues)
   const existingIds = new Set([
     ...entries(filledHouse).map(({ id }) => id),
     ...(filledHouse.builds ?? []).map(({ id }) => id),

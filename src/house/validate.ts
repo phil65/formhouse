@@ -16,6 +16,7 @@ import { jointFault, oddJoint } from './joints.js'
 import { isOutlet, isPlug } from './lines.js'
 import type { Control, House, HouseObject, Opening, P2, Part, Repeat } from './schema.js'
 import { isPutIn } from './put-in.js'
+import { isPieceChoice, isPieceChoices } from './look.js'
 import { isRecord, isSetting, MOST_CUTS, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
 
 const MAX_MESSAGES = 12
@@ -606,13 +607,14 @@ export function recipeFaults(house: House): Fault[] {
       }
       if (!['number', 'choice', 'color', 'switch'].includes(kind))
         say(`${what}: kind must be "number", "choice", "color" or "switch", got ${show(kind)}`, control, 'kind')
-      else if (!isSetting(value))
+      else if (!(means === 'piece' ? isPieceChoice(value) : isSetting(value)))
         say(`${what}: value must be a number, a text or true or false, got ${show(value)}`, control, 'value')
       else if (kind === 'choice' && !(Array.isArray(options) && options.every((one) => typeof one === 'string')))
         say(`${what}: options must be a list of texts, got ${show(options)}`, control, 'options')
     }
+    const pieceNames = new Set(recipe.controls.filter((c) => c.means === 'piece').map((c) => c.name))
     for (const [name, value] of Object.entries(recipe.values)) {
-      if (!isSetting(value))
+      if (!(pieceNames.has(name) ? isPieceChoice(value) : isSetting(value) || isPieceChoices(value)))
         say(`values: "${name}" must be a number, a text or true or false, got ${show(value)}`, recipe.values, name)
     }
   }

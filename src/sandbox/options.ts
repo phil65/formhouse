@@ -17,14 +17,16 @@ export function axisFault(axis: unknown, numeric: boolean, other?: string): stri
   if (other !== undefined) return `"${other}" already has axis "${axis}". Give each measure only once`
 }
 
-export const MEANINGS = ['color', 'material', 'era'] as const
+export const MEANINGS = ['color', 'material', 'era', 'piece'] as const
 
 export function meansFault(means: unknown, kind: string, other?: string): string | undefined {
   if (means === undefined) return
-  if (!MEANINGS.some((one) => means === one)) return `means must be "color", "material" or "era", got ${got(means)}`
+  if (!MEANINGS.some((one) => means === one))
+    return `means must be "color", "material", "era" or "piece", got ${got(means)}`
   if (means === 'color' && kind !== 'color') return 'only a color can have means "color"'
   if (means !== 'color' && kind !== 'choice') return `only a list of texts can have means "${means}"`
-  if (other !== undefined) return `"${other}" already means "${means}". Give each meaning only once`
+  if (other !== undefined && means !== 'piece')
+    return `"${other}" already means "${means}". Give each meaning only once`
 }
 
 export function usualEra(name: string, choices: unknown): boolean {

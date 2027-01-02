@@ -3,7 +3,7 @@
  * host. What runs them is only loaded when there is one to run.
  */
 import type { RunOptions, Signal } from 'madmanscript'
-import { chance, schemaOf, valuesOf } from 'madmanscript/options'
+import { chance, type OptionValues, schemaOf, valuesOf } from 'madmanscript/options'
 import { partsSize } from '../house/catalog.js'
 import { changed, changedParts, gone, withoutGone } from '../house/changes.js'
 import {
@@ -17,17 +17,20 @@ import {
   wrongInLook,
 } from '../house/files.js'
 import {
+  allPieceNames,
   BY_ITSELF,
   changesFault,
   fileOf,
   type LookField,
   lookIn,
   looksOf,
+  MOST_LAID,
   overlaid,
+  type PieceChoice,
   readLook,
   rolled,
+  rollPiece,
   withKind,
-  MOST_LAID,
 } from '../house/look.js'
 import { sharing } from '../house/mass.js'
 import { isModel, type ModelFacts, readModel } from '../house/model.js'
@@ -242,7 +245,8 @@ async function lookFrom({ looks, roll }: Pick<Asked, 'looks' | 'roll'>, textOf: 
       if (file.text !== undefined) all.push(lookIn(file.text).look)
     }
   }
-  return { look: rolled(overlaid(all), roll), read }
+  const raw = overlaid(all)
+  return { look: rolled(raw, roll), raw, read }
 }
 
 /** Runs what these things name, each file once for the same options, and for each seed when it has dice. */
@@ -311,7 +315,7 @@ export async function runProps(
     const { seed, high } = one
     signal?.throwIfAborted()
     const { NoTime, ONE, programOf } = await import('./program.js')
-    const { look, read: looks } = await lookOf(one)
+    const { look, raw, read: looks } = await lookOf(one)
     const from = fileOf(one.from, look)
     // What was asked of a kind may be more than this file has.
     const [options, wishes] = from === one.from ? [one.options, one.wishes] : [{}, { ...one.wishes, ...one.options }]
@@ -353,22 +357,67 @@ export async function runProps(
       programs.set(text, program)
       if (!Array.isArray(program)) keepRead(text, program)
       if (Array.isArray(program)) return entry({ faults: program })
-      const { wrong, fine, lost, missing } = colorSettings(
+      const { wrong, fine, lost, missing, pieceLook } = colorSettings(
         program.options,
         one.materials,
         look.values,
         options,
         wishes,
         preview,
+        raw.values,
       )
       const controls = controlsOf(program.options, fine)
-      if (wrong.length)
-        return entry({ controls, faults: wrong.map(({ key, message }) => failed(message, { option: key })) })
+      const pieceTexts = new Map<string, string>()
+      const piecePuts = new Set<string>()
+      const pieceFaults: PropFault[] = []
+      const pieceSources = new Map<string, string>()
+      for (const [key, opt] of Object.entries(program.options)) {
+        if (opt.means !== 'piece' || opt.type !== 'string' || !('enum' in opt)) continue
+        const value = fine[key]
+        if (value === undefined) continue
+        const fromSet = Object.hasOwn(options, key)
+        if (fromSet) pieceSources.set(JSON.stringify(value), key)
+        for (const name of allPieceNames(value as PieceChoice)) {
+          const resolved = fileOf(name, look)
+          const found = await programText(resolved)
+          if (found.text !== undefined) {
+            pieceTexts.set(resolved, contentIn(found))
+            piecePuts.add(resolved)
+            if (isModel(resolved))
+              pieceFaults.push(failed(`${key}: the file "${resolved}" ${NO_PIECE}`, fromSet ? { option: key } : {}))
+            continue
+          }
+          if (opt.enum.includes(name) && resolved === name) continue
+          pieceTexts.set(resolved, contentIn(found))
+          piecePuts.add(resolved)
+          pieceFaults.push(
+            failed(
+              `${key}: the file "${resolved}" ${withKind(resolved, found.problem, 'prop', name)}`,
+              fromSet ? { option: key } : {},
+            ),
+          )
+        }
+      }
+      const propLook = Object.keys(pieceLook).length
+        ? { ...look, values: { ...look.values, ...pieceLook } }
+        : hasLook
+          ? look
+          : undefined
+      if (wrong.length || pieceFaults.length)
+        return entry(
+          {
+            controls,
+            ...(propLook && { look: propLook }),
+            ...(piecePuts.size && { puts: [...new Set([...(from !== one.from ? [from] : []), ...piecePuts])] }),
+            faults: [...wrong.map(({ key, message }) => failed(message, { option: key })), ...pieceFaults],
+          },
+          { texts: new Map([...looks, [from, contentIn(read)], ...pieceTexts]) },
+        )
       const roll = (name: string) => ((rolled = true), chance(seed, name))
       const { puts, ...own } = await program.run(
         { high },
         roll,
-        valuesOf(program.options, fine),
+        valuesOf(program.options, fine as OptionValues),
         limits(),
         one.materials,
       )
@@ -382,12 +431,17 @@ export async function runProps(
         ...own,
         ...(product && { product: { ...product } }),
         ...(mass !== undefined && { mass }),
+        ...(propLook && { look: propLook }),
+        ...(piecePuts.size && { puts: [...new Set([...(from !== one.from ? [from] : []), ...piecePuts])] }),
         controls,
         faults: [...own.faults, ...warnings, ...missing],
       }
-      const whole = entry(said, rolled ? { rolled } : {})
+      const whole = entry(said, {
+        ...(rolled ? { rolled: true } : {}),
+        texts: new Map([...looks, [from, contentIn(read)], ...pieceTexts]),
+      })
       if (errorsIn(own.faults).length) delete whole.prop.parts
-      else await fit(whole, await changedBy(one.changes, whole, puts), one, [...below, from])
+      else await fit(whole, await changedBy(one.changes, whole, puts), one, [...below, from], pieceSources)
       return whole
     } catch (error) {
       if (!(error instanceof NoTime)) throw error
@@ -425,12 +479,15 @@ export async function runProps(
   }
 
   /** Puts the other pieces on it. One that fails is left out, and that is told; the rest is there. */
-  async function fit(entry: Entry, puts: ChangedPut[], one: Asked, chain: string[]) {
+  async function fit(entry: Entry, puts: ChangedPut[], one: Asked, chain: string[], pieceSources: Map<string, string>) {
     const { prop, texts } = entry
     const names = new Set<string>(prop.puts)
     const left = [...puts]
     for (let put = left.shift(); put; put = left.shift()) {
-      const { id, from: kind, line, options = {}, seed = `${one.seed}/${id}`, by, was } = put
+      const { id, from: given, line, options = {}, seed = `${one.seed}/${id}`, within, by, was } = put
+      const kind =
+        typeof given === 'string' ? given : ((entry.rolled = true), rollPiece(given, chance(one.seed, 'put', id)))
+      const sourceOption = !by?.from ? pieceSources.get(JSON.stringify(given)) : undefined
       // Somebody may have taken them away by hand.
       const { at = [0, 0, 0], turn = 0 } = put as Partial<Placed>
       const say = (message: string, { endless, option }: Partial<PropFault> = {}) => {
@@ -470,7 +527,31 @@ export async function runProps(
         if (was) left.unshift(was)
         continue
       }
-      const made = await make(child, chain)
+      let made = await make(child, chain)
+      if (within && made.prop.parts) {
+        let size = turnedSize(made.prop, id, turn)
+        let extra: Record<string, number> = {}
+        for (let tries = 0; tries < 2 && !fitsWithin(size, within); tries++) {
+          const adjust = fitOptions(made.prop.controls, child.options, partsSize(made.prop.parts!), size, within, turn)
+          if (!adjust) break
+          extra = { ...extra, ...adjust }
+          const next = await make({ ...child, options: { ...child.options, ...extra } }, chain)
+          if (!next.prop.parts) break
+          made = next
+          size = turnedSize(made.prop, id, turn)
+        }
+        if (!fitsWithin(size, within)) {
+          if (made.late) entry.late = true
+          if (made.only) entry.only = true
+          if (made.rolled) entry.rolled = true
+          for (const [name, text] of made.texts) texts.set(name, text)
+          const message = tooBigMessage(kind, size, within)
+          const where =
+            by?.from !== undefined ? { change: [id] } : sourceOption ? { option: sourceOption, line } : { line }
+          prop.faults.push({ severity: 'warning', message, fit: true, ...where })
+          continue
+        }
+      }
       entry.count += 1 + made.count
       entry.deep = Math.max(entry.deep, 1 + made.deep)
       if (made.late) entry.late = true
@@ -515,6 +596,77 @@ export async function runProps(
 
 /** The parts of what is put on something: its stated mass goes with them. */
 const standing = ({ parts = [], mass }: Prop): Part[] => (mass === undefined ? parts : sharing(parts, mass))
+
+const FIT_EPS = 1e-4
+const DIMS = ['wide', 'deep', 'high'] as const
+
+const turnedSize = (prop: Prop, id: string, turn: number): P3 =>
+  partsSize(onto(standing(prop), { id, at: [0, 0, 0], turn }))
+
+const fitsWithin = (size: P3, within: P3): boolean =>
+  size[0] <= within[0] + FIT_EPS && size[1] <= within[1] + FIT_EPS && size[2] <= within[2] + FIT_EPS
+
+/** Largest valid slider step at or below `wanted`, clamped to `[min, max]`. */
+function fitStep({ min = 0, max = Infinity, step }: Control, wanted: number): number {
+  const clamped = Math.min(max, Math.max(min, wanted))
+  if (!step) return Math.round(clamped * 1e4) / 1e4
+  const steps = Math.floor((clamped - min) / step + 1e-9)
+  return Math.min(max, Number((min + Math.max(0, steps) * step).toPrecision(13)))
+}
+
+/** Adjustments to outer-measure options (`axis`) so a piece fits `within`, leaving hand-given options untouched. */
+function fitOptions(
+  controls: Control[],
+  fixed: Values,
+  natural: P3,
+  size: P3,
+  within: P3,
+  turn: number,
+): Record<string, number> | undefined {
+  const rad = (turn * Math.PI) / 180
+  const [c, s] = [Math.abs(Math.cos(rad)), Math.abs(Math.sin(rad))]
+  const [W, D, H] = within
+  const [cw, cd] = natural
+  const targets: Partial<Record<'width' | 'depth' | 'height', number>> = {}
+  if (size[2] > H + FIT_EPS) targets.height = H
+  if (s < 1e-3) {
+    if (size[0] > W + FIT_EPS) targets.width = W
+    if (size[1] > D + FIT_EPS) targets.depth = D
+  } else if (c < 1e-3) {
+    if (size[0] > W + FIT_EPS) targets.depth = W
+    if (size[1] > D + FIT_EPS) targets.width = D
+  } else if (size[0] > W + FIT_EPS || size[1] > D + FIT_EPS) {
+    const scale = Math.min(1, W / size[0], D / size[1])
+    targets.width = cw * scale
+    targets.depth = cd * scale
+  }
+  const next: Record<string, number> = {}
+  for (const [axis, target] of Object.entries(targets) as ['width' | 'depth' | 'height', number][]) {
+    const control = controls.find((one) => one.kind === 'number' && one.axis === axis)
+    if (!control || Object.hasOwn(fixed, control.name)) continue
+    const current = control.value as number
+    const i = axis === 'width' ? 0 : axis === 'depth' ? 1 : 2
+    const overhang = Math.max(0, natural[i]! - current)
+    const wanted = fitStep(control, target - overhang)
+    if (wanted < current - 1e-9) next[control.name] = wanted
+  }
+  return Object.keys(next).length ? next : undefined
+}
+
+function tooBigMessage(name: string, size: P3, within: P3): string {
+  const over = ([0, 1, 2] as const).filter((i) => size[i] > within[i] + FIT_EPS)
+  const fmt = (a: number, b: number) => {
+    const [sa, sb] = [a.toFixed(2), b.toFixed(2)]
+    return sa === sb ? [a.toFixed(3), b.toFixed(3)] : [sa, sb]
+  }
+  if (over.length === 1) {
+    const i = over[0]!
+    const [got, room] = fmt(size[i], within[i])
+    return `${name} is ${got} m ${DIMS[i]}, here are ${room} m`
+  }
+  const pairs = over.map((i) => [DIMS[i], ...fmt(size[i], within[i])] as const)
+  return `${name} is ${pairs.map(([d, got]) => `${got} m ${d}`).join(', ')}, here are ${pairs.map(([, , room]) => `${room} m`).join(', ')}`
+}
 
 interface KeptRoom {
   made: Furnished
@@ -1095,7 +1247,7 @@ export async function suiteInfo(
   const { inspectSuite } = await import('./furnish.js')
   const { info, faults } = await inspectSuite(
     name,
-    options as Values,
+    options as OptionValues,
     {
       suites: textOf.suites!,
       suiteText: programIn(textOf, standardSuite),
@@ -1163,7 +1315,7 @@ export interface SuiteCheck {
 export interface SuiteCheckOptions extends Omit<PropsOptions, 'before'> {
   house?: WrittenHouse
   place?: Places
-  options?: Values
+  options?: OptionValues
   seed?: number | string
   prefix?: string
   files?: Files

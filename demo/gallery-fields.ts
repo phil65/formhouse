@@ -98,7 +98,7 @@ export function controls(show: Exhibit, settings: Settings, update: () => void) 
   return fieldsOf(show, settings.values).map((field) =>
     row(field, (value) => {
       if (value === field.initial) delete settings.values[field.name]
-      else settings.values[field.name] = value
+      else settings.values[field.name] = value as Settings['values'][string]
       update()
     }),
   )

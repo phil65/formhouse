@@ -4,14 +4,14 @@ import { type FindProp, refuseFilled, type WrittenHouse } from '../house/props.j
 import { withRooms } from '../house/rooms.js'
 import type { Control, HouseObject } from '../house/schema.js'
 import { isPlainColor, MATERIAL_NAMES, splitSurface } from '../house/surface.js'
-import { MEANINGS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
 import { adjusting } from './adjust.js'
 import { isWood, ready, WOODS } from './colors.js'
 import { standardPattern } from './standard.js'
 import { checkPattern, type PropsOptions } from './fill.js'
 
-type Style = Partial<Record<(typeof MEANINGS)[number], string>>
+const STYLE_MEANINGS = ['color', 'material', 'era'] as const
+type Style = Partial<Record<(typeof STYLE_MEANINGS)[number], string>>
 
 function surfaceOf(house: WrittenHouse, object: HouseObject, { color, material, era }: Style): string {
   const { id, type } = object
@@ -48,7 +48,7 @@ function settings(
     wanted = { ...wanted, color: material, material: wood ? 'wood' : undefined }
   }
   const values: [string, string][] = []
-  for (const means of MEANINGS) {
+  for (const means of STYLE_MEANINGS) {
     const value = wanted[means]
     if (value === undefined) continue
     const control = controls.find((one) => one.means === means)
@@ -71,7 +71,7 @@ function checkStyle(id: string, wanted: Style) {
   if (!wanted || Object.values(wanted).every((v) => v === undefined))
     throw new EditError([`${id}: give a color, material or era`])
   for (const [key, value] of Object.entries(wanted)) {
-    if (!MEANINGS.some((one) => one === key))
+    if (!STYLE_MEANINGS.some((one) => one === key))
       throw new EditError([`${id}: use color, material or era instead of "${key}"`])
     if (value === undefined) continue
     if (typeof value !== 'string' || !value.trim()) throw new EditError([`${id}: ${key} must be a text`])

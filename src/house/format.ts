@@ -79,6 +79,8 @@ export interface Look {
 }
 /** How often each of some choices is there beside the others; one with 0 never is. */
 export type Weights = Record<string, number>
+/** A setting of a piece option: a scalar value, or for \`means: 'piece'\` a list or weights of piece names. */
+export type OptionValue = number | string | boolean | string[] | Weights
 
 /**
  * Changes by hand to what a program has made, by the names of the parts or things in it: "none" takes one away. They are
@@ -88,7 +90,7 @@ export type Changes = Record<string, 'none' | Change>
 /** The fields that are different; null takes a field away. These are for what comes from a file itself. */
 export interface Change {
   from?: string | null
-  options?: Record<string, number | string | boolean> | null
+  options?: Record<string, OptionValue> | null
   seed?: number | string | null
   look?: string | Look | null
   /** To what is in it; null takes away one that its program gave it. */
@@ -349,7 +351,7 @@ export interface Room {
    */
   from?: string
   /** What the options of that file are set to, by their names: only those that differ from the file's own. */
-  options?: Record<string, number | string | boolean>
+  options?: Record<string, OptionValue>
   /** Of that file: another seed furnishes it another way. Without one it is the id. */
   seed?: number | string
   /** To the things that come from that file, by their names in it: "sofa", "chair-left". */
@@ -504,7 +506,7 @@ export interface HouseObject {
    */
   from?: string
   /** What the options of that file are set to, by their names: only those that differ from the file's own. */
-  options?: Record<string, number | string | boolean>
+  options?: Record<string, OptionValue>
   /** Of that file, where chance decides: the same seed gives the same piece. Without one it is the id, so two chairs differ. */
   seed?: number | string
   /** For this piece only. */
@@ -517,7 +519,7 @@ export interface HouseObject {
 export interface Control {
   name: string
   kind: 'number' | 'choice' | 'color' | 'switch'
-  value: number | string | boolean
+  value: OptionValue
   /** What the program gave it first. */
   initial?: number | string | boolean
   min?: number
@@ -525,8 +527,8 @@ export interface Control {
   step?: number
   /** The outer measure of the piece in metres. Only one number control per axis. */
   axis?: 'width' | 'depth' | 'height'
-  /** What to change on this piece alone. Each meaning may occur once. */
-  means?: 'color' | 'material' | 'era'
+  /** What to change on this piece alone, or "piece" for an option that names another piece. */
+  means?: 'color' | 'material' | 'era' | 'piece'
   /** Another name this option listens for in a look. */
   look?: string
   /** A count rather than metres. */
@@ -541,7 +543,7 @@ export interface Recipe {
   steps: string[]
   controls: Control[]
   /** What was set, by the name of the control. */
-  values: Record<string, number | string | boolean>
+  values: Record<string, OptionValue>
   /** Then the first step is the text of a file (\`from\`), run with \`values\` as its options and with this. */
   file?: {
     seed: number | string

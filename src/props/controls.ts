@@ -1,5 +1,5 @@
 import { type OptionValues, textsOf, valuesOf } from 'madmanscript/options'
-import type { Control } from '../house/schema.js'
+import type { Control, OptionValue } from '../house/schema.js'
 import { AXES, type Option, type Options, usualEra } from '../sandbox/options.js'
 import { isRecord } from '../sandbox/values.js'
 
@@ -16,8 +16,8 @@ export function markPieceOptions(options: unknown): void {
 }
 
 /** What a host that knows no schema makes sliders and switches of. */
-export function controlsOf(options: Options, set: OptionValues): Control[] {
-  const all = valuesOf(options, set)
+export function controlsOf(options: Options, set: Record<string, OptionValue>): Control[] {
+  const all = valuesOf(options, set as OptionValues) as Record<string, OptionValue>
   return Object.entries(options).map(([name, option]) => ({
     name,
     ...kindOf(option, all[name]!),
@@ -30,7 +30,7 @@ export function controlsOf(options: Options, set: OptionValues): Control[] {
 
 function kindOf(
   option: Option,
-  value: number | string | boolean,
+  value: OptionValue,
 ): Pick<Control, 'kind' | 'axis' | 'min' | 'max' | 'step' | 'whole' | 'options'> {
   if (option.type === 'boolean') return { kind: 'switch' }
   if (option.type === 'string') {

@@ -4,7 +4,7 @@ import { boolean, integer, isRecord, type JsonSchema, number, test, type Test } 
 import { SPECIES } from '../scenery/species.js'
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
-import { changesFault, lookFault, MOST_LAID } from './look.js'
+import { changesFault, isPieceChoice, isPieceChoices, lookFault, MOST_LAID, MOST_OFTEN } from './look.js'
 import { HEAVIEST, MASS_SCHEMA, massFault, MATERIAL_SCHEMA, materialFault } from './material.js'
 import { PRODUCT_SCHEMA, productFault } from './product.js'
 import { SOLID } from './solids.js'
@@ -164,7 +164,8 @@ const isControls = (v: unknown) =>
   Array.isArray(v) &&
   v.length <= 100 &&
   v.every((one) => {
-    if (!isRecord(one) || typeof one.name !== 'string' || !isSetting(one.value)) return false
+    if (!isRecord(one) || typeof one.name !== 'string') return false
+    if (!(one.means === 'piece' ? isPieceChoice(one.value) : isSetting(one.value))) return false
     if (one.kind === 'number') return Number.isFinite(one.min) && Number.isFinite(one.max)
     if (one.kind === 'choice')
       return Array.isArray(one.options) && one.options.every((text) => typeof text === 'string')
@@ -222,6 +223,22 @@ const options = test(
   { type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } },
   (v) =>
     isRecord(v) && Object.values(v).every(isSetting)
+      ? undefined
+      : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
+)
+const objectOptions = test(
+  {
+    type: 'object',
+    additionalProperties: {
+      anyOf: [
+        ...SETTINGS.map((one) => ({ type: one })),
+        { type: 'array', items: { type: 'string', pattern: '\\S' }, minItems: 1, maxItems: 24 },
+        { type: 'object', additionalProperties: { type: 'number', minimum: 0, maximum: MOST_OFTEN } },
+      ],
+    },
+  },
+  (v) =>
+    isRecord(v) && Object.values(v).every((one) => isSetting(one) || isPieceChoices(one))
       ? undefined
       : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
 )
@@ -493,7 +510,7 @@ export const SHAPES = {
     look: optional(look),
     use: optional(text),
     from: optional(text),
-    options: optional(options),
+    options: optional(objectOptions),
     seed: optional(seed),
     changes: optional(changes),
   },
@@ -548,7 +565,7 @@ export const SHAPES = {
     parts: optional(many('part')),
     recipe: optional(recipe),
     from: optional(text),
-    options: optional(options),
+    options: optional(objectOptions),
     seed: optional(seed),
     look: optional(look),
     changes: optional(changes),

@@ -11,6 +11,8 @@ import { roomAt } from './plan.js'
 import type { House, HouseObject, Look, P2, Weights } from './schema.js'
 
 export type Setting = number | string | boolean
+/** What an option with `means: 'piece'` or `put({ from })` takes: one name, a list, or weights. */
+export type PieceChoice = string | string[] | Weights
 /** One of each list, and nothing left out. */
 export interface Rolled {
   values: Record<string, Setting>
@@ -51,6 +53,31 @@ const areWeights = (value: Record<string, unknown>): value is Weights => {
 }
 const wrongWeights = (group: 'values' | 'kinds', value: unknown) =>
   `must say how often each of up to ${MOST_CHOICES} is there, from 0 to ${MOST_OFTEN} and not all 0, as in ${WEIGHTS[group]}, got ${shown(value)}`
+
+/** Whether a value is a piece name, a list of up to 24 names, or weights as in `kinds` of a look. */
+export const isPieceChoices = (value: unknown): value is string[] | Weights =>
+  Array.isArray(value)
+    ? value.length > 0 && value.length <= MOST_CHOICES && value.every(isText)
+    : isRecord(value) && areWeights(value)
+export const isPieceChoice = (value: unknown): value is PieceChoice => isText(value) || isPieceChoices(value)
+
+export function pieceChoiceFault(value: unknown): string | undefined {
+  if (isPieceChoice(value)) return undefined
+  if (isRecord(value)) return wrongWeights('kinds', value)
+  return `must be a piece name, a list of up to ${MOST_CHOICES} names, or weights as in ${WEIGHTS.kinds}, got ${shown(value)}`
+}
+
+/** Every name mentioned in a piece choice, including those with weight 0. */
+export const allPieceNames = (choice: PieceChoice): string[] =>
+  isRecord(choice) ? Object.keys(choice) : Array.isArray(choice) ? choice : [choice]
+
+/** One piece name chosen by a roll in [0, 1). */
+export const rollPiece = (choice: PieceChoice, roll: number): string =>
+  typeof choice === 'string'
+    ? choice
+    : Array.isArray(choice)
+      ? choice[Math.floor(roll * choice.length)]!
+      : byWeight<string>(choice, roll, asIs)
 
 const shown = (value: unknown) => {
   try {
@@ -254,7 +281,10 @@ export function changesFault(value: unknown, depth = 0): string | undefined {
     ) as typeof change
     if (seed !== undefined && !isText(seed) && !(Number.isSafeInteger(seed) && (seed as number) >= 0))
       return say(`has a seed that is no whole number from 0 and no text: ${shown(seed)}`)
-    if (options !== undefined && !(isRecord(options) && Object.values(options).every(isSetting)))
+    if (
+      options !== undefined &&
+      !(isRecord(options) && Object.values(options).every((one) => isSetting(one) || isPieceChoices(one)))
+    )
       return say(`has options that are no numbers, texts, true or false by their names: ${shown(options)}`)
     if (from !== undefined && !isText(from)) return say(`has a from that is no name of a file: ${shown(from)}`)
     const wrongLook = look === undefined ? undefined : lookFault(look)
