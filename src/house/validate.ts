@@ -500,6 +500,8 @@ function checkRelations(house: House, say: Say) {
         odd,
         'joint',
       )
+    if (object.species !== undefined && object.type !== 'tree')
+      say(where, 'species is only for type "tree". Change the type or leave out species', object, 'species')
     if (object.turn !== undefined && !canMirror(object.type))
       say(where, 'only stairs that wind have a turn', object, 'turn')
     if (object.type !== 'custom' && (object.parts || object.recipe))

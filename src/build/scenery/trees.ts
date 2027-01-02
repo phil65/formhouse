@@ -8,8 +8,8 @@ import { PAINT } from '../materials.js'
 import { buildObject } from '../objects.js'
 import type { Materials } from '../types.js'
 import { atOnce, type Steps } from '../../steps.js'
-import { Branches } from './branches.js'
-import { forest, nearest } from './growth.js'
+import type { Branches } from './branches.js'
+import { forest, Grove, nearest } from './growth.js'
 import { isLeafy, leafyShapes } from './leafy.js'
 import { isWinter } from './winter.js'
 
@@ -317,13 +317,12 @@ export function* treeSteps(
     mesh.castShadow = mesh.receiveShadow = true
     return [mesh]
   })
-  const bark = lib.bark ? new Branches(true) : undefined
+  const grove = new Grove(lib)
+  const { bark } = grove
   const near = nearest(
     grown.trees.filter((tree) => tree.species || (bark && isLeafed && isLeafy(tree))),
     focus,
   )
   const leafy = isLeafed ? leafyTrees(grown, lib, near, bark) : []
-  const meshes = [...simple, ...leafy, ...(yield* forest(grown, lib, near, bark))]
-  if (bark?.positions.length) meshes.push(bark.mesh(lib.bark!()))
-  return meshes
+  return [...simple, ...leafy, ...(yield* forest(grown, grove, near))]
 }
