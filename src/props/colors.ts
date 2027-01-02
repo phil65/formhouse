@@ -34,9 +34,9 @@ export function withColors(options: Options, names: string[] = []): Options {
   return result
 }
 
-/** JSON Schema for a piece/room/suite's options, opening named materials and `means: 'piece'` choices. */
-export function optionSchema(options: Options, names: string[] = []): OptionsSchema<OptionSchema> {
-  const schema = schemaOf(withColors(options, names)) as unknown as OptionsSchema<OptionSchema>
+/** JSON Schema of options that opens `means: 'piece'` choices, and with `names` colors to these materials and the woods. */
+export function optionSchema(options: Options, names?: string[]): OptionsSchema<OptionSchema> {
+  const schema = schemaOf(names ? withColors(options, names) : options) as unknown as OptionsSchema<OptionSchema>
   for (const [key, option] of Object.entries(schema.properties)) {
     if (option.means !== 'piece' || !('enum' in option)) continue
     const { type: _, enum: choices, ...rest } = option
