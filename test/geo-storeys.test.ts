@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import type { P2 } from '../src/house/schema.js'
 import {
   buildGeoScenery,
   diffGeoScenes,
