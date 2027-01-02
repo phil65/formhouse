@@ -319,7 +319,7 @@ export function atFace(face: Face, t: number, object: Placeable, gap?: number): 
 // ---------------------------------------------------------------- finding a place
 
 /** What else is wrong with a spot, beside what is always checked. */
-export type Judge = (object: HouseObject) => boolean
+export type Judge = (object: HouseObject, parts?: Column[]) => boolean
 /** The words that say where, not how it stands there. */
 const SPOTS = [
   'room',
@@ -362,8 +362,8 @@ export function findPlace(
       const spot = placeOne(house, object, one, near, judge)
       if (all.length === 1 && !judge) return { spot, wrong: 0 }
       const there = { ...free, ...spot } as HouseObject
-      const wrong =
-        penalty(house, roomy(there, one), one.around === undefined ? undefined : exactly(house)) + judged(judge, there)
+      const exact = byParts(one, object, judge) ? exactly(house) : undefined
+      const wrong = penalty(house, roomy(there, one), exact) + judged(judge, there, one.against ? exact : undefined)
       if (!least || wrong < least.wrong) least = { spot, wrong }
       if (wrong < (judge ? 1 : 1000)) break
     } catch (error) {
@@ -378,7 +378,12 @@ export function findPlace(
 function standingFree({ stands: _, ...object }: Placeable): Placeable {
   return object
 }
-const judged = (judge: Judge | undefined, object: HouseObject) => (judge && !judge(object) ? 1000 : 0)
+const judged = (judge: Judge | undefined, object: HouseObject, exact?: Exact) =>
+  judge && !judge(object, exact?.columns(object)) ? 1000 : 0
+
+// A fixed spot against a wall can leave a window clear between the tall parts of a piece.
+const byParts = (place: Place, object: Placeable, judge?: Judge) =>
+  place.around !== undefined || (judge && place.against && place.along !== undefined && !place.clear && !object.lift)
 
 /** With what is to be free around it, as a thing of that size. */
 function roomy(object: HouseObject, { clear = 0, against, under, opposite }: Place): HouseObject {
@@ -472,7 +477,7 @@ function placeAt(
   function best(candidates: Iterable<Placement & { cost?: number }>): Placement {
     let winner: Placement | undefined
     let [lowest, first] = [Infinity, Infinity]
-    const exact = place.around === undefined ? undefined : exactly(others)
+    const exact = byParts(place, object, judge) ? exactly(others) : undefined
     // The cheap ones to begin with: once one of them is fine, hardly any other has to be looked at. Any order has the same winner.
     const sorted = Array.from(candidates, ({ cost = 0, ...one }, i) => ({ cost, one, i })).sort(
       (a, b) => a.cost - b.cost,
@@ -483,7 +488,7 @@ function placeAt(
       const candidate = turned(one)
       const there = { ...object, ...candidate } as HouseObject
       let total = cost + penalty(others, roomy(there, place), exact)
-      if (isLess(total)) total += judged(judge, there)
+      if (isLess(total)) total += judged(judge, there, place.against ? exact : undefined)
       if (isLess(total) && !opens(there)) total += BEHIND_DOOR
       if (isLess(total)) [winner, lowest, first] = [candidate, total, i]
     }

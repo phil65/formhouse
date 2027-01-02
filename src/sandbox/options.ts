@@ -1,4 +1,11 @@
-import { type Option as BaseOption, optionsIn as readOptions, type OptionsSchema as Schema } from 'madmanscript/options'
+import {
+  MOST_OPTIONS,
+  type Option as BaseOption,
+  type OptionFields,
+  optionsIn as readOptions,
+  type OptionsSchema as Schema,
+} from 'madmanscript/options'
+import { isRecord } from './values.js'
 import { got } from './words.js'
 
 export const AXES = ['width', 'depth', 'height'] as const
@@ -44,10 +51,13 @@ export interface OptionsSchema extends Schema {
   properties: Record<string, Option>
 }
 
-export function optionsIn(value: unknown): { options: Options; wrong: { message: string; name?: string }[] } {
+export function optionsIn(
+  value: unknown,
+  piece = false,
+): { options: Options; wrong: { message: string; name?: string }[] } {
   const axes = new Map<unknown, string>()
   const meanings = new Map<unknown, string>()
-  return readOptions(value, {
+  const fields: OptionFields = {
     means: (means, { name, option }) => {
       const kind = option.type !== 'string' ? option.type : 'enum' in option ? 'choice' : 'color'
       const problem = meansFault(means, kind, meanings.get(means))
@@ -59,5 +69,14 @@ export function optionsIn(value: unknown): { options: Options; wrong: { message:
       if (!problem) axes.set(axis, name)
       return problem
     },
-  })
+  }
+  // Check larger pieces in two batches, sharing the axis and meaning checks across both.
+  if (!piece || !isRecord(value) || Object.keys(value).length <= MOST_OPTIONS) return readOptions(value, fields)
+  const entries = Object.entries(value)
+  if (entries.length > 18)
+    return { options: {}, wrong: [{ message: `options has ${entries.length}, but a piece takes at most 18` }] }
+  const first = readOptions(Object.fromEntries(entries.slice(0, MOST_OPTIONS)), fields)
+  const last = readOptions(Object.fromEntries(entries.slice(MOST_OPTIONS)), fields)
+  const wrong = [...first.wrong, ...last.wrong]
+  return { options: wrong.length ? {} : { ...first.options, ...last.options }, wrong }
 }

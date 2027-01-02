@@ -659,7 +659,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   kitchenrun: {
     meta: {
-      about: 'A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return',
+      about: 'A fitted kitchen with a continuous worktop, appliances, wall cupboards and returns on either side',
       roles: ['counter', 'kitchenrun'],
       tags: ['contemporary', 'wood'],
     },

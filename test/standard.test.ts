@@ -70,7 +70,10 @@ describe('the standard pieces', () => {
     for (const { name, text, options } of all) {
       expect(text).toBe(readFileSync(`${root}/pieces/${name}.prop.ts`, 'utf8'))
       const count = Object.keys(options.properties).length
-      expect([name, count >= (SMALL.includes(name) ? 2 : 3) && count <= 8]).toEqual([name, true])
+      expect([name, count >= (SMALL.includes(name) ? 2 : 3) && count <= (name === 'kitchenrun' ? 18 : 8)]).toEqual([
+        name,
+        true,
+      ])
     }
     expect(await standardPiece('throne')).toBeUndefined()
     expect(await standardPiece('toString')).toBeUndefined()
@@ -100,34 +103,47 @@ describe('the standard pieces', () => {
     expect(drawings.size).toBeGreaterThanOrEqual(5)
   })
 
-  test.each(KINDS)('%s has its stated outer size and no faults across its options', async (name) => {
-    const { options, text } = (await standardPiece(name))!
-    const ends = (option: Option): OptionValues[string][] => {
-      if (option.type === 'boolean') return [true, false]
-      if (option.type === 'string') return 'enum' in option ? [...option.enum] : ['#123456']
-      return [option.minimum, option.maximum]
-    }
-    const all = Object.entries(options.properties)
-    const least = Object.fromEntries(all.map(([key, option]) => [key, ends(option)[0]!]))
-    const most = Object.fromEntries(all.map(([key, option]) => [key, ends(option).at(-1)!]))
-    const sets: OptionValues[] = [{}, {}, {}, least, most]
-    for (const [key, option] of all)
-      for (const value of ends(option)) {
-        sets.push({ [key]: value })
-        // Try each shape, switch or count with each size at both ends as well as its default.
-        if (value === option.default || 'format' in option) continue
-        for (const axis of AXES) {
-          const dimension = options.properties[axis]
-          if (!dimension || axis === key || (AXES.includes(key) && key < axis)) continue
-          for (const end of ends(dimension)) sets.push({ [key]: value, [axis]: end })
-        }
-      }
-    for (const [seed, set] of sets.entries()) {
-      const { problems, parts, size } = await checkProp(text, { options: set, seed })
-      expect({ set, problems, some: parts && parts.length < 450 }).toEqual({ set, problems: [], some: true })
-      checkSize(name, options.properties, set, size!)
-    }
+  // A fitted run has enough options for several separate checks.
+  const batches = KINDS.flatMap((name) => {
+    const count = name === 'kitchenrun' ? 6 : 1
+    return Array.from({ length: count }, (_, index) => ({ name, index, count }))
   })
+  test.each(batches)(
+    '$name has its stated outer size and no faults across its options ($index)',
+    async ({ name, index, count }) => {
+      const { options, text } = (await standardPiece(name))!
+      const ends = (option: Option): OptionValues[string][] => {
+        if (option.type === 'boolean') return [true, false]
+        if (option.type === 'string') return 'enum' in option ? [...option.enum] : ['#123456']
+        return [option.minimum, option.maximum]
+      }
+      const all = Object.entries(options.properties)
+      const least = Object.fromEntries(all.map(([key, option]) => [key, ends(option)[0]!]))
+      const most = Object.fromEntries(all.map(([key, option]) => [key, ends(option).at(-1)!]))
+      const sets: OptionValues[] = [{}, {}, {}, least, most]
+      for (const [key, option] of all)
+        for (const value of ends(option)) {
+          sets.push({ [key]: value })
+          // Try each shape, switch or count with each size at both ends as well as its default.
+          if (value === option.default || 'format' in option) continue
+          for (const axis of AXES) {
+            const dimension = options.properties[axis]
+            if (!dimension || axis === key || (AXES.includes(key) && key < axis)) continue
+            for (const end of ends(dimension)) sets.push({ [key]: value, [axis]: end })
+          }
+        }
+      for (const [seed, set] of sets.entries()) {
+        if (seed % count !== index) continue
+        const { problems, parts, size } = await checkProp(text, { options: set, seed })
+        expect({ set, problems, some: parts && parts.length < (name === 'kitchenrun' ? 1200 : 450) }).toEqual({
+          set,
+          problems: [],
+          some: true,
+        })
+        checkSize(name, options.properties, set, size!)
+      }
+    },
+  )
 
   test('are there without any file; a look or a file of the host takes their place', async () => {
     const house = furnished()

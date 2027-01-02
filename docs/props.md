@@ -33,7 +33,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 ```
 
 - **`options`** are the same as those of a [style](scenery.md): numbers and whole numbers with both ends, texts with an `enum`, colors, switches,
-  12 at most. `propOptions(text)` reads them as one JSON Schema without making the piece. The function gets all of them.
+  18 at most for pieces. `propOptions(text)` reads them as one JSON Schema without making the piece. The function gets all of them.
 - **`part(name, { … })`** makes a shape and checks it at once, so a mistake has its line. All shapes with their fields, and examples of the unusual
   ones: [parts](parts.md); the types of `formhouse/piece` say the same in an editor. Each name is there once. It gives the part back, and
   only what the function gives back counts: `{ name?, as?, lift?, parts }`. Lists in lists are fine, `false` and `undefined` are left out. What was
@@ -343,7 +343,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `jars` | Rows of preserves under checked lids, luminous potion flasks or corked bottles | `goods`, `count`, `rows`, `spacing`, `labels`, `accent` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
 | `jug` | An earthenware jug with a pair of pewter cups | `cups`, `accent`, `metal` |
-| `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal` |
+| `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and returns on either side | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal`, `left`, `right`, `sink`, `hob`, `tall`, `window`, `windowWidth`, `fronts`, `enamel`, `worktop` |
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
 | `lantern` | A candle lantern with a glazed door, a vented cap and a carrying ring | `height`, `candle`, `metal`, `soft`, `light` |
 | `letterbox` | A letterbox on a wooden post with a hinged front | `height`, `paint`, `wood`, `metal`, `letter` |
@@ -490,12 +490,33 @@ including the spaces left out for knees and a screen.
 - On a `wardrobe`, combine `era: "classic"` and `fronts: "#efe9dd"` for painted panels below a wooden crown.
 - `closet` takes one or two pairs of 80 cm bays. The sliding leaves pass each other on separate tracks. Open one at a time
   to reach the shelves. The drawers below have their own fronts.
-- `kitchenrun` fits 30, 40, 45, 60, 80 and 90 cm units into the given width. With `equipment: "full"`, the sink, hob and oven
-  come first. From 2.1 m there is also room for the tall fridge, from 2.7 m for a dishwasher beside it. With `fridge: false`
-  or on an island that space goes to the lower units. A corner uses 70 cm of the width on the right and brings the total depth to 2.5 m.
-  The shortest corner runs also use 50 and 70 cm units.
-  For an island to eat at, use `shape: "island", equipment: "storage"`. To put things on the counter, use `stands: "id/worktop"`
-  or `"id/return"` with the id of the run. Keep clear of the sink and hob.
+
+#### Fitted kitchens
+
+```json
+{ "from": "kitchenrun", "options": { "width": 3.6, "left": 2.4, "right": 1.8, "window": 1.8, "hob": "left" } }
+```
+
+- `width` includes the corners. A positive `left` or `right` adds that many metres **past** a 70 cm corner.
+  The example is 3.6 m across and 3.1 m deep. The two sides need at least 2.3 m across for a metre of walking space.
+  `shape: "corner"` still supplies a right return of 1.8 m. Its fronts now slide into the blind corner and the tops meet on a mitre.
+- `shape: "paired"` adds a matching island with a 1.15 m aisle beyond the deepest counter. For an island alone
+  use `shape: "island"`. Both have a breakfast overhang. Use `equipment: "storage"` for cupboards and drawers alone.
+- `equipment` also takes `washing`, `cooking`, `full` (both, the default), `complete` (also an oven tower and larder)
+  and `vented` (extraction in the hob). Use `fridge: false` to leave out the fridge.
+  The original straight run still adds a fridge from 2.1 m and a dishwasher from 2.7 m with full equipment.
+- The planner tries `sink`, `hob` and `tall` on the legs you name (`main`, `left`, `right`, also `island` for sink and hob).
+  With `auto` or when they do not fit, it compares the available legs. Washing and cooking come first, with space
+  to prepare food between them. The dishwasher goes beside the sink when there is room. Tall units go at a free end.
+  A short return can be entirely taken up by the blind cupboard. A very small kitchen may have to do without an appliance.
+- `window` measures to the centre of one opening from the left end of the main run. Zero means no window.
+  `windowWidth` defaults to 1.2 m. The sink favours that spot. The wall cupboards and tiles stop short of the opening.
+  `upper: false` leaves off all the wall cupboards, splashback and hood.
+- Choose `bars`, `plain` (without handles) or `country` for `fronts`. Use `accent` below, `enamel` above and on the
+  tall doors, `metal` for the pulls and plinth. The `worktop` is `wood` in the given wood, `stone` or `steel`.
+  The colors take material names too.
+- Use `stands: "id/worktop"`, `"id/return"` (right), `"id/left return"` or `"id/island top"` with the id of the run.
+  Keep clear of the bowl and hob.
 
 ### Bath and kitchen
 
@@ -545,7 +566,7 @@ wing chair, a stool from a log and a toadstool are no values of an armchair. `er
 
 **A look joins both**: its `values` set the options, its `kinds` say which file a thing is.
 
-So a file stays small: 3 to 8 options and some 40 to 90 lines, which somebody can read, copy and change. Options with these names mean the same in all
+So a file stays small: usually 3 to 8 options and some 40 to 90 lines, which somebody can read, copy and change. Options with these names mean the same in all
 of them and have the same defaults, so that a room fits together without a look:
 
 | Option | What it is | Without it |

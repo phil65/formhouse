@@ -42,7 +42,7 @@ export async function readProp(
   try {
     const { generator, found, readOptions } = await readProgram(text, { ...settings, timeout: ONE }, limits)
     if (level === 'piece') markPieceOptions(found.options)
-    const { options, wrong } = readOptions()
+    const { options, wrong } = readOptions(level === 'piece')
     if (wrong.length) return wrong.map(({ message, line }) => error(`can't run: ${message}`, line))
     const about = metaIn(found.meta, level)
     const aside = about.wrong.map(({ message, field }): PropFault => {
