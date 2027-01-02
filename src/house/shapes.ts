@@ -352,7 +352,9 @@ const PART = {
   surface: optional(surface),
   material: optional(test(MATERIAL_SCHEMA, materialFault)),
   mass: optional(number(0, HEAVIEST, ' (kilograms)')),
-  glow: optional(boolean),
+  glow: optional(
+    either(boolean, number(0.1, 3, ''), 'true, or how strongly it lights what is around it, from 0.1 to 3'),
+  ),
   rest: optional(boolean),
   joint: optional(joint),
   cut: optional(cuts),

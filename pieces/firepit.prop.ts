@@ -64,7 +64,7 @@ export default function firepit(_: Where, dice: Dice, set: OptionsOf<typeof opti
         const a = i * Math.PI / 4
         const h = w * (i ? dice.between('flame' + i, 0.24, 0.51) : 0.61)
         const r = i ? w * 0.213 : 0
-        return part('flame ' + i, { shape: 'body', glow: true, surface: ['#ffb13c', '#fc6c2b', '#ffdc72'][i % 3]!,
+        return part('flame ' + i, { shape: 'body', glow: 1.6, surface: ['#ffb13c', '#fc6c2b', '#ffdc72'][i % 3]!,
           at: [r * Math.cos(a), r * Math.sin(a), bed], rotate: i * 45,
           sections: [[0, log, log], [h * 0.34, 1.44 * log, 1.32 * log], [h * 0.68, log * 0.66, log * 0.6, -0.02, 0],
             [h, 0.003, 0.003, 0.016, 0.018]] })

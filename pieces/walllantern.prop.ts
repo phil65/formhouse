@@ -33,7 +33,7 @@ export default function walllantern(_: Where, _dice: Dice, set: OptionsOf<typeof
       part('cap', { shape: 'box', size: [1.19 * w, 1.19 * w, 0.55 * w - 0.016], top: 0.14, at: [0, y, eaves + 0.016], surface: metal }),
       part('eaves', { shape: 'box', size: [1.28 * w, 1.28 * w, 0.016], round: 0.003, at: [0, y, eaves], surface: metal }),
       part('glass', {
-        shape: 'box', size: [0.7 * w, 0.7 * w, eaves - 0.034], top: 1 / 0.7, at: [0, y, 0.034], glow: true, surface: set.light,
+        shape: 'box', size: [0.7 * w, 0.7 * w, eaves - 0.034], top: 1 / 0.7, at: [0, y, 0.034], glow: 0.9, surface: set.light,
       }),
       part('corner', {
         shape: 'tube', path: [[0.35 * w, y + 0.35 * w, 0.03], [w / 2, y + w / 2, eaves + 0.003]],

@@ -26,7 +26,7 @@ export default function bollard(_: Where, _dice: Dice, set: OptionsOf<typeof opt
         profile: [[1, 0], [1, 0.24], [0.95, 0.34], [0.79, 0.4], [0.77, 1]],
       }),
       part('post', { shape: 'cylinder', size: [d, d, post - 0.048], at: [0, 0, 0.048], surface: metal }),
-      part('diffuser', { shape: 'cylinder', size: [d * 0.84, d * 0.84, d], at: [0, 0, post], surface: set.light, glow: true }),
+      part('diffuser', { shape: 'cylinder', size: [d * 0.84, d * 0.84, d], at: [0, 0, post], surface: set.light, glow: 0.5 }),
       Array.from({ length: louvres }, (_, i) => part('louvre ' + i, {
         shape: 'ring', size: [d * 1.21, d * 1.21, 0.007], thick: d * 0.19,
         at: [0, 0, post + d * (i + 1) / (louvres + 1) - 0.0035], surface: metal,

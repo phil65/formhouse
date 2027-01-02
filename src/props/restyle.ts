@@ -7,7 +7,7 @@ import { isPlainColor, MATERIAL_NAMES, splitSurface } from '../house/surface.js'
 import { MEANINGS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
 import { adjusting } from './adjust.js'
-import { isWood, WOODS } from './colors.js'
+import { isWood, ready, WOODS } from './colors.js'
 import { standardPattern } from './standard.js'
 import { checkPattern, type PropsOptions } from './fill.js'
 
@@ -40,7 +40,7 @@ function settings(
     material &&
     paint &&
     (!recipe || recipe.file) &&
-    (Object.hasOwn(house.materials, material) || (isWood(paint.name, paint) && WOODS.includes(material)))
+    (Object.hasOwn(house.materials, material) || ready(paint.name, paint).includes(material))
   ) {
     if (wanted.color) throw new EditError([`${id}: ${paint.name} takes either a color or "${material}". Give only one`])
     const finish = controls.find((one) => one.means === 'material')

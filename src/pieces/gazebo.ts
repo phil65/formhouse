@@ -103,7 +103,7 @@ export default function gazebo(_: Where, _dice: Dice, set: OptionsOf<typeof opti
       part(\`\${name} wire\`, { shape: 'tube', path: wire, thick: 0.012, surface: '#3a3a38' }),
       Array.from({ length: count }, (_, i) => {
         const [a, b, z] = wire[2 * i + 1]!
-        return part(\`\${name} lamp \${i + 1}\`, { shape: 'sphere', size: [0.06, 0.06, 0.07], glow: true, surface: '#ffdc93', at: [a, b, z - 0.066] })
+        return part(\`\${name} lamp \${i + 1}\`, { shape: 'sphere', size: [0.06, 0.06, 0.07], glow: 0.8, surface: '#ffdc93', at: [a, b, z - 0.066] })
       }),
     ]
   }

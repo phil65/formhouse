@@ -50,7 +50,7 @@ export default function candlehoop(where: Where, _: Dice, set: OptionsOf<typeof 
       }),
       part(name + 'wick', { shape: 'cylinder', size: [0.005, 0.005, 0.014], at: [r, 0, z + 0.209], surface: '#493b32', repeat }),
       part(name + 'flame', {
-        shape: 'body', at: [r, 0, z + 0.217], surface: set.light, glow: true, repeat,
+        shape: 'body', at: [r, 0, z + 0.217], surface: set.light, glow: 1.2, repeat,
         sections: [[0, 0.012, 0.012], [0.021, 0.034, 0.034], [0.052, 0.016, 0.016, 0.004, 0], [0.074, 0.002, 0.002, 0.012, 0]],
       }),
     ]

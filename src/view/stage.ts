@@ -78,6 +78,9 @@ export interface Look {
 /** Where a camera begins to see that is so far away from what it looks at: the farther, the finer it tells apart what is there. */
 export const nearFor = (far: number): number => THREE.MathUtils.clamp(far / 300, 0.1, 5)
 
+/** A fire counts for more than the path lights that are as near. */
+const strengthOf = (node: THREE.Object3D) => (node instanceof THREE.PointLight ? node.intensity : 1)
+
 /** From where somebody is in a room, from top to bottom, in degrees. */
 const WIDE = 65
 /** A window, a railing or the back of a seat is as near before such a camera, whatever it looks at. */
@@ -486,11 +489,11 @@ export class Stage {
       const far = new Map(
         lamps.map((node) => {
           node.updateWorldMatrix(true, false)
-          return [node, node.getWorldPosition(at).distanceToSquared(near)]
+          return [node, node.getWorldPosition(at).distanceToSquared(near) / strengthOf(node)]
         }),
       )
       lamps.sort((a, b) => far.get(a)! - far.get(b)!)
-    }
+    } else if (lamps.length > cap) lamps.sort((a, b) => strengthOf(b) - strengthOf(a))
     const shown = Math.min(lamps.length, cap)
     for (let i = 0; i < shown; i++) lamps[i]!.visible = true
     showUnderlays(this.#underlays, this.#house, view)

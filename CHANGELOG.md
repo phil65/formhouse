@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `glow` on a part takes a number from 0.1 to 3 and then [lights what is around it](docs/props.md#lamps-and-fires) in the dark. All lamps and the `firepit` that come along do. Before, they only shone themselves.
+- `metal` options take `brass`, `copper`, `chrome`, `gold` and `iron`.
+- The shade of the `pendant` in the catalog is round. Its outline had five corners.
+- When a view has more lamps than it can show, the strong ones come first.
 - New seats include `cordchair`, `recliner` with a footstool, `bistro`, `barstool`, `lounger` with an adjustable back and `cinema` with seats that tip up individually.
 - Gardens gain a `pergola` with lights and climbing flowers up to a whole roof of wisteria, a `hottub` and a `firepit` with three rims.
 - The `chair` back can be curved around the seat or padded. The `firewood` rack can stand bare, capped or roofed, with optional snow. Both keep their previous defaults.

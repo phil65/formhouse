@@ -45,7 +45,7 @@ const CELL = 32
 const ALL = SIDE * CELL
 // Laid over the color of the stones: shadow and light, rust and slate.
 const shades = ['#000', '#000', '#fff', '#fff', '#8a4f22', '#3f5a78', '#fff', '#5b4632']
-const strengths = [0.42, 0.2, 0.18, 0.42, 0.3, 0.32, 0, 0.38]
+const strengths = [0.15, 0.06, 0.34, 0.6, 0.16, 0.13, 0, 0.13]
 
 /** What is left of a stone on its own side of the line halfway to the next one. */
 function cut(stone: Point[], [x, y]: Point, gap: number): Point[] {
@@ -113,10 +113,10 @@ export default function gravel(_where: unknown, dice: Dice, set: OptionsOf<typeo
     <filter id="grit" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
     <feTurbulence type="fractalNoise" baseFrequency=".2" numOctaves="2" seed="\${dice.whole('grit', 1, 9999)}" stitchTiles="stitch"/>
     <feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.55"/></filter>
-    \${ground} fill="\${set.color}"/>\${ground} opacity=".62"/><use href="#all" fill="\${set.color}"/>
+    \${ground} fill="\${set.color}"/>\${ground} opacity=".32"/><use href="#all" fill="\${set.color}"/>
     \${shades.map((shade, i) => \`<use href="#s\${i}" fill="\${shade}" fill-opacity="\${strengths[i]}"/>\`).join('')}
-    <use href="#all" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="5"/>
-    \${ground} filter="url(#grit)" opacity=".4"/></svg>\`,
+    <use href="#all" fill="none" stroke="#000" stroke-opacity=".07" stroke-width="5"/>
+    \${ground} filter="url(#grit)" opacity=".16"/></svg>\`,
     size: [SIDE * set.grain, SIDE * set.grain],
     roughness: 0.95,
     relief: {

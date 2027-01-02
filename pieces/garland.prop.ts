@@ -41,7 +41,7 @@ export default function garland(where: Where, _: Dice, set: OptionsOf<typeof opt
       part('eye', { shape: 'cylinder', size: [0.076, 0.076, 0.048], surface: cord, at: [first, 0, high - 0.025], repeat: supports }),
       set.stars && part('star', {
         shape: 'outline', outline: star, thick: 0.02, bevel: 0.004, at: [first, -0.046, high],
-        repeat: supports, surface: set.light, glow: true,
+        repeat: supports, surface: set.light, glow: 0.9,
       }),
       part('cord', { shape: 'tube', path, thick: 0.012, surface: cord, repeat }),
       Array.from({ length: lights }, (_, i) => {
@@ -53,7 +53,7 @@ export default function garland(where: Where, _: Dice, set: OptionsOf<typeof opt
           }),
           part('bulb ' + i, {
             shape: 'sphere', size: [0.092, 0.092, 0.099], at: [x, y, z - 0.14], repeat,
-            glow: true, surface: set.multi ? palette[i % 4]! : set.light,
+            glow: 0.9, surface: set.multi ? palette[i % 4]! : set.light,
           }),
         ]
       }),

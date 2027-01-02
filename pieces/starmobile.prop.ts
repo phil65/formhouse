@@ -38,7 +38,7 @@ export default function starmobile(where: Where, _: Dice, set: OptionsOf<typeof 
         repeat: { count: 3, around: 'z' },
       }),
       part('socket', { shape: 'cylinder', size: [0.086, 0.086, 0.058], top: 0.65, at: [0, 0, socket - 0.011], surface: metal }),
-      part('moon', { shape: 'sphere', size: [moon, moon, moon], at: [0, 0, socket - moon], surface: set.light, glow: true }),
+      part('moon', { shape: 'sphere', size: [moon, moon, moon], at: [0, 0, socket - moon], surface: set.light, glow: 0.8 }),
       part('ring', { shape: 'ring', size: [diameter, diameter, 0.02], at: [0, 0, rim - 0.01], surface: metal }),
       arcPoints({ radius: r, steps: stars }).map(([x, y], i) => {
         const z = 0.073 + ((i * 3) % 5) * (rim - 0.24) / 5
