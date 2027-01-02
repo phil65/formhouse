@@ -12,7 +12,7 @@
         "@types/bun": "^1.5.0",
         "@types/three": "^0.188.0",
         "@xmldom/xmldom": "^0.9.12",
-        "acp-web": "^0.28.0",
+        "acp-web": "^0.30.0",
         "three": "^0.188.0",
       },
       "peerDependencies": {
@@ -48,7 +48,7 @@
 
     "acorn": ["acorn@8.16.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw=="],
 
-    "acp-web": ["acp-web@0.28.0", "", { "dependencies": { "@pierre/words": "0.3.0" }, "peerDependencies": { "@huggingface/transformers": ">=4.3.0", "@pierre/highlights": ">=0.7.0", "onnxruntime-web": ">=1.21.0", "react": ">=18" }, "optionalPeers": ["@huggingface/transformers", "@pierre/highlights", "onnxruntime-web", "react"], "bin": { "acp-web": "dist/cli.js" } }, "sha512-WRnm4VNOugJKZ7M2rXhIZL+NfzFoFOZjg+h8S6cE7ss/4hPHcivfccYE5AYXMizSS8fn9l8jinGku1jPzeQYtA=="],
+    "acp-web": ["acp-web@0.30.0", "", { "dependencies": { "@pierre/words": "0.3.0" }, "peerDependencies": { "@huggingface/transformers": ">=4.3.0", "@pierre/highlights": ">=0.7.0", "onnxruntime-web": ">=1.21.0", "react": ">=18" }, "optionalPeers": ["@huggingface/transformers", "@pierre/highlights", "onnxruntime-web", "react"], "bin": { "acp-web": "dist/cli.js" } }, "sha512-fKt0yGx401ElQJNZGNJXaPFu7CMPyzvBwuiyOUaplHD9i+GlraRjBgyQdnXNlZ2p2qR1hZqejgXhO4aQWNWP+w=="],
 
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
