@@ -29,6 +29,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Uprights and boards',
@@ -60,7 +61,7 @@ export const options = {
   levels: { type: 'integer', minimum: 4, maximum: 6, default: 6, description: 'Rows on a 35 cm pitch' },
   centre: { type: 'string', enum: ['shelves', 'desk', 'television'], default: 'shelves', description: 'Use two bays together' },
   cupboards: { type: 'boolean', default: true, description: 'Doors on the two lowest rows except under a desk' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Uprights and boards' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Uprights and boards' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Painted fronts' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Pulls and brackets' },
 } as const

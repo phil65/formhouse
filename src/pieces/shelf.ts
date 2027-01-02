@@ -43,6 +43,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
   },
@@ -69,7 +70,7 @@ export const options = {
   back: { type: 'boolean', default: true, description: 'Closed behind' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.7, description: 'Use 0 for no books, 0.5 for half full or 1 for full rows' },
   plant: { type: 'boolean', default: false, description: 'Keep space for a pot on the bottom shelf, even without books' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of a few books' },
 } as const
 

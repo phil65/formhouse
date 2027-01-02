@@ -11,8 +11,8 @@ export const options = {
   head: { type: 'number', minimum: 0.6, maximum: 1.4, multipleOf: 0.05, default: 0.95, description: 'How high its headboard is' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square feet and posts' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Of the blanket' },
-  cover: { type: 'string', enum: ['fabric', 'knit', 'checked', 'floral', 'patchwork'], default: 'fabric', description: 'Of the blanket' },
+  soft: { type: 'string', means: 'color', format: 'color', default: '#e6dac4', description: 'Of the blanket' },
+  cover: { type: 'string', means: 'material', enum: ['fabric', 'knit', 'checked', 'floral', 'patchwork'], default: 'fabric', description: 'Of the blanket' },
   throw: { type: 'boolean', default: true, description: 'A second blanket over the foot' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of that one' },
 } as const

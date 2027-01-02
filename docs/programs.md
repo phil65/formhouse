@@ -34,7 +34,7 @@ Built, for pieces and rooms, and as far as they apply for styles:
 4. **What is filled in never gets into the written file.**
 5. **Without a seed it is the id**, or for what a program puts somewhere, the seed of that and the id there. So things differ, and stay as they are.
 6. All files run through `generatorOf` from [madmanscript](https://github.com/phil65/madmanscript). Options can be read
-   without making anything. Formhouse adds the `axis` check in `src/sandbox/options.ts`.
+   without making anything. Formhouse adds the `axis` and `means` checks in `src/sandbox/options.ts`.
 
 ## What a file says about itself
 

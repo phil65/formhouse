@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 1, maximum: 2.4, default: 1.55 },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c' },
 } as const

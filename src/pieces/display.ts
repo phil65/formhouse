@@ -29,6 +29,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Frame and boards',
@@ -54,7 +55,7 @@ export const options = {
   levels: { type: 'integer', minimum: 1, maximum: 5, default: 4, description: 'Number of shelves' },
   window: { type: 'boolean', default: false, description: 'Raise a single tray to sill height and make it narrow' },
   goods: { type: 'string', enum: ['bread', 'flowers', 'groceries', 'books', 'records', 'hardware', 'lamps'], default: 'groceries', description: 'Stock on the trays' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame and boards' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Frame and boards' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'One colour of the goods' },
 } as const
 

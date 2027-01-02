@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Net and brackets' },
-  paint: { type: 'string', format: 'color', default: '#206d83', description: 'Playing surface' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#206d83', description: 'Playing surface' },
   bats: { type: 'boolean', default: true, description: 'Two bats and a ball on the table' },
 } as const
 

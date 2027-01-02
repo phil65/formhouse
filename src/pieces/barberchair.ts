@@ -4,6 +4,7 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   fabric: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#6f8a80',
     description: 'Leather pads',
@@ -37,7 +38,7 @@ export const meta = {
 } as const
 
 export const options = {
-  fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Leather pads' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80', description: 'Leather pads' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Painted frame' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Piping' },
   headrest: { type: 'boolean', default: true, description: 'Raised neck cushion' },

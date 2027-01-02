@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Posts' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Posts' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Top rails and rungs' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Sockets and ropes' },
   bars: { type: 'integer', minimum: 5, maximum: 8, default: 6, description: 'Rungs between the ladders' },

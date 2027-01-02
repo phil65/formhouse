@@ -80,7 +80,7 @@ describe('the standard pieces', () => {
     const shared = new Map<string, Option>()
     for (const { name, options } of await standardPieces())
       for (const key of ['wood', 'fabric', 'soft', 'metal', 'accent', 'era', 'cloth']) {
-        const { description: _, ...option } = options.properties[key] ?? {}
+        const { description: _, means: __, ...option } = options.properties[key] ?? {}
         if (!Object.keys(option).length) continue
         const first = shared.get(key) ?? (option as Option)
         shared.set(key, first)

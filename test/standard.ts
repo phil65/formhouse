@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { patternOptions, propOptions, roomOptions, suiteOptions } from '../src/props/fill'
-import type { OptionsSchema } from '../src/sandbox/options'
+import { type OptionsSchema, usualEra } from '../src/sandbox/options'
 import { asModule, whole, written } from './styles'
 
 /** Options of pieces that are a matter of taste; the others say what a thing does, and the rooms know that. */
@@ -44,6 +44,7 @@ export async function standardFiles(folder: string): Promise<Record<string, stri
     if (kind === 'pieces')
       for (const [key, option] of Object.entries(schema.properties))
         if ('axis' in option && option.axis === key) delete option.axis
+        else if (option.means === 'era' && 'enum' in option && usualEra(key, option.enum)) delete option.means
     addTaste(taste, schema.properties, meta?.about)
     files[`${name}.ts`] = `${head}import type { Options } from '../sandbox/options.js'
 

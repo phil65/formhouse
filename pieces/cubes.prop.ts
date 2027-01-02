@@ -11,7 +11,7 @@ export const options = {
   rows: { type: 'integer', minimum: 1, maximum: 5, default: 4, description: 'Cells high before turning' },
   lying: { type: 'boolean', default: false, description: 'Turn the frame on its side and refit the inserts' },
   inserts: { type: 'string', enum: ['mixed', 'open', 'doors', 'drawers', 'baskets', 'below'], default: 'mixed', description: 'Fit every cell alike, mix them or fill only the bottom row' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame and drawer boxes' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Frame and drawer boxes' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Basket cloth and light fronts' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Selected inserts' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Finger pulls' },

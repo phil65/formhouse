@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   length: { type: 'number', minimum: 1, maximum: 1.6, default: 1.25, description: 'Length in metres including the horns' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Steam-bent runners and slats' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Steam-bent runners and slats' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Steel below the runners' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Paint on the outer slats and crossbars' },
 } as const

@@ -33,6 +33,7 @@ export const options: Options = {
   },
   fabric: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#6f8a80',
   },
@@ -65,7 +66,7 @@ export const options = {
   open: { type: 'boolean', default: true, description: 'The door is rolled up, a mat and a sleeping bag lie behind it' },
   porch: { type: 'boolean', default: true, description: 'A roof before the door' },
   ropes: { type: 'boolean', default: true },
-  fabric: { type: 'string', format: 'color', default: '#6f8a80' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of the front, the back and the door' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Of the poles' },
 } as const

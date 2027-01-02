@@ -4,6 +4,7 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Partition finish',
@@ -33,7 +34,7 @@ export const meta = {
 } as const
 
 export const options = {
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Partition finish' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Partition finish' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Curtain cloth' },
   open: { type: 'number', minimum: 0, maximum: 0.8, multipleOf: 0.1, default: 0.3, description: 'How far the curtain is drawn' },
 } as const

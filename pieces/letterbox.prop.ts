@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   height: { type: 'number', minimum: 1, maximum: 1.5, multipleOf: 0.05, default: 1.2 },
-  paint: { type: 'string', format: 'color', default: '#d8b13a' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#d8b13a' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
   letter: { type: 'boolean', default: true, description: 'A letter sticks out of the slot' },

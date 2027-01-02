@@ -11,6 +11,7 @@ export const options: Options = {
   },
   metal: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#3b3d40',
     description: 'Doors and frame',
@@ -38,7 +39,7 @@ export const meta = {
 
 export const options = {
   decks: { type: 'integer', minimum: 2, maximum: 4, default: 3, description: 'Number of baking chambers' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Doors and frame' },
+  metal: { type: 'string', means: 'color', format: 'color', default: '#3b3d40', description: 'Doors and frame' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Control knobs' },
   lit: { type: 'boolean', default: true, description: 'Firelight through the glass' },
 } as const

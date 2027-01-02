@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 0.9, maximum: 1.8, multipleOf: 0.1, default: 1.3, description: 'Length of steps' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Treads' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Treads' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Tin buckets' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'One colour of blooms' },
 } as const

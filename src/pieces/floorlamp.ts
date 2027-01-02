@@ -40,6 +40,7 @@ export const options: Options = {
   },
   soft: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#e6dac4',
     description: 'Of the shade',
@@ -62,7 +63,7 @@ export const options = {
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
   shadeShape: { type: 'string', enum: ['cone', 'drum', 'bell'], default: 'cone' },
-  soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Of the shade' },
+  soft: { type: 'string', means: 'color', format: 'color', default: '#e6dac4', description: 'Of the shade' },
 } as const
 
 export default function floorlamp(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {

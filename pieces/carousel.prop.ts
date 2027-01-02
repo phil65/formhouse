@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   horses: { type: 'integer', minimum: 6, maximum: 8, default: 8, description: 'Horses in the ring' },
-  paint: { type: 'string', format: 'color', default: '#ac3037', description: 'Stripes, drum and saddle cloths' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#ac3037', description: 'Stripes, drum and saddle cloths' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Boards of the platform' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Gilt trim and poles' },
 } as const

@@ -14,6 +14,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
   },
@@ -30,7 +31,7 @@ export const meta = {
 export const options = {
   trim: { type: 'string', format: 'color', default: '#e5ddc8' },
   felt: { type: 'string', format: 'color', default: '#454a45' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
 } as const
 
 export default function shed(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {

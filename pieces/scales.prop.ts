@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Enamel' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c', description: 'Enamel' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Dial surround' },
   fruit: { type: 'boolean', default: false, description: 'Apples in the pan' },
 } as const

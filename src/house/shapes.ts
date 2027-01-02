@@ -1,5 +1,5 @@
 /** The fields of everything in a house file and what may be in them, as a check with words and as a JSON Schema. */
-import { AXES } from '../sandbox/options.js'
+import { AXES, MEANINGS } from '../sandbox/options.js'
 import { boolean, integer, isRecord, type JsonSchema, number, test, type Test } from '../sandbox/values.js'
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
@@ -152,7 +152,11 @@ function isTooDeep(value: unknown): boolean {
 }
 const controlsSchema = {
   type: 'array',
-  items: { type: 'object', properties: { name: { type: 'string' }, axis: { enum: AXES } }, required: ['name'] },
+  items: {
+    type: 'object',
+    properties: { name: { type: 'string' }, axis: { enum: AXES }, means: { enum: MEANINGS } },
+    required: ['name'],
+  },
 }
 const isControls = (v: unknown) =>
   Array.isArray(v) &&

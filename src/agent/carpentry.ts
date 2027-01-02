@@ -13,7 +13,7 @@ import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
 import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
-import { axisFault } from '../sandbox/options.js'
+import { axisFault, meansFault, usualEra } from '../sandbox/options.js'
 import { arc, arcPoints, offset } from '../props/arc.js'
 import { cutAll, wholeText } from '../props/cut-all.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
@@ -240,6 +240,13 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
           const wrong = axisFault(fields.axis, made.kind === 'number', other?.name)
           if (wrong) throw fail(`param("${name}"): ${wrong}`)
           made.axis = fields.axis as Control['axis']
+        }
+        const means = fields.means === undefined && usualEra(name, made.options) ? 'era' : fields.means
+        if (means !== undefined) {
+          const other = draft.controls.find((c) => c.name !== name && c.means === means)
+          const wrong = meansFault(means, made.kind, other?.name)
+          if (wrong) throw fail(`param("${name}"): ${wrong}`)
+          made.means = means as Control['means']
         }
         const control = { ...made, initial: made.value, value: settled(made, draft.values[name]) }
         const all = made.kind === 'choice' ? textsOf((options as Bag).options as unknown[]) : []

@@ -9,7 +9,7 @@ import { STANDARD, isStandard } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { isStandardSuite, STANDARD_SUITE } from '../suites/index.js'
 import type { OptionsSchema } from '../sandbox/options.js'
-import { markAxes } from './controls.js'
+import { markPieceOptions } from './controls.js'
 import { ours } from '../sandbox/ours.js'
 
 export interface StandardPiece extends Meta {
@@ -31,7 +31,7 @@ export async function standardPiece(name: string): Promise<StandardPiece | undef
   const { meta, load } = STANDARD[name]!
   const { default: text, options } = await load()
   const schema = schemaOf(options)
-  markAxes(schema.properties)
+  markPieceOptions(schema.properties)
   return { name, ...meta, options: schema, text: ours(text) }
 }
 

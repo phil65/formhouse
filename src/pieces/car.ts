@@ -9,6 +9,7 @@ export const options: Options = {
   },
   paint: {
     type: 'string',
+    means: 'color',
     anyOf: [
       {
         enum: ['usual'],
@@ -44,7 +45,7 @@ export const meta = {
 
 export const options = {
   kind: { type: 'string', enum: ['sedan', 'hatchback', 'taxi', 'family', 'van', 'pickup', 'truck'], default: 'sedan' },
-  paint: { type: 'string', anyOf: [{ enum: ['usual'] }, { format: 'color' }], default: 'usual', description: 'Usual: a taxi is yellow, a van mostly white' },
+  paint: { type: 'string', means: 'color', anyOf: [{ enum: ['usual'] }, { format: 'color' }], default: 'usual', description: 'Usual: a taxi is yellow, a van mostly white' },
   trim: { type: 'string', format: 'color', default: '#26282a', description: 'Bumpers and wheel arches' },
   lit: { type: 'boolean', default: false, description: 'Its lamps are on' },
 } as const

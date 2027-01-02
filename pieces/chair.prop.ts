@@ -11,7 +11,7 @@ export const options = {
   height: { type: 'number', minimum: 0.75, maximum: 1.15, multipleOf: 0.05, default: 0.85, description: 'Of its back' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square legs' },
   back: { type: 'string', enum: ['slats', 'rails', 'panel'], default: 'slats', description: 'What is in its back' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   pad: { type: 'boolean', default: true, description: 'A cushion on the seat' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Of that cushion' },
   cloth: { type: 'string', enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'], default: 'fabric' },

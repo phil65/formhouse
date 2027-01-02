@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Deck and steps' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Legs and handrails' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Sides of the chute' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c', description: 'Sides of the chute' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Painted, steel or timber sides to the platform' },
 } as const
 

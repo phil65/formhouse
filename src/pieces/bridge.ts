@@ -34,6 +34,7 @@ export const options: Options = {
   },
   stuff: {
     type: 'string',
+    means: 'material',
     enum: ['wood', 'stone'],
     default: 'wood',
   },
@@ -67,7 +68,7 @@ export const options = {
   wide: { type: 'number', minimum: 1.5, maximum: 21, multipleOf: 0.1, default: 5 },
   high: { type: 'number', minimum: 1.2, maximum: 5, multipleOf: 0.01, default: 2.5, description: 'Its ends above the foot of its posts' },
   rise: { type: 'number', minimum: 0, maximum: 2.5, multipleOf: 0.01, default: 0.7, description: 'How much higher its middle is: an arch' },
-  stuff: { type: 'string', enum: ['wood', 'stone'], default: 'wood' },
+  stuff: { type: 'string', means: 'material', enum: ['wood', 'stone'], default: 'wood' },
   railing: { type: 'boolean', default: true, description: 'Or a wall of stone' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   stone: { type: 'string', format: 'color', default: '#b3a894' },

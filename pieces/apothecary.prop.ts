@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   columns: { type: 'integer', minimum: 3, maximum: 8, default: 5, description: 'Drawers across' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Drawer fronts' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Drawer fronts' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Cabinet frame' },
   bottles: { type: 'boolean', default: true, description: 'Bottles along the top' },
 } as const

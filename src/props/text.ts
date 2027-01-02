@@ -208,7 +208,10 @@ function fileOf(
 
 function optionOf({ name, control, own }: { name: string; control: Control; own: Control['value'] }) {
   const { kind, min = 0, max = 1, step, whole, options = [] } = control
-  const title = control.name === name ? {} : { title: control.name }
+  const title = {
+    ...(control.name !== name && { title: control.name }),
+    ...(control.means && { means: control.means }),
+  }
   if (kind === 'switch') return { type: 'boolean', default: own, ...title }
   if (kind === 'color') return { type: 'string', format: 'color', default: own, ...title }
   if (kind === 'choice') return { type: 'string', enum: [...new Set(options)], default: own, ...title }

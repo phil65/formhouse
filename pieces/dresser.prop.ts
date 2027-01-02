@@ -13,7 +13,7 @@ export const options = {
   columns: { type: 'integer', minimum: 1, maximum: 3, default: 2 },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square feet' },
   handles: { type: 'string', enum: ['knobs', 'bars', 'none'], default: 'knobs' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Of the handles' },
 } as const
 

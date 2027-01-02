@@ -32,11 +32,13 @@ export const options: Options = {
   },
   fabric: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#6f8a80',
   },
   cloth: {
     type: 'string',
+    means: 'material',
     enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'],
     default: 'fabric',
   },
@@ -67,8 +69,8 @@ export const options = {
   arms: { type: 'number', minimum: 0.08, maximum: 0.26, multipleOf: 0.02, default: 0.14, description: 'How wide each of them is' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Low arms, rolled arms or square arms, with matching feet' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Of its feet' },
-  fabric: { type: 'string', format: 'color', default: '#6f8a80' },
-  cloth: { type: 'string', enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'], default: 'fabric' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80' },
+  cloth: { type: 'string', means: 'material', enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'], default: 'fabric' },
   pillows: { type: 'integer', minimum: 0, maximum: 5, default: 3 },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of some pillows' },
 } as const

@@ -267,6 +267,7 @@ export {
 export { BuildError, thingsOfBuild } from './house/builds.js'
 export { type BuildFields, type BuildResult, type BuildWork, changesByHand, rebuild } from './props/rebuild.js'
 export { resizeObject } from './props/resize.js'
+export { restyleObject } from './props/restyle.js'
 export { editWithProps, type PropEditOptions } from './props/edit.js'
 export type { Furnished } from './house/rooms.js'
 export {

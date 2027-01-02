@@ -10,6 +10,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
   },
@@ -30,7 +31,7 @@ export const meta = {
 
 export const options = {
   height: { type: 'number', minimum: 1.25, maximum: 2.4, default: 2 },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
 } as const
 

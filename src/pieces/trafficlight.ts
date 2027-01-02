@@ -24,6 +24,7 @@ export const options: Options = {
   },
   case: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#d6a21e',
     description: 'Around the lamps',
@@ -48,7 +49,7 @@ export const options = {
   height: { type: 'number', minimum: 3, maximum: 7.43, multipleOf: 0.01, default: 6.03 },
   arm: { type: 'number', minimum: 0, maximum: 7, multipleOf: 0.1, default: 4.2, description: 'How far it goes out; 0: the lamps are on the pole' },
   lit: { type: 'string', enum: ['red', 'yellow', 'green', 'none'], default: 'red' },
-  case: { type: 'string', format: 'color', default: '#d6a21e', description: 'Around the lamps' },
+  case: { type: 'string', means: 'color', format: 'color', default: '#d6a21e', description: 'Around the lamps' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
 } as const
 

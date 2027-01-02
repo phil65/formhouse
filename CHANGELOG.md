@@ -4,11 +4,14 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
-- House materials can name a [pattern program](docs/programs.md#patterns) with options and a seed. Wood, gravel, tiles and wallpaper come along. The first three include relief.
+- Parts that an edit writes into a house are kept to a tenth of a millimetre, as those from files are. A large house gets up to 15 % smaller.
+- House materials can name a [pattern program](docs/programs.md#patterns) with options and a seed. Wood, gravel, tiles and wallpaper come along. The first three include relief. `freezeHouse` draws them into the house, and a picture of your own can have `relief` too.
 - New pieces: `wingchair`, `cornershower`, `baseunit` (kitchen cupboards with drawers), `letterbox` on a post, and a `hatchback` as a `kind` of `car`.
 - More options, with the defaults as before: shelves with any amount of books and a plant (`full`, `plant`), a lower shelf with magazines under the
   coffee table (`shelf`), painted `fronts` on the wardrobe, a medallion on the rug, an `oval` mirror, an `upright` plant, `notes` on the fridge,
   `hotplates`, a `round` washbowl, `bubbles` in the bath, a six-sided street lantern (`hexagonal`) and a `compact` swing.
+- Piece options and workshop controls can say which one sets the color, material or era with `means`. The gallery marks these controls.
+- `restyleObject` and the agent's `restyle` change one object using the options of the piece its look chose.
 
 ## [0.42.0] - 2027-01-02
 
