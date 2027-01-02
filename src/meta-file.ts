@@ -6,6 +6,7 @@ import { isRecord } from './house/shapes.js'
 import { type Level, metaIn, type StockItem } from './meta.js'
 
 const LEVELS: Readonly<Record<string, Level>> = {
+  '.pattern.ts': 'pattern',
   '.prop.ts': 'piece',
   '.suite.ts': 'suite',
   '.room.ts': 'room',

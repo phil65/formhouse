@@ -3,15 +3,29 @@ import { CATALOG } from '../src/house/catalog'
 import { canMirror, turnOf } from '../src/house/stairs'
 import type { Meta } from '../src/meta'
 import { controlsOf } from '../src/props/controls'
-import { standardPiece, standardRoom, standardSuite } from '../src/props/standard'
+import { standardPattern, standardPiece, standardRoom, standardSuite } from '../src/props/standard'
 import type { Option, Options } from '../src/sandbox/options'
 import { termsOf } from '../src/scenery/check'
 import { styleText } from '../src/scenery/grow'
 import { STOCK } from '../src/scenery/stock'
 import { DEEP, WIDE } from '../src/scenery/style'
 
-export const kinds = { piece: 'Pieces', suite: 'Suites', room: 'Rooms', style: 'Houses', older: 'Older types' }
-export const names = { piece: 'Piece', suite: 'Suite', room: 'Room', style: 'House', older: 'Older type' }
+export const kinds = {
+  piece: 'Pieces',
+  suite: 'Suites',
+  room: 'Rooms',
+  style: 'Houses',
+  pattern: 'Patterns',
+  older: 'Older types',
+}
+export const names = {
+  piece: 'Piece',
+  suite: 'Suite',
+  room: 'Room',
+  style: 'House',
+  pattern: 'Pattern',
+  older: 'Older type',
+}
 export type Kind = keyof typeof kinds
 export interface Item extends Meta {
   level: Kind
@@ -111,10 +125,10 @@ export async function exhibit(item: Item): Promise<Exhibit> {
     if (text?.includes('plot.slope')) space.slope = measure(0, [-3, 3])
     return { item, text, options, space }
   }
-  const load = { piece: standardPiece, room: standardRoom, suite: standardSuite }[level]
+  const load = { piece: standardPiece, room: standardRoom, suite: standardSuite, pattern: standardPattern }[level]
   const { text, options } = (await load(name))!
   const space: Record<string, Option> = {}
-  if (level !== 'piece') {
+  if (level === 'room' || level === 'suite') {
     space.roomWidth = measure(level === 'room' ? 6 : 5, [1.5, 12])
     space.roomDepth = measure(level === 'room' ? 5 : 4, [1.5, 12])
   }
@@ -125,7 +139,7 @@ export function fieldsOf({ options, space }: Exhibit, values: OptionValues) {
   const all = { ...space, ...options }
   return controlsOf(all, values).map((control) => {
     const option = all[control.name]!
-    const share = ['full', 'tidy', 'open', 'broad', 'mats'].includes(control.name)
+    const share = ['full', 'tidy', 'open', 'broad', 'mats', 'knots', 'scale'].includes(control.name)
     const unit =
       control.name === 'pitch' || control.name === 'turn'
         ? '°'

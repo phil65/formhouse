@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { type FileContent, type Files, pictureIn } from '../house/files.js'
 import { isModel } from '../house/model.js'
-import { isAddress } from '../house/pattern.js'
+import { isAddress, isPattern } from '../house/pattern.js'
 import type { ModelError } from '../house/problem.js'
 import type { House, Part, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
@@ -14,7 +14,16 @@ import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { extrudeLetters, type Lettering, paintLettering } from './lettering.js'
 import { disposeModel, loadModel, type ModelDecoders } from './models.js'
-import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
+import {
+  missingPicture,
+  onPainted,
+  paintRelief,
+  paintTextures,
+  RECIPES,
+  roomTexture,
+  setUpTexture,
+  skyTexture,
+} from './textures.js'
 import type { Field, Land, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
 
@@ -276,6 +285,7 @@ const photoColor = (surface: Surface, texture: THREE.Texture | undefined): THREE
 
 interface Photo {
   source: PhotoMaterial
+  normalMap?: THREE.DataTexture
   /** Where its picture comes from; missing when the file is. */
   image: string | undefined
   /** Missing when the picture could not be loaded. */
@@ -354,18 +364,24 @@ export class MaterialLibrary implements Materials {
     const wanted = house.materials ?? {}
     for (const name of new Set([...this.#photos.keys(), ...Object.keys(wanted)])) {
       const old = this.#photos.get(name)
-      const next = wanted[name]
+      const source = wanted[name]
+      const next: PhotoMaterial | undefined = source && !('from' in source) ? source : undefined
+      if (!old && !next) continue
       if (old && next && JSON.stringify(old.source) === JSON.stringify(next)) continue
       this.revision++
       const image = next && this.#imageOf(next.image)
       const sameImage = old && next && old.source.image === next.image && old.image === image
       if (!sameImage) old?.texture?.dispose()
+      old?.normalMap?.dispose()
       for (const one of old?.before ?? []) one.dispose()
       this.#photos.delete(name)
       if (next) {
         const texture = sameImage ? old.texture : this.#load(name, image)
         if (texture) setUpTexture(texture, next.size)
-        this.#photos.set(name, { source: structuredClone(next), image, texture })
+        const photo: Photo = { source: structuredClone(next), image, texture }
+        this.#photos.set(name, photo)
+        if (next.relief && isPattern(next.relief.image) && typeof document !== 'undefined')
+          this.#relief(name, photo, next.relief)
       }
       this.#forget(name)
     }
@@ -533,7 +549,14 @@ export class MaterialLibrary implements Materials {
         this.#ready.set(image, texture.image as HTMLImageElement)
     }
     const ready = this.#ready
-    const wanted = new Set(Object.values(house.materials).flatMap(({ image }) => this.#imageOf(image) ?? []))
+    const wanted = new Set<string>()
+    for (const source of Object.values(house.materials)) {
+      if ('from' in source) continue
+      const image = this.#imageOf(source.image)
+      if (image) wanted.add(image)
+      const { relief } = source
+      if (relief && isPattern(relief.image)) wanted.add(relief.image)
+    }
     const loading = [...wanted]
       .filter((image) => !ready.has(image))
       .map(async (image) => ready.set(image, await new THREE.ImageLoader().loadAsync(image)))
@@ -760,7 +783,8 @@ export class MaterialLibrary implements Materials {
     this.#letters.clear()
     this.#lettering.clear()
     onPainted.delete(this.#painted)
-    for (const { texture, before = [] } of this.#photos.values()) for (const one of [texture, ...before]) one?.dispose()
+    for (const { texture, normalMap, before = [] } of this.#photos.values())
+      for (const one of [texture, normalMap, ...before]) one?.dispose()
     this.#sky?.dispose()
     this.#sky = undefined
     this.#room?.dispose()
@@ -803,6 +827,7 @@ export class MaterialLibrary implements Materials {
       const material = new PictureMaterial({
         color: photoColor(surface, photo.texture),
         map: photo.texture ?? null,
+        normalMap: photo.normalMap ?? null,
         roughness: photo.source.roughness ?? 0.9,
       })
       material.cut = hasHoles(photo.texture)
@@ -869,6 +894,28 @@ export class MaterialLibrary implements Materials {
     if (material instanceof THREE.MeshStandardMaterial && material.envMap) {
       material.envMapIntensity = REFLECTION[this.#time] ?? 1
     }
+  }
+
+  #relief(name: string, photo: Photo, { image, depth }: NonNullable<PhotoMaterial['relief']>): void {
+    const texture = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1)
+    setUpTexture(texture, photo.source.size)
+    texture.needsUpdate = true
+    photo.normalMap = texture
+    const ready = this.#ready.get(image)
+    if (ready) {
+      paintRelief(ready, photo.source.size, depth, texture)
+      return
+    }
+    this.#pending++
+    void new THREE.ImageLoader()
+      .loadAsync(image)
+      .then((picture) => {
+        if (this.#photos.get(name) !== photo) return
+        paintRelief(picture, photo.source.size, depth, texture)
+        this.onLoad()
+      })
+      .catch(() => console.warn(`Relief of material "${name}" could not be drawn`))
+      .finally(() => this.#arrived())
   }
 
   #load(name: string, image: string | undefined): THREE.Texture | undefined {

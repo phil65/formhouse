@@ -114,7 +114,7 @@ test('a pattern travels in the file, a harmful one does not', () => {
   const tiled = (svg: string): House => ({ ...house, materials: { tiles2: { image: svg, size: [0.3, 0.3] } } })
   const fine = tiled(patternImage('<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="6" fill="#4a6fa5"/></svg>'))
   const parcel = unpackHouse(packHouse({ name: 'x', house: fine, original: fine }))
-  expect(svgOf(parcel.house.materials.tiles2!.image)).toContain('<circle')
+  expect(svgOf(parcel.house.materials.tiles2!.image!)).toContain('<circle')
   const code = encodeURIComponent('<svg viewBox="0 0 4 4" onload="x()"></svg>')
   const evil = tiled(`data:image/svg+xml;charset=utf-8,${code}`)
   expect(() => unpackHouse(packHouse({ name: 'x', house: evil, original: evil }))).toThrow('event')

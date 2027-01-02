@@ -130,7 +130,7 @@ export const asking = (of: FindProp | undefined, unknown: NamedProp[]): FindProp
       if (!found && from !== undefined) unknown.push({ from, options, seed, look, changes, floor, position, id })
       return found
     },
-    { room: of?.room },
+    { room: of?.room, pattern: of?.pattern },
   )
 
 const looksIn = ({ look, floors }: House) =>
