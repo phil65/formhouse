@@ -273,6 +273,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `display` | Trays of bread, books, flowers, groceries, records, hardware or lamps | `width`, `levels`, `window`, `goods`, `wood`, `accent` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
 | `dressform` | A linen dress form with a waist tape on an adjustable stand | `fabric`, `wood`, `accent` |
+| `firepit` | A garden fire in a spun bowl, a concrete table or a ring of fieldstones | `rim`, `diameter`, `rimColor`, `fuel`, `lit` |
 | `firewood` | A winter supply of split firewood between two stakes with an optional cap or roof | `columns`, `rows`, `cover`, `snow`, `wood` |
 | `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
@@ -284,6 +285,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |
 | `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `rimHeight` |
+| `hottub` | A round wooden hot tub with two hoops, optional steps and bubbling jets | `diameter`, `rimHeight`, `jets`, `steps`, `lined`, `wood`, `metal`, `water` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
@@ -304,6 +306,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
 | `parade` | Three neighbourhood shops under striped awnings, with flats over the shop windows | `trim`, `roof`, `brick` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
+| `pergola` | A timber pergola with braced posts, climbing flowers and festoon lights | `width`, `depth`, `eavesHeight`, `rafters`, `vines`, `lights`, `wood`, `accent` |
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |

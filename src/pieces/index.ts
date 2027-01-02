@@ -374,6 +374,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./dressform.js'),
   },
+  firepit: {
+    meta: {
+      about: 'A garden fire in a spun bowl, a concrete table or a ring of fieldstones',
+      roles: ['hearth'],
+      tags: ['garden', 'camp', 'cosy'],
+    },
+    load: () => import('./firepit.js'),
+  },
   firewood: {
     meta: {
       about: 'A winter supply of split firewood between two stakes with an optional cap or roof',
@@ -463,6 +471,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'suburb', 'metal'],
     },
     load: () => import('./hoop.js'),
+  },
+  hottub: {
+    meta: {
+      about: 'A round wooden hot tub with two hoops, optional steps and bubbling jets',
+      roles: ['bathtub'],
+      tags: ['garden', 'wood', 'nordic'],
+    },
+    load: () => import('./hottub.js'),
   },
   hydrant: {
     meta: {
@@ -627,6 +643,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['contemporary', 'metal'],
     },
     load: () => import('./pendant.js'),
+  },
+  pergola: {
+    meta: {
+      about: 'A timber pergola with braced posts, climbing flowers and festoon lights',
+      roles: ['shelter'],
+      tags: ['garden', 'wood', 'mediterranean'],
+    },
+    load: () => import('./pergola.js'),
   },
   picture: {
     meta: {
