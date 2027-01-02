@@ -1,7 +1,7 @@
 /** What takes land away from the roads and pavements, and what stops a ray towards a house. */
-import { counterClockwise, edges, type Half, subtractEach } from '../house/clipping.js'
-import { convexPieces } from '../house/convex.js'
-import { area, bounds } from '../house/plan.js'
+import { clipAll, counterClockwise, edges, type Half, subtractEach } from '../house/clipping.js'
+import { convexPieces, cross2 } from '../house/convex.js'
+import { area, bounds, convexHull2D } from '../house/plan.js'
 import type { P2, Rect } from '../house/schema.js'
 import { corners, onPlan } from './box.js'
 import { reach, towards } from './dice.js'
@@ -9,6 +9,7 @@ import { heightAt } from './ground.js'
 import { type Paved, outside, visitCells } from './paved.js'
 import { apart, groundOf } from './regions.js'
 import type { Grown, Region } from './schema.js'
+import { between } from './water/canals.js'
 import { QUAY } from './water/body.js'
 
 interface Cut {
@@ -18,14 +19,34 @@ interface Cut {
   piece?: Paved
   kind: 'house' | 'square' | 'both' | 'walk' | 'road' | 'laid'
   way?: string
+  leg?: number
+}
+
+/** The tangent fan on this road is part of the junction. It already cuts the pavement at the kerb. */
+export function localRoad(cut: Cut, way: string, leg?: number) {
+  return cut.way === way && (cut.leg === undefined || cut.leg === leg)
+}
+
+/** The two rays bounding a strip need not be parallel at a bend. Continue each
+ * point of an obstacle along its own ray to the outer edge of the walk. */
+function shadow(part: P2[], a: P2, b: P2, c: P2, d: P2, across: P2) {
+  // At a folded strip the rays cross before the outer edge. Use their mean direction there.
+  const folded = cross2(a, b, d) * cross2(a, b, c) <= 0 || cross2(c, d, a) * cross2(c, d, b) <= 0
+  const projected = part.map((p): P2 => {
+    if (folded) return [p[0] + across[0], p[1] + across[1]]
+    const left = cross2(a, b, p),
+      right = cross2(c, d, p)
+    return between(b, c, Math.min(1, Math.max(0, left / (left + right))))
+  })
+  return edges(convexHull2D([...part, ...projected]))
 }
 
 export class Cuts {
   readonly blocks: { a: P2; b: P2; square?: string }[] = []
   readonly #cells = new Map<number, Cut[]>()
 
-  add(outline: P2[], kind: Cut['kind'], way?: string, piece?: Paved) {
-    const cut = { outline, box: bounds(outline), planes: edges(outline), kind, way, piece }
+  add(outline: P2[], kind: Cut['kind'], way?: string, piece?: Paved, leg?: number) {
+    const cut = { outline, box: bounds(outline), planes: edges(outline), kind, way, piece, leg }
 
     visitCells(cut.box, (key) => {
       const there = this.#cells.get(key)
@@ -52,9 +73,46 @@ export class Cuts {
     return found
   }
 
-  free(outline: P2[], walk: boolean) {
+  /** Take away a blocker and everything behind it, including on the other triangle of a strip.
+   * For a very wide walk try the near blocks first. Stop once none of the far edge can be reached. */
+  shadows(a: P2, b: P2, c: P2, d: P2, way: string, leg: number) {
+    const across: P2 = [b[0] - a[0] + c[0] - d[0], b[1] - a[1] + c[1] - d[1]]
+    const length = reach(...across)
+    const strip = convexHull2D([a, b, c, d])
+    const result: Half[][] = []
+    const seen = new Set<Cut>()
+    const step = 32 / length
+    for (let t = Math.min(1, step); ; t = Math.min(1, t + step)) {
+      const end = between(a, b, t),
+        far = between(d, c, t)
+      for (const cut of this.near(bounds([a, end, far, d]))) {
+        if (
+          cut.kind === 'laid' ||
+          (cut.kind === 'road' && (cut.leg === undefined || (cut.way === way && cut.leg === leg))) ||
+          seen.has(cut)
+        )
+          continue
+        seen.add(cut)
+        if (outside(strip, cut.planes)) continue
+        const part = clipAll(strip, cut.planes)
+        if (part.length) result.push(shadow(part, a, b, c, d, across))
+      }
+      if (t === 1) break
+      if (result.length) {
+        let rest = [strip]
+        for (const planes of result) rest = subtractEach(rest, planes)
+        const beyond = ([x, y]: P2) => (x - end[0]) * across[0] + (y - end[1]) * across[1] > 1e-6
+        if (!rest.some((part) => part.some(beyond))) break
+      }
+    }
+    return result
+  }
+
+  free(outline: P2[], walk: boolean, shadows?: Half[][]) {
     let rest = [outline]
-    for (const cut of this.near(bounds(outline))) {
+    for (const planes of shadows ?? []) rest = subtractEach(rest, planes)
+    if (!rest.length) return []
+    for (const cut of this.near(bounds(shadows ? rest.flat() : outline))) {
       if (!walk && cut.kind === 'walk') continue
       if (outside(outline, cut.planes)) continue
       rest = subtractEach(rest, cut.planes)
@@ -64,14 +122,15 @@ export class Cuts {
   }
 
   /** Distances along the ray to a wall and to the first obstacle other than a house. */
-  distances(p: P2, dir: P2, way: string) {
-    const end: P2 = [p[0] + 16 * dir[0], p[1] + 16 * dir[1]]
+  distances(p: P2, dir: P2, way: string, leg?: number) {
+    const limit = 16
+    const end: P2 = [p[0] + limit * dir[0], p[1] + limit * dir[1]]
     let wall = Infinity,
       stop = Infinity
     for (const cut of this.near(bounds([p, end]))) {
-      if (cut.way === way || cut.kind === 'laid') continue
+      if (localRoad(cut, way, leg) || cut.kind === 'laid') continue
       let from = 0,
-        to = 16
+        to = limit
       for (const inside of cut.planes) {
         const a = inside(p),
           b = inside(end)
@@ -79,11 +138,11 @@ export class Cuts {
           to = -1
           break
         }
-        if (a < 0) from = Math.max(from, (16 * a) / (a - b))
-        if (b < 0) to = Math.min(to, (16 * a) / (a - b))
+        if (a < 0) from = Math.max(from, (limit * a) / (a - b))
+        if (b < 0) to = Math.min(to, (limit * a) / (a - b))
         if (to < from) break
       }
-      if (to < from) continue
+      if (to < from || (cut.way === way && from < 1e-6)) continue
       if (cut.kind === 'house') wall = Math.min(wall, from)
       else stop = Math.min(stop, from)
     }

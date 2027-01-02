@@ -209,3 +209,158 @@ test('an island closes past a return edge or a tiny edge at a rounded corner', (
     expect(paving.pieces.reduce((sum, piece) => sum + area(piece.outline), 0)).toBeCloseTo(16, 2)
   }
 })
+
+test('a hairpin retains both widths up to the turn and closes its outside', () => {
+  const g = place([
+    {
+      ...way,
+      line: [
+        [-20, 0],
+        [0, 0],
+        [-20, 12],
+      ],
+      walk: [0, 2],
+    },
+  ])
+  expect(at(g, -10, -1.8)?.is).toBe('road')
+  expect(at(g, -10, -3.9)?.is).toBe('walk')
+  expect(at(g, 1, 0)?.is).toBe('road')
+  expect(at(g, 3, -0.5)?.is).toBe('walk')
+  expect(at(g, -10, 3)).toBeUndefined()
+})
+
+function wall(w: number, e: number, y: number, depth = 2) {
+  const ring = rect(w, y, e, y + depth)
+  return {
+    id: String(w),
+    bounds: [w, y, e, y + depth] as [number, number, number, number],
+    height: 1,
+    pieces: [ring],
+    edges: ring.map((a, i) => [a, ring[(i + 1) % 4]!] as [P2, P2]),
+    area: (e - w) * depth,
+  }
+}
+
+test('a numeric walk ends at the near side of a house, a second road or a canal', () => {
+  const g = place(
+    [
+      { ...way, walk: 30 },
+      {
+        ...way,
+        id: 'cross',
+        line: [
+          [-8, 10],
+          [2, 10],
+        ],
+        wide: 2,
+        walk: 0,
+      },
+    ],
+    {
+      regions: [wall(-20, -10, 20), wall(3.1, 3.8, 11)],
+      water: {
+        bed: 'sand',
+        waters: [{ id: 'cut', kind: 'canal', surface: 'water', outline: rect(6, 7, 30, 11), level: 0 }],
+        bridges: [],
+        jetties: [],
+      },
+    },
+  )
+  for (const [x, y] of [
+    [-15, 24],
+    [-5, 12],
+    [3.5, 15],
+    [10, 15],
+  ] as P2[])
+    expect(at(g, x, y), String(x)).toBeUndefined()
+  expect(at(g, -15, 19.99)?.is).toBe('walk')
+  expect(at(g, -5, 8.99)?.is).toBe('walk')
+  expect(at(g, 0, -31.99)?.is).toBe('walk')
+})
+
+test('the opposite leg of a returning way stops both a ray and a wall between rays', () => {
+  const loop: Way = {
+    ...way,
+    line: [
+      [-20, 0],
+      [20, 0],
+      [20, 8],
+      [-20, 8],
+    ],
+    walk: ['fronts', 0],
+  }
+  for (const house of [wall(-20, 20, 14), wall(0.3, 1.3, 14)]) {
+    const g = place([loop], { regions: [house] })
+    expect(at(g, 0.7, 12)).toBeUndefined()
+    expect(at(g, 0.7, 8)?.is).toBe('road')
+  }
+})
+
+test('a recessed front between rays follows the same hill as the road', () => {
+  const g = place([{ ...way, walk: 'fronts' }], {
+    ground: { size: 50, count: 2, heights: [0, 4, 0, 0, 4, 0, 0, 4, 0] },
+    regions: [wall(0.4, 1.3, 12)],
+  })
+  expect(at(g, 1, 11)?.is).toBe('walk')
+  expect(standAt(g, [1, 11])).toBeCloseTo(standAt(g, [1, 0]) + 0.12, 6)
+})
+
+test('where a green crosses a front, only the visible stretch gets pavement', () => {
+  const outline: P2[] = [
+    [0.4, 9.5],
+    [1.9, 11],
+    [1.9, 11.15],
+    [0.4, 9.65],
+  ]
+  const g = place([{ ...way, walk: 'fronts' }], {
+    regions: [wall(0.4, 1.9, 10)],
+    layout: { ways: [], houses: 0, open: [{ id: 'bank', is: 'green', outline }] },
+  })
+  expect(at(g, 0.55, 9.85)).toBeUndefined()
+  expect(at(g, 1.65, 9.9)?.is).toBe('walk')
+})
+
+test('the rounded kerb at the foot of a front leaves the way to its door paved', () => {
+  const east: Way = {
+    ...way,
+    is: 'street',
+    line: [
+      [0, 0],
+      [20, 0],
+    ],
+    walk: ['fronts', 0],
+  }
+  const north: Way = {
+    ...east,
+    id: 'north',
+    line: [
+      [0, 0],
+      [0, 20],
+    ],
+    walk: 0,
+  }
+  const g = place([east, north], { regions: [wall(2.4, 5.6, 12)] })
+  expect(at(g, 3, 3)?.is).toBe('road')
+  expect(at(g, 3, 9)?.is).toBe('walk')
+})
+
+test('the ray behind a narrow house follows the turning normals of the road', () => {
+  const g = place(
+    [
+      {
+        ...way,
+        line: [
+          [-20, 0],
+          [0, 0],
+          [20, 20],
+        ],
+        walk: [25, 0],
+      },
+    ],
+    { regions: [wall(-11.12, -10.95, 5, 0.3)] },
+  )
+  const x = (y: number) => -10 - ((Math.SQRT2 - 1) * y) / 2
+  expect(at(g, x(4), 4)?.is).toBe('walk')
+  expect(at(g, x(24), 24)).toBeUndefined()
+  expect(at(g, x(24) + 0.7, 24)?.is).toBe('walk')
+})

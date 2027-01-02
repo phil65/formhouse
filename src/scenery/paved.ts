@@ -2,6 +2,7 @@
 import type { Half } from '../house/clipping.js'
 import { cross2 } from '../house/convex.js'
 import type { P2, Rect, Surface } from '../house/schema.js'
+import { reach } from './dice.js'
 import type { Grown, Way } from './schema.js'
 
 export interface Paved {
@@ -30,6 +31,8 @@ export interface Paving {
   edges: { a: P2; b: P2; left: P2; right?: P2; square?: true }[]
   cells: Record<number, number[]>
 }
+
+export const stationCount = (a: P2, b: P2) => Math.ceil(reach(b[0] - a[0], b[1] - a[1]) / 2.5)
 
 export const isRoad = ({ paths }: Pick<Grown, 'paths'>, way: Way) =>
   way.is !== 'footpath' && way.is !== 'stairs' && !paths?.includes(way.id)
