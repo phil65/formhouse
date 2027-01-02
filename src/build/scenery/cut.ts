@@ -19,7 +19,7 @@ interface Cut {
 // Leave 0.05 mm so the higher side never pokes through the lower one.
 const allowance = 0.00005
 
-function indexOf(regions: Region[], paving?: Grown['paving']) {
+function indexOf(regions: Pick<Region, 'pieces'>[], paving?: Grown['paving']) {
   const tiles = regions.flatMap((r) => r.pieces.map((poly) => ({ box: bounds(poly), planes: edges(poly) })))
   for (const { outline } of paving?.pieces ?? []) {
     const [w, s, e, n] = bounds(outline)
@@ -141,7 +141,11 @@ function* cutGeometry(geometry: THREE.BufferGeometry, cuts: Nearby): Steps {
   geometry.setIndex(indices)
 }
 
-export function* cutSurfaces(regions: Region[], surfaces: THREE.BufferGeometry[], paving?: Grown['paving']): Steps {
+export function* cutSurfaces(
+  regions: Pick<Region, 'pieces'>[],
+  surfaces: THREE.BufferGeometry[],
+  paving?: Grown['paving'],
+): Steps {
   const cuts = indexOf(regions, paving)
   for (const geometry of surfaces) yield* cutGeometry(geometry, cuts)
 }

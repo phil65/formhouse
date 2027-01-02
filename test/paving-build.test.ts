@@ -178,3 +178,91 @@ test('groves and garden borders stay off a wide walk', async () => {
   for (const garden of outside!.gardens)
     for (const p of garden.border?.lines.flat() ?? []) expect(pavingAt(paving, p)).toBeUndefined()
 })
+
+test('a crossing footpath stops at the pavement on flat and graded ground', () => {
+  for (const levels of [undefined, [0, 0]]) {
+    const g = place()
+    g.ways = [
+      {
+        ...road,
+        line: [
+          [-25, 0],
+          [25, 0],
+        ],
+        walk: 2,
+        levels,
+      },
+      {
+        ...road,
+        id: 'path',
+        line: [
+          [0, -25],
+          [0, 25],
+        ],
+        wide: 2,
+        walk: undefined,
+        is: 'footpath',
+        surface: 'sand',
+        levels,
+      },
+    ]
+    g.ground.heights.fill(0)
+    g.paving = pavingOf(g)
+    const land = atOnce(landSteps(g, lib))
+    for (const p of [
+      [0.25, 1],
+      [0.25, 3],
+    ] as P2[]) {
+      const hits = down(p).intersectObjects(land)
+      expect(hits.length).toBeGreaterThan(0)
+      expect(hits.every((hit) => hit.object.name === 'paving')).toBe(true)
+    }
+    expect(
+      down([0.25, 8])
+        .intersectObjects(land)
+        .some((h) => h.object.name !== 'paving'),
+    ).toBe(true)
+  }
+})
+
+test('two footpath surfaces meeting beside a road leave a single top face', () => {
+  const g = place()
+  g.ground.heights.fill(0)
+  const path: Way = {
+    ...road,
+    is: 'footpath',
+    wide: 2,
+    walk: undefined,
+    levels: undefined,
+    surface: 'concrete',
+    line: [
+      [-10, 12],
+      [10, 12],
+    ],
+  }
+  g.ways = [
+    path,
+    {
+      ...path,
+      id: 'other',
+      surface: 'asphalt',
+      line: [
+        [0, 5],
+        [0, 18],
+      ],
+    },
+  ]
+  g.paving = pavingOf(g)
+  const land = atOnce(landSteps(g, lib))
+  for (const p of [
+    [0.31, 12.22],
+    [-6.25, 12.22],
+    [0.31, 16.4],
+  ] as P2[]) {
+    expect(
+      down(p)
+        .intersectObjects(land)
+        .filter((hit) => hit.point.y > 0.05),
+    ).toHaveLength(1)
+  }
+})

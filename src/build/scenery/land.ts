@@ -434,7 +434,31 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     yield
   }
   meshes.push(...raised.meshes())
-  for (const [material, { points, uvs, gaps }] of ways) meshes.push(skin(points, ACROSS.length, uvs, material, gaps))
+  // At a meeting of two path surfaces, keep the first one. Leave out its sloping margins.
+  const earlier: P2[][] = []
+  for (const [material, { points, uvs, gaps }] of ways) {
+    const row = ACROSS.length
+    const path = skin(points, row, uvs, material, gaps)
+    meshes.push(path)
+    if (!grown.paving || ways.size === 1) continue
+    if (earlier.length) yield* cutSurfaces([{ pieces: earlier }], [path.geometry])
+    const at = (i: number): P2 => [points[i]![0], points[i]![1]]
+    for (let i = row; i < points.length; i += row) {
+      if (gaps.includes(i)) continue
+      const a = at(i - row + 1),
+        b = at(i - 2),
+        c = at(i + row - 2),
+        d = at(i + 1)
+      earlier.push([a, b, d], [b, c, d])
+    }
+  }
+  // A crossing path ends at the paving. Otherwise its strip and the road have the same height.
+  if (grown.paving && meshes.length > groundCount)
+    yield* cutSurfaces(
+      [],
+      meshes.slice(groundCount).map((m) => m.geometry),
+      grown.paving,
+    )
   const flat = [
     ...(grown.layout ? [] : [squareOf(grown, lib)]),
     ...(yield* pavementsOf(grown, lib)),

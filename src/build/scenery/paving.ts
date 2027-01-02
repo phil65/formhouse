@@ -6,6 +6,7 @@ import type { P2 } from '../../house/schema.js'
 import { cutsOf } from '../../scenery/ground.js'
 import { levelOf, nearby, type Paving } from '../../scenery/paved.js'
 import type { Ground } from '../../scenery/schema.js'
+import { SQUARE } from '../../scenery/stand.js'
 import { between } from '../../scenery/water/canals.js'
 import { Builder } from '../geometry.js'
 import type { Materials } from '../types.js'
@@ -36,7 +37,7 @@ function masonry(builder: Builder, paving: Paving, ground: Ground, mesh: THREE.M
     const at = grid.findIndex((v) => v > value)
     return at < 0 ? last - 1 : Math.max(0, at - 1)
   }
-  for (const { a, b, left, right } of paving.edges) {
+  for (const { a, b, left, right, square } of paving.edges) {
     if (right) {
       join(builder, stone, a, b, left, right)
       continue
@@ -61,7 +62,7 @@ function masonry(builder: Builder, paving: Paving, ground: Ground, mesh: THREE.M
         const fraction = (i: number, v: number) => Math.max(0, Math.min(1, (v - grid[i]!) / (grid[i + 1]! - grid[i]!)))
         return [fraction(x, p[0]), fraction(y, p[1])] as P2
       }
-      const z = (u: number, v: number) => position.getY((y + v) * grid.length + x + u)
+      const z = (u: number, v: number) => position.getY((y + v) * grid.length + x + u) + (square ? SQUARE : 0)
       const note = (t: number) => {
         const [u, v] = share(t)
         const height =
