@@ -50,10 +50,18 @@ const combined = cropGeoScene(mergeGeoScenes(osm, lod2), { radius: 170 })
 const { scenery, houses } = buildGeoScenery(combined)
 ```
 
-Each of these is a step from a `GeoScene` to a `GeoScene` between reading and building, and a host puts its own in the
-same place. The last one is built in: `guessRoofs` makes roofs flat that no source names and that probably are (one
-storey, garages, wide commercial buildings, all over 18 m wide, or every one where the named roofs of the place are mostly flat). A host that
-knows the place says so: `buildGeoScenery(scene, { usualRoof: 'flat' })`. Guessed roofs have `guessed: true`.
+Between reading and building, a host can add steps of its own from a `GeoScene` to a `GeoScene`.
+`buildGeoScenery` and `importSingleHouse` both run the following steps before building.
+
+`guessStoreys` fills in `floors` for ordinary houses where no source gives a height, eaves, storeys or building parts.
+It takes the median of at least five measured street houses, or leaves the count open. A host can supply the count
+with `{ usualStoreys: 4 }`. It applies to street houses and houses with a mapped address. Other courtyard buildings
+get at most two storeys, one for footprints under 60 m². Without mapped streets, all ordinary houses count as street
+houses. Guesses carry `floorsGuessed: true` and give way to measurements in `mergeGeoScenes`.
+
+`guessRoofs` makes roofs flat that no source names and that probably are (one storey, garages, wide commercial buildings,
+all over 18 m wide, or every one where the named roofs of the place are mostly flat). A host that knows the place can
+pass `{ usualRoof: 'flat' }`. Guessed roofs have `guessed: true`.
 
 ### 3. Single-house picker ("Import my house")
 
