@@ -98,7 +98,7 @@ export default function sputnik(where: Where, _: Dice, set: OptionsOf<typeof opt
           }),
           part('globe ' + i, {
             shape: 'sphere', size: [globe, globe, globe], at: [radius * x, radius * y, hub + radius * z - globe / 2],
-            surface: set.light, glow: true,
+            surface: set.light, glow: 1.3,
           }),
         ]
       }),

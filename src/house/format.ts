@@ -724,8 +724,8 @@ export interface Part {
    * was put on another one by its file has its stated mass in its parts.
    */
   mass?: number
-  /** Shines (lamps, candles). */
-  glow?: boolean
+  /** Shines (lamps, candles). A number also lights what is around it in the dark: 0.4 a candle, 1 a lamp, 1.5 a fire. */
+  glow?: boolean | number
   /** Things can stand on it, or somebody can sit there: a board, a seat, a table top. */
   rest?: boolean
   /** It is part of a door, a drawer or a lid. Not with \`mirror\`: write both doors. */

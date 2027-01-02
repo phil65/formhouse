@@ -113,7 +113,7 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
       for (let i = 1; i < path.length; i += 2) {
         const [u, v, z] = path[i]!
         parts.push(part('socket ' + s + ' ' + i, { shape: 'cylinder', size: [0.036, 0.036, 0.055], at: [u, v, z - 0.05], surface: '#292828' }),
-          part('bulb ' + s + ' ' + i, { shape: 'sphere', size: [0.083, 0.083, 0.095], at: [u, v, z - 0.14], glow: true, surface: '#ffcf79' }))
+          part('bulb ' + s + ' ' + i, { shape: 'sphere', size: [0.083, 0.083, 0.095], at: [u, v, z - 0.14], glow: 0.9, surface: '#ffcf79' }))
       }
     }
     if (vines === 'none') continue

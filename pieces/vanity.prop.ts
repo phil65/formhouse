@@ -49,7 +49,7 @@ export default function vanity(_: Where, _dice: Dice, set: OptionsOf<typeof opti
       lights && [
         part('stem', { shape: 'cylinder', size: [0.018,0.018,0.422], at: [x,0.12,0.765], mirror: 'x', surface: metal }),
         part('socket', { shape: 'cylinder', size: [0.047,0.047,0.035], at: [x,0.12,1.187], mirror: 'x', surface: metal }),
-        part('light', { shape: 'sphere', size: [0.12,0.12,0.12], at: [x,0.12,1.216], mirror: 'x', glow: true, surface: '#fff0bd' }),
+        part('light', { shape: 'sphere', size: [0.12,0.12,0.12], at: [x,0.12,1.216], mirror: 'x', glow: 0.4, surface: '#fff0bd' }),
       ],
       [set.accent,'#749e98'].map((color,i) => group('perfume ' + i, { at: [x-i*0.085,-0.075+i*0.04,0.765], parts: [
         part('bottle', { shape: 'box', size: [0.069,0.046,0.07+i*0.036], round: 0.012, surface: color }),

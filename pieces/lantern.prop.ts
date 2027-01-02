@@ -64,7 +64,7 @@ export default function lantern(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       part('wick', { shape: 'cylinder', size: [0.004, 0.004, 0.022 * h], at: [0, 0, wick - 0.006 * h], surface: '#35291c' }),
       part('flame', {
         shape: 'turned', size: [0.051 * h, 0.051 * h, 0.09 * h], at: [0, 0, wick + 0.009 * h],
-        profile: [[0.35, 0], [0.91, 0.16], [1, 0.33], [0.83, 0.52], [0, 1]], glow: true, surface: set.light,
+        profile: [[0.35, 0], [0.91, 0.16], [1, 0.33], [0.83, 0.52], [0, 1]], glow: 0.4, surface: set.light,
       }),
     ],
   }

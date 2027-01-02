@@ -38,7 +38,7 @@ export default function tablelamp(_: Where, _dice: Dice, set: OptionsOf<typeof o
     parts: [
       part('foot', { shape: 'turned', size: [wide, wide, foot], profile: SHAPES[set.base], surface }),
       part('neck', { shape: 'cylinder', size: [0.018, 0.018, height * 0.2], at: [0, 0, foot - 0.01], surface: `metal:${set.metal}` }),
-      part('bulb', { shape: 'sphere', size: [height * 0.13, height * 0.13, height * 0.13], at: [0, 0, height * 0.66], glow: true, surface: '#ffe2ad' }),
+      part('bulb', { shape: 'sphere', size: [height * 0.13, height * 0.13, height * 0.13], at: [0, 0, height * 0.66], glow: 0.7, surface: '#ffe2ad' }),
       part('shade', {
         shape: 'body', at: [0, 0, height - high], sections, sharp: true, hollow: 0.003,
         surface: `fabric:${set.soft}`,

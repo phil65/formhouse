@@ -18,6 +18,12 @@ export function flame(k: Kit, color: string, at: V3, height: number, power = k.p
   k.lathe(shine(color, power * 1.1), drop(height * 0.24, height), at, { sides: 8 })
 }
 
+/** The same profile as a smooth curve through its points. */
+const rounded = (profile: [number, number][], steps: number): [number, number][] =>
+  new THREE.SplineCurve(profile.map(([x, y]) => new THREE.Vector2(x, y)))
+    .getPoints(steps)
+    .map(({ x, y }) => [Math.max(x, 0), y])
+
 /** Stairs around a corner, back beside themselves or around a pole. */
 function turning(k: Kit): void {
   const { h, surface } = k
@@ -304,7 +310,7 @@ export const HOME: Record<string, Builder> = {
       [r * 0.14, low + tall],
       [0, low + tall],
     ]
-    k.lathe(surface, bell, [0, 0, 0], { sides: 28 })
+    k.lathe(surface, rounded(bell, 24), [0, 0, 0], { sides: 48 })
     k.ball(shine(accent, k.power * 1.1), r * 0.34, [0, low + r * 0.36, 0])
     k.lathe(
       shine(accent, k.power * 0.9),
@@ -313,7 +319,7 @@ export const HOME: Record<string, Builder> = {
         [r * 0.95, low + 0.03],
       ],
       [0, 0, 0],
-      { sides: 24 },
+      { sides: 48 },
     )
     k.light(accent, [0, low - 0.1, 0], 1.3, 5)
   },

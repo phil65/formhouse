@@ -107,7 +107,7 @@ export default function pendant(where: Where, _dice: Dice, set: OptionsOf<typeof
             sections: set.shade === 'dome' ? [[0, 0.06, 0.06], [0.04, 0.233, 0.233], [0.115, 0.33, 0.33], [0.19, 0.36, 0.36]]
               : [[0, 0.064, 0.064], [0.19, 0.36, 0.36]],
           }),
-          part('bulb ' + i, { shape: 'sphere', size: [0.103, 0.103, 0.15], at: [x, 0, 0.006], surface: lit ? '#ffe4ad' : '#f8f2e7', glow: lit }),
+          part('bulb ' + i, { shape: 'sphere', size: [0.103, 0.103, 0.15], at: [x, 0, 0.006], surface: lit ? '#ffe4ad' : '#f8f2e7', glow: lit && 1.3 }),
         ]
       }),
     ],

@@ -96,7 +96,7 @@ export default function chandelier(where: Where, _: Dice, set: OptionsOf<typeof 
       part(name + 'sleeve', { shape: 'cylinder', size: [0.029, 0.029, 0.105], at: [radius, 0, z + 0.044], surface: set.soft, repeat }),
       part(name + 'flame', {
         shape: 'turned', size: [0.034, 0.034, 0.067], at: [radius, 0, z + 0.149], repeat,
-        profile: [[0.36, 0], [0.88, 0.12], [1, 0.32], [0.82, 0.55], [0, 1]], glow: true, surface: set.light,
+        profile: [[0.36, 0], [0.88, 0.12], [1, 0.32], [0.82, 0.55], [0, 1]], glow: 1.4, surface: set.light,
       }),
       set.crystals && [
         part(name + 'pin', { shape: 'cylinder', size: [0.006, 0.006, 0.023], at: [radius * 0.53, 0, low - 0.023], surface: metal, repeat }),
