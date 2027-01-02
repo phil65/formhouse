@@ -6,7 +6,7 @@ import type { P2, Rect } from '../house/schema.js'
 import { corners, onPlan } from './box.js'
 import { reach, towards } from './dice.js'
 import { heightAt } from './ground.js'
-import { type Paved, visitCells } from './paved.js'
+import { type Paved, outside, visitCells } from './paved.js'
 import { apart, groundOf } from './regions.js'
 import type { Grown, Region } from './schema.js'
 import { QUAY } from './water/body.js'
@@ -56,6 +56,7 @@ export class Cuts {
     let rest = [outline]
     for (const cut of this.near(bounds(outline))) {
       if (!walk && cut.kind === 'walk') continue
+      if (outside(outline, cut.planes)) continue
       rest = subtractEach(rest, cut.planes)
       if (!rest.length) break
     }

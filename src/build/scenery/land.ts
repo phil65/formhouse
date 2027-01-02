@@ -404,13 +404,6 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const { regions } = grown
   if (regions) grown = { ...grown, regions: undefined }
   const meshes = yield* groundOf(grown, lib)
-  const groundCount = grown.paving ? meshes.length : 0
-  if (grown.paving)
-    yield* cutSurfaces(
-      regions ?? [],
-      meshes.map((m) => m.geometry),
-      grown.paving,
-    )
   const raised = new Builder()
   const ways = new Map<THREE.Material, Rows>()
   for (const way of grown.ways) {
@@ -453,10 +446,10 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     }
   }
   // A crossing path ends at the paving. Otherwise its strip and the road have the same height.
-  if (grown.paving && meshes.length > groundCount)
+  if (grown.paving)
     yield* cutSurfaces(
-      [],
-      meshes.slice(groundCount).map((m) => m.geometry),
+      regions ?? [],
+      meshes.map((m) => m.geometry),
       grown.paving,
     )
   const flat = [
@@ -469,7 +462,7 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   if (regions) {
     yield* cutSurfaces(
       regions,
-      [...meshes.slice(groundCount), ...flat].map((m) => m.geometry),
+      (grown.paving ? flat : [...meshes, ...flat]).map((m) => m.geometry),
     )
     flat.push(...foundations(regions, grown, lib, SUNK))
   }

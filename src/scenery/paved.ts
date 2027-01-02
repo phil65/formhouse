@@ -1,4 +1,5 @@
 /** The streets underfoot, including the index so a copy can be walked on straight away. */
+import type { Half } from '../house/clipping.js'
 import { cross2 } from '../house/convex.js'
 import type { P2, Rect, Surface } from '../house/schema.js'
 import type { Grown, Way } from './schema.js'
@@ -50,6 +51,12 @@ export function pavingAt(paving: Paving | undefined, p: P2): Paved | undefined {
     const piece = paving.pieces[i]!
     if (piece.outline.every((a, k, all) => cross2(a, all[(k + 1) % all.length]!, p) >= -1e-8)) return piece
   }
+}
+
+/** Most neighbours touch at most along an edge. Reject them before clipping the polygon into pieces. */
+export function outside(outline: P2[], planes: Half[]) {
+  for (const inside of planes) if (outline.every((p) => inside(p) <= 0)) return true
+  return false
 }
 
 /** Only the pieces in cells touched by the rectangle. */

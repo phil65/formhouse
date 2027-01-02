@@ -266,3 +266,31 @@ test('two footpath surfaces meeting beside a road leave a single top face', () =
     ).toHaveLength(1)
   }
 })
+
+test('the edge at a square has only the face between the two heights', () => {
+  for (const kerb of [0.04, 0.12]) {
+    const g = place()
+    g.ground.heights.fill(0)
+    g.ways = [
+      {
+        ...road,
+        line: [
+          [-25, 0],
+          [25, 0],
+        ],
+        levels: undefined,
+        walk: 3,
+        kerb,
+      },
+    ]
+    g.layout!.open = [{ id: 'market', is: 'square', outline: rect(-7, 4, 7, 14) }]
+    g.paving = pavingOf(g)
+    expect(g.paving.kerbs.some((edge) => edge.a[1] > 2.01)).toBe(false)
+    const streets = atOnce(landSteps(g, lib)).filter((m) => m.name === 'paving')
+    const face = (z: number) =>
+      new THREE.Raycaster(new THREE.Vector3(0.41, z, -6), new THREE.Vector3(0, 0, 1), 0, 2.1).intersectObjects(streets)
+    expect(face(0.09)).toHaveLength(0)
+    expect(face(0.13)).toHaveLength(kerb === 0.04 ? 0 : 1)
+    expect(down([0.41, 3.95]).intersectObjects(streets)[0]!.point.y).toBeCloseTo(0.06 + kerb, 5)
+  }
+})

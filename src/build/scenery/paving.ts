@@ -4,7 +4,7 @@ import { clipAll, edges } from '../../house/clipping.js'
 import { bounds } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
 import { cutsOf } from '../../scenery/ground.js'
-import { levelOf, nearby, type Paving } from '../../scenery/paved.js'
+import { levelOf, nearby, outside, type Paving } from '../../scenery/paved.js'
 import type { Ground } from '../../scenery/schema.js'
 import { SQUARE } from '../../scenery/stand.js'
 import { between } from '../../scenery/water/canals.js'
@@ -106,7 +106,7 @@ export function streetMeshes(paving: Paving, ground: Ground, mesh: THREE.Mesh, l
     const cap = [a, b, inside(b), inside(a)]
     const cut = edges(cap)
     for (const piece of nearby(paving, bounds(cap))) {
-      if (piece.is !== 'walk') continue
+      if (piece.is !== 'walk' || outside(piece.outline, cut)) continue
       const top = clipAll(piece.outline, cut)
       if (top.length) builder.level(top, (p) => levelOf(piece, p) + 0.003, stone)
     }
