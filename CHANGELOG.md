@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Kitchens with `fitted: true` can turn one or both corners, leave windows clear above a worktop or add a matching island with space to walk around it.
 - `kitchenrun` fits either or both returns, a matching island, a window and tall appliances. Choose the fronts and worktop and where to cook and wash. The old corner now has sliding blind cupboards and mitred tops. Straight runs and islands keep their previous parts. Piece files can declare up to 18 options.
 
 ## [0.43.0] - 2027-01-02

@@ -1,5 +1,6 @@
 /** Furnishes a room or places a furniture suite using one shared placement engine. */
 import { chance, type OptionValues, schemaOf, valuesOf } from 'madmanscript/options'
+import type { Column } from '../house/filled.js'
 import { objectSize } from '../house/catalog.js'
 import { entries, find, unknownId } from '../house/find.js'
 import { BY_ITSELF, overlaid, readLook, rolled, type Rolled, withKind } from '../house/look.js'
@@ -454,9 +455,10 @@ function judgeOf(
     // Defense-in-depth: only objects on this floor (and stairs) participate in room collision/way checks.
     const onFloor = others.filter((one) => one.floor === floor.id || isStairs(one.type))
     const furniture = leavesFurniture(house, onFloor)
-    return (object) => isFine(onFloor, object) && ways.leaves(onFloor, object, access) && furniture(object)
+    return (object, parts) =>
+      isFine(onFloor, object, parts) && ways.leaves(onFloor, object, access) && furniture(object)
   }
-  function isFine(others: readonly HouseObject[], object: HouseObject): boolean {
+  function isFine(others: readonly HouseObject[], object: HouseObject, parts?: Column[]): boolean {
     const there = { objects: others as HouseObject[] }
     const shape = footprint(object, -0.03)
     if (!shape.every((p) => pointInPolygon(p, outline))) return false
@@ -470,7 +472,17 @@ function judgeOf(
     for (const { face, from, to, sill, top } of windows) {
       if (low >= top || high <= sill + 0.05) continue
       const range = before(shape, face, BEFORE_WINDOW)
-      if (range && Math.min(range[1], to) - Math.max(range[0], from) > COVERED * (to - from)) return false
+      const covers = (range: P2 | undefined) =>
+        range && Math.min(range[1], to) - Math.max(range[0], from) > COVERED * (to - from)
+      if (!covers(range)) continue
+      // Only count what reaches the glass. A worktop may run under a whole bank of windows.
+      if (
+        !parts ||
+        parts.some(
+          (part) => part.low < top && part.high > sill + 0.05 && covers(before(part.outline, face, BEFORE_WINDOW)),
+        )
+      )
+        return false
     }
     return true
   }

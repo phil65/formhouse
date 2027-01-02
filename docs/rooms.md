@@ -131,6 +131,9 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `turn: 5` | degrees more in the end |
 | a list `[{ … }, { … }]` | the first one where it stands well |
 
+When a room fixes a floor-standing piece against a wall with `against` and `along` and asks for no extra `clear` space,
+the checks can use the individual parts to see what really covers a window.
+
 **A group** needs no word of its own: `clear` keeps the space, and the others go by the first with `around`, `next_to` and `beneath`.
 
 **`suite(name, { place?, options?, seed?, prefix?, suffix?, extra? })`** places a furniture suite (`seating`, `dining`, `sleeping`, `desk`, `reading`, or a custom `*.suite.ts` file) inside a room program using the same placement engine, enforcing `within` on every piece, propagating `seed`, and dropping optional items in the suite's `drop` order when space is tight.
@@ -181,8 +184,14 @@ Between a single piece and a whole room stand **suites** (`suites/*.suite.ts`, t
 
 - `full` is how much else there is, `tidy` how straight it stands (not in a bath), `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
   walls (`none`: as they are).
-- With `fitted: true` a kitchen first tries a [fitted run](props.md#fitted-furniture) on a clear wall of at least 2.2 m.
-  With `bunk: true` a children’s room at least 2.3 m high gets a loft bed for one, a bunk for two and a separate bed for a third child.
+- With `fitted: true` a kitchen fits a [run of units](props.md#fitted-kitchens) to the walls of its largest zone.
+  It tries an island with at least a metre to walk on each side in an empty room large enough.
+  The island takes the place of the table and extras there. In a narrow room up to 3.2 m across, the run can
+  turn both corners. Otherwise it tries a single return on either side. Each stops before the next opening.
+  Windows with sills at least 90 cm above the floor can have a worktop beneath them. The wall cupboards leave
+  one gap across those windows and the sink favours that spot. If these arrangements do not fit, the kitchen
+  still tries a straight run on a clear wall of at least 2.2 m, then separate units.
+- With `bunk: true` a children’s room at least 2.3 m high gets a loft bed for one, a bunk for two and a separate bed for a third child.
 - From 50 m², cafés and taverns use `roomAreas` for service, seating by the walls and shared tables in the middle. Choose `east-west` or `north-south` for `rows` to set the direction of the middle tables. In an office the desks favour side light from the walls with most windows.
 - A shop sells groceries by default. A baker keeps racks behind the counter and cakes under glass. A florist sets buckets on steps. A bookshop has a reading corner and a record shop a listening station. Hardware goes with tool boards and lamps hang over tables of smaller lights.
 - Behind the shop, give a separate room `"from": "backroom"`. It holds stock by default. Use `"options": { "serves": "bakehouse" }` behind a bakery, or `"options": { "serves": "galley" }` behind a café. Put the shop door first and the yard door second for the pass and the delivery trolley. See [measured sizes](levels.md#how-much-room-a-use-needs).
