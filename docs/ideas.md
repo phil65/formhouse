@@ -345,8 +345,8 @@ How it would work:
 
 What speaks against more of it: icons are drawn for buttons. On signs they are right, as wallpaper they look like an app. Logos of real brands are not put on houses by themselves.
 
-Order: a few Maki icons with the next fronts (pharmacy, bank, hotel, kiosk), brought along, without any lookup. If they look good: the lookup with its cache, then photos. After that icons as solid shapes, like a cross that stands out
-from the wall; filled sets such as Maki suit that, line icons need more work.
+Done as a first step: 26 Maki icons as solid signs on shops ([geo](geo.md#shops-and-schools)), brought along. `scripts/shop-icons.ts` turns filled paths with holes into outlines, about 600 bytes each; strokes, layers of color and paths that overlap need
+more work. Next: the lookup with its cache, then photos.
 
 ## What an agent gets to see (2026-12-30)
 

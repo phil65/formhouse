@@ -126,6 +126,9 @@ of classroom windows and a sheltered entrance. `openings: false` leaves out the 
 
 `restaurant`, `cafe`, `pub`, `bar` and `fast_food` each have a front, by the kind of a tenant or the `shop` or `use` of a whole building. Upper storeys stay as they are.
 
+**Signs.** A shop without a front of its own hangs out a sign with a solid icon for its kind (the tenant's `kind`, the building's `shop`): scissors, glasses, a book, always a lit green cross for a pharmacy. The 26 icons are from
+[Maki](https://github.com/mapbox/maki) (CC0), turned into outlines by `bun scripts/shop-icons.ts`. A kind without an icon that fits has no sign.
+
 **Grounds.** An area with `amenity=school`, `kindergarten`, `fire_station`, `hospital`, `college` or `university` (`land_use` in Overture) gives its use to the
 buildings on it that say none. A chapel, a garage or a shop there stays what it says. One of them, large and near the street, gets the name as `signName`.
 A fire station without a mapped height is one hall of 4.8 m.
