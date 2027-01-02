@@ -79,9 +79,10 @@ A few details that save work:
 - **`width`, `depth` and `height`** give the whole piece's outer size in metres as `checkProp` measures it, including overhangs, handles and anything it puts on itself.
   They are what a piece is resized by. An option with another name can be it, too, with `axis: 'width'`, one for each direction. Use a name such as `rimHeight` for the size of one part.
   Check the smallest, usual and largest settings with each shape. Let the program decide how many seats or boards fit, and keep the legs the same thickness.
-- **`means`** says which option to change when someone points at one piece. Use each meaning at most once.
+- **`means`** says which option to change when someone points at one piece, or marks an option that names another piece. Use `color`, `material` and `era` at most once.
   Mark the main color with `means: 'color'`. It takes a color, which can also be one branch of `anyOf`, as with the car's paint.
   Use `means: 'material'` or `means: 'era'` on a list of texts. An option called `era` with the choices `modern`, `classic` and `rustic` already means that.
+  Use `means: 'piece'` on a list of texts when the option names another piece to place with `put()`. Its `enum` holds suggestions (and any words the program handles itself, such as `'default'`), while houses, looks, `changes` and `put()` options may pass any standard piece, host file, list or weights (`{ "vase": 3, "books": 1 }`).
   Leave the mark off when the choice is unclear. A plant has leaves and a pot. A fridge takes its color from different options as its era changes.
 
 To turn one piece red, the gallery marks `fabric` on a sofa, `wood` on a table and `paint` on a car.
@@ -153,7 +154,7 @@ const drawer: Joint = { name: 'drawer', by: [0, -0.35, 0] }
 
 ### Things on a piece
 
-`put(id, { from, options, seed, at, turn })` puts a piece from another file on this one: cups on a table, a lamp on a shelf. `at` is the middle of its lower
+`put(id, { from, options, seed, at, turn, within })` puts a piece from another file on this one: cups on a table, a lamp on a shelf. `at` is the middle of its lower
 face in the frame of this piece, `turn` degrees around the vertical axis; how high it would hang by itself doesn't matter. Give back what `put` returns,
 among the parts.
 
@@ -162,8 +163,13 @@ put('cup', { from: 'cup.prop.ts', options: { glaze: '#7f8c77' }, at: [0.2, -0.1,
 ```
 
 Its parts become parts of the piece, called `cup.handle`, so checks, plans, pictures and edits see one piece. `from` is the name the house would have for
-the file. At most 100 things, no more than 3 on each other, none on itself. One that fails is left out, and that is an error with the line
-of the `put`; the rest is there.
+the file, or a list or weights passed on from a `means: 'piece'` option: `put` rolls each spot by itself from the piece's seed and `id`, so two spots
+differ while the same house stays the same. Kinds of a look apply as for any `from`. At most 100 things, no more than 3 on each other, none on itself.
+One that fails is left out, and that is an error with the line of the `put`; the rest is there.
+
+`within: [width, depth, height]` states the room in metres around and above `at` (accounting for `turn`). If a piece's defaults exceed that room, its outer-measure
+options (`axis`) are lowered within their range to fit, while options given by hand stay untouched and smaller pieces stay as they are. If it still does not fit,
+it is left out with a warning naming its size and the available room; nothing is scaled and nothing sticks through a board.
 
 ## In a house
 
@@ -369,7 +375,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `planter` | A concrete, timber or metal planter with grasses, flowers, herbs or bare earth | `width`, `depth`, `rimHeight`, `shell`, `finish`, `planting`, `growth` |
-| `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
+| `plinth` | A loop, balance, twist, spires or any fitting piece on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
 | `railing` | A railing for galleries, stairwells, terraces, balconies and stairs, straight, around corners or sloping | `width`, `left`, `right`, `rise`, `style`, `wood`, `metal`, `infill` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
 | `recliner` | A lounge chair with curved plywood shells and a matching footstool on star bases | `width`, `lean`, `gap`, `wood`, `metal`, `fabric`, `cloth` |
@@ -385,7 +391,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `seesaw` | A timber seesaw on steel cheeks with hand grips and rubber stops | `wood`, `metal`, `accent` |
 | `sewingmachine` | A cast sewing machine with a hand wheel, thread, needle and cloth under the foot | `metal`, `accent`, `fabric` |
 | `shed` | A timber garden shed with a felt roof, a little window and a braced door | `trim`, `felt`, `wood` |
-| `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `plant`, `wood`, `accent`, `covers` |
+| `shelf` | A bookcase with rows spaced to fit books, optional things where no books are, and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `plant`, `wood`, `accent`, `covers`, `things` |
 | `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
 | `shower` | A glass enclosure with a sliding door, rain head and mixer over a drained tray | `width`, `era`, `wood`, `metal` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
@@ -421,7 +427,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `vegetables` | A raised bed of vegetables, herbs or sunflowers in rows, with snow in winter | `width`, `depth`, `rimHeight`, `crop`, `shell`, `finish`, `snow` |
 | `wagon` | A freight wagon on spoked wheels with an optional canvas cover | `covered`, `wood`, `metal`, `accent`, `canvas` |
 | `walllantern` | A porch lantern with a swept wall bracket, tapered glass and a hipped cap | `lantern`, `bars`, `metal`, `light` |
-| `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `full`, `plant`, `wood`, `metal`, `accent`, `covers` |
+| `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `full`, `plant`, `wood`, `metal`, `accent`, `covers`, `things` |
 | `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
 | `wardrobe` | A wardrobe with wooden or painted doors sized to fit its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `fronts`, `metal` |
 | `washer` | A washing machine with a glass porthole or a top lid, with an optional tumble dryer | `dryer`, `era`, `metal`, `accent` |
@@ -456,7 +462,9 @@ Set `accent` to a lilac such as `#a78bd0` for wisteria.
 For **no books**, set `full: 0` on either `shelf` or `wallshelf`. Use `0.5` for half full or `1` for full rows.
 Add `plant: true` with any of these settings, even on an otherwise empty shelf. The bookcase starts at `0.7` and the wall shelf
 starts empty. Set `covers: "accent"` on `shelf`, `wallshelf` or `books` to colour all book covers in varied shades around `accent`
-instead of the default mix. On the wall shelf, `use` chooses the board and its lip. The board gets deeper when its contents need room.
+instead of the default mix. Set `things` on `shelf` or `wallshelf` to a piece name, list or weights (such as `{ "vase": 3, "books": 2 }`) to fill
+the space where no books stand; with `full: 0` the boards are filled side by side, leaving out anything too large with a warning. On `plinth`, `form`
+also takes any piece name, list or weights (`case: true` puts it under a glass hood). On the wall shelf, `use` chooses the board and its lip. The board gets deeper when its contents need room.
 
 A `railing` runs straight along `width`, turns one or two corners with `left` and `right`, and climbs a stair with `rise` while
 keeping its posts and bars upright. Choose `bars`, `glass`, `wood`, `turned`, `stone` or `stars` for `style`; `infill` tints

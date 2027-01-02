@@ -59,6 +59,13 @@ export const options: Options = {
     default: 'mixed',
     description: 'Mixed book colours or shades around accent',
   },
+  things: {
+    type: 'string',
+    enum: ['default', 'vase', 'books'],
+    default: 'default',
+    means: 'piece',
+    description: 'Piece, list or weights standing where no books are',
+  },
 }
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
@@ -79,6 +86,7 @@ export const options = {
   wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of a few books, or all when covers is accent' },
   covers: { type: 'string', enum: ['mixed', 'accent'], default: 'mixed', description: 'Mixed book colours or shades around accent' },
+  things: { type: 'string', enum: ['default', 'vase', 'books'], default: 'default', means: 'piece', description: 'Piece, list or weights standing where no books are' },
 } as const
 
 const DEEP = 0.3
@@ -112,7 +120,8 @@ function shadesOf(hex: string): string[] {
 }
 
 export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height, full, accent, covers } = set
+  const { width, height, full, accent, covers, things } = set
+  const custom = things !== 'default'
   const palette = covers === 'accent' ? shadesOf(baseColor(accent, '#cf8a3c')) : SPINES
   const wood = \`wood:\${set.wood}\`
   const foot = 0.06
@@ -151,6 +160,27 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
       at += thick + 0.001
     }
     const free = right - at
+    if (custom) {
+      const start = at > left ? at + 0.03 : left
+      const room = right - start
+      const gap = 0.04
+      const head = level(i + 1) - z - 0.005
+      const y = set.back ? -0.007 : 0
+      const deep = set.back ? 0.286 : 0.29
+      const slots = room >= 0.25 ? Math.max(1, Math.floor((room + gap) / 0.29)) : 0
+      const slot = slots ? (room - (slots - 1) * gap) / slots : 0
+      return [
+        books,
+        plant && put('plant', { from: 'plant', options: { height: 0.3, upright: true, leaves: 12 }, at: [right + 0.1, 0, z] }),
+        Array.from({ length: slots }, (_, k) =>
+          put(\`thing \${id}.\${k + 1}\`, {
+            from: things,
+            at: [start + slot / 2 + k * (slot + gap), y, z],
+            within: [slot, deep, head],
+          }),
+        ),
+      ]
+    }
     const isLying = free > 0.3 && dice.chance(\`lying \${id}\`, 0.5)
     const vase = i === Math.floor(boards / 2) && free > 0.18
     const thing = full > 0 && (vase || isLying) && dice.chance(\`thing \${id}\`, 0.65)
@@ -172,7 +202,7 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
     parts: [
       part('side', { shape: 'box', size: [BOARD, DEEP, height], at: [width / 2 - BOARD / 2, 0, 0], mirror: 'x', surface: wood }),
       Array.from({ length: boards + 1 }, (_, i) =>
-        part(\`board \${i + 1}\`, { shape: 'box', size: [inside + 0.002, DEEP - 0.01, BOARD], at: [0, 0, level(i)], surface: wood, rest: i === boards || full === 0 })),
+        part(\`board \${i + 1}\`, { shape: 'box', size: [inside + 0.002, DEEP - 0.01, BOARD], at: [0, 0, level(i)], surface: wood, rest: i === boards || (full === 0 && !custom) })),
       set.back && part('back', { shape: 'box', size: [inside, 0.008, height - foot], at: [0, DEEP / 2 - 0.01, foot], surface: wood }),
       bays > 1 && part('divider', {
         shape: 'box', size: [BOARD, DEEP - 0.02, space + extra], at: [0, -0.004, foot + BOARD], surface: wood,
