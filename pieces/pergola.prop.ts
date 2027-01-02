@@ -40,7 +40,8 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
     if (set.lights) {
       const path = Array.from({ length: 25 }, (_, i): P3 => {
         const t = i / 12 - 1
-        return [t * x, t * y * s, h - 0.19 + 0.22 * t * t]
+        const sag = Math.min(0.26, h - 2.08) * (1 - t * t)
+        return [t * (x - 0.065), s * (y + 0.07 + sag * 0.24), h - 0.08 - sag]
       })
       parts.push(part('wire ' + s, { shape: 'tube', path, thick: 0.013, surface: '#292828' }))
       for (let i = 1; i < path.length; i += 2) {
@@ -76,15 +77,16 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
       ] }))
     }
     if (full) {
-      const along = Math.round(x * 3)
+      const along = Math.round(x * 6)
       const strand: P3[] = [[s * x, edge, points[0]![2]], [s * x, edge, h + 0.36]]
       for (let i = 0; i <= along; i++) {
-        const at: P3 = [s * x * (1 - 2 * i / along), s * (y - 0.13 - 0.19 * (i % 2)), h + 0.37]
+        const reach = 0.6 + Math.cos(i * 0.95) * 0.29
+        const at: P3 = [s * x * (1 - 2 * i / along), s * y * reach, h + 0.36]
         strand.push(at)
         parts.push(group('crown ' + s + ' ' + i, { at, rotate: 57 * i, parts: [
-          part('leaves', { shape: 'sphere', size: [0.28, 0.155, 0.063], at: [0.114, 0, -0.03], rotate: [0, -15, 0],
+          part('leaves', { shape: 'sphere', size: [0.32, 0.175, 0.078], at: [0.112, 0, -0.02], rotate: [0, -24, 0],
             surface: i % 2 ? '#608743' : '#87a651', repeat: { count: 6, around: 'z' } }),
-          part('flowers', { shape: 'sphere', size: [0.135, 0.12, 0.105], at: [0.058, 0, 0.026],
+          i % 3 !== 1 && part('flowers', { shape: 'sphere', size: [0.145, 0.14, 0.138], at: [0.062, 0, 0.035],
             surface: set.accent, repeat: { count: 3, around: 'z' } }),
         ] }))
       }
