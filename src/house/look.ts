@@ -3,7 +3,6 @@
  * kind of thing. And what may be written as a look, or as changes by hand.
  */
 import { chance } from 'madmanscript/options'
-import { STANDARD_PATTERN } from '../patterns/index.js'
 import { isStandard, STANDARD } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { closest, isRecord } from '../sandbox/values.js'
@@ -222,13 +221,8 @@ export function looksOf(
 }
 
 /** Why a kind has no file; of any other file, what is wrong with it. `asked`: the kind it stands for. */
-export function withKind(name: string, problem: string, what: 'prop' | 'room' | 'pattern', asked: string): string {
+export function withKind(name: string, problem: string, what: 'prop' | 'room', asked: string): string {
   if (!isKind(name) || problem !== 'is missing') return problem
-  if (what === 'pattern') {
-    const names = Object.keys(STANDARD_PATTERN)
-    const near = closest(name, names)
-    return `is missing. Try ${(near.length ? near : names).join(', ')} or the name of a pattern file`
-  }
   const there = `there are ${(what === 'prop' ? PIECES : ROOMS).join(', ')}`
   return asked === name
     ? `is missing: no look says which file stands for this kind, as in "kinds": {"${name}": "my-${name}.${what}.ts"}, and none of this name comes along: ${there}`

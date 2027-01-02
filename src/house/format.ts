@@ -15,7 +15,7 @@ export type P2 = [number, number]
 
 /**
  * A surface: a CSS color ("#a33", "tomato"), a material name ("brick"), a tinted material
- * ("brick:#c8a27a"), or a name from the house's own \`materials\` (photo textures).
+ * ("brick:#c8a27a"), or a name from the house's own \`materials\` (pictures or patterns).
  */
 export type Surface = string
 

@@ -20,7 +20,7 @@ export interface PatternCheck {
 
 export async function draw(
   program: PatternProgram,
-  { options = {}, seed = '' }: Omit<PatternMaterial, 'from'>,
+  { options = {}, seed = '' }: Pick<PatternMaterial, 'options' | 'seed'>,
   limits: RunOptions,
 ): Promise<PatternCheck> {
   if (Array.isArray(program)) return { problems: program }

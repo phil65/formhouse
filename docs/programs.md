@@ -15,6 +15,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 
 | Level | File | Hears | Gives | State |
 | --- | --- | --- | --- | --- |
+| Pattern | `*.pattern.ts` | nothing | an SVG, its size and optional roughness and relief | **built**, [patterns](#patterns) |
 | Piece | `*.prop.ts` | how high the room is | parts, small things on it | **built**, [props](props.md) |
 | Suite | `*.suite.ts` | a rectangle/box, its walls and corners, caller `place` | things, `minSize`, `idealSize`, `drop` order | **built**, [rooms](rooms.md#furniture-suites) |
 | Room | `*.room.ts` | walls with their free stretch, doors, windows, what is there | things and suites with a `place`, colors | **built**, [rooms](rooms.md) |
@@ -73,6 +74,49 @@ findInStock(stock, { level: 'style', role: 'home', tags: ['coast', 'brick'] })
 and nothing in formhouse asks for a role or a tag while it makes something.
 
 `propOptions`, `roomOptions` and `styleOptions` give `meta` beside the options, and `checkProp` and `checkRoom` tell what is wrong with it. All of that are warnings: a file without it works as well.
+
+## Patterns
+
+Give a material a name and use it as a surface, for example `"surface": "drive"`.
+
+```json
+{
+  "materials": {
+    "drive": { "from": "gravel", "options": { "color": "#b9b2a4" }, "seed": 3 },
+    "doors": { "from": "wood", "options": { "kind": "oak", "knots": 0.3 } },
+    "lining": { "from": "dots.pattern.ts" }
+  }
+}
+```
+
+`filesOf` reports these names with kind `pattern`. Give the files to `fillProps`. Where the host supplies no file,
+`wood`, `gravel`, `tiles` and `wallpaper` use the [standard drawings](../patterns). The material name supplies the
+seed when it is left out. Save the original house and draw the filled one. The existing `{ image, size }` form still works.
+
+A file such as `dots.pattern.ts` can be this small.
+
+```ts
+import type { Dice, OptionsOf } from 'formhouse/program'
+
+export const meta = { about: 'Printed dots', roles: ['wallpaper'], tags: ['paper'] } as const
+export const options = { ink: { type: 'string', format: 'color', default: '#355952' } } as const
+
+export default function dots(_where: unknown, dice: Dice, set: OptionsOf<typeof options>) {
+  const radius = dice.whole('radius', 3, 6)
+  const svg = `<svg viewBox="0 0 20 20"><rect width="20" height="20" fill="#efe9d8"/>
+    <circle cx="10" cy="10" r="${radius}" fill="${set.ink}"/></svg>`
+  return { svg, size: [0.06, 0.06], roughness: 0.9 }
+}
+```
+
+`size` gives the width and height of a repeat in metres. `roughness` runs from 0 to 1.
+For relief, return `relief: { svg, depth }` alongside the color drawing. Give both drawings the same
+coordinates. Black is low and white is high, with `depth` metres between them, greater than zero and at most one.
+Both drawings pass the same checks as inline SVG. The renderer takes slopes across the edges of the repeat.
+
+`patternOptions(text)` reads the options and metadata. `checkPattern(text, { options, seed })` gives the
+material and any problems. `standardPattern('wood')` gives its source and options.
+`findInStock(STOCK, { level: 'pattern' })` lists the patterns.
 
 ## Looks
 

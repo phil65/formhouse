@@ -903,8 +903,13 @@ export class MaterialLibrary implements Materials {
     texture.needsUpdate = true
     photo.normalMap = texture
     const ready = this.#ready.get(image)
+    if (ready) {
+      paintRelief(ready, photo.source.size, depth, texture)
+      return
+    }
     this.#pending++
-    void Promise.resolve(ready ?? new THREE.ImageLoader().loadAsync(image))
+    void new THREE.ImageLoader()
+      .loadAsync(image)
       .then((picture) => {
         if (this.#photos.get(name) !== photo) return
         paintRelief(picture, photo.source.size, depth, texture)

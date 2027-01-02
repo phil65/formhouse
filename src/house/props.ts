@@ -74,7 +74,7 @@ export interface DrawnPattern extends PhotoMaterial {
   relief?: { image: string; depth: number }
 }
 
-const drawn = new WeakSet<DrawnPattern>()
+const drawn = new WeakSet<object>()
 
 declare const FILLED: unique symbol
 /**
@@ -82,6 +82,7 @@ declare const FILLED: unique symbol
  * checks one takes the house that was written, and refuses this one.
  */
 export interface FilledHouse extends House {
+  materials: Record<string, DrawnPattern | PatternMaterial>
   readonly [FILLED]: true
 }
 /** Any house but a filled one. */
@@ -258,12 +259,12 @@ export const namesProps = ({ objects, floors, materials }: House): boolean =>
 export function refuseFilled(house: unknown): void {
   const { objects, floors, materials } = (house ?? {}) as Partial<House>
   if (
-    (materials && Object.values(materials).some((one) => drawn.has(one as DrawnPattern))) ||
+    (materials && Object.values(materials).some((one) => drawn.has(one))) ||
     (Array.isArray(objects) && objects.some((object) => object?.from !== undefined && isPutIn(object.parts))) ||
     (Array.isArray(floors) && floors.some((floor) => Array.isArray(floor?.rooms) && floor.rooms.some(isFilledRoom)))
   )
     throw new TypeError(
-      'This house has the parts of its props filled in: change, keep and check the one that was written (to check it with them: checkHouse(house, { props: of }))',
+      'This house has its programs filled in: change, keep and check the one that was written (to check it with them: checkHouse(house, { props: of }))',
     )
 }
 

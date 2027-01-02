@@ -6,7 +6,16 @@ import type { RunOptions, Signal } from 'madmanscript'
 import { chance, heard, optionFaults, schemaOf, taken, valuesOf } from 'madmanscript/options'
 import { partsSize } from '../house/catalog.js'
 import { changed, changedParts, gone, withoutGone } from '../house/changes.js'
-import { type FileContent, type Files, filesOf, isNone, lookFaults, textIn, wrongInLook } from '../house/files.js'
+import {
+  type FileContent,
+  type Files,
+  filesOf,
+  isNone,
+  lookFaults,
+  patternFileProblem,
+  textIn,
+  wrongInLook,
+} from '../house/files.js'
 import {
   BY_ITSELF,
   changesFault,
@@ -534,12 +543,17 @@ export async function runHouse(
   const programs = textOf.rooms ?? new Map<string, RoomProgram>()
   const suites = textOf.suites ?? new Map<string, SuiteProgram>()
   const old = before && knownRooms.get(before.of)
-  // What was known of a room stays known while the house is without it: a change that was refused is tried again.
   const finish = async (find: FindProp) => {
     if (Object.values(house.materials).some((one) => 'from' in one))
-      find.pattern = await runPatterns(house, programIn(textOf, standardPattern), { end, signal, timeout, before })
+      find.pattern = await runPatterns(house, files, programIn(textOf, standardPattern), {
+        end,
+        signal,
+        timeout,
+        before,
+      })
     return find
   }
+  // A change that was refused can be tried again even after the room has gone.
   if (!rooms.length && !old?.size) return finish(of)
   const { furnish } = await import('./furnish.js')
   const all: Rooms = new Map()
@@ -1129,6 +1143,7 @@ const knownPatterns = new WeakMap<FindPattern, Map<string, PatternEntry>>()
 
 async function runPatterns(
   house: House,
+  files: Files,
   read: (name: string) => Promise<Text>,
   { end, signal, timeout, before }: PropsOptions & { end: number; timeout: number },
 ): Promise<FindPattern> {
@@ -1152,7 +1167,7 @@ async function runPatterns(
     const { from, seed = name, options } = source
     const { text, problem } = await read(from)
     if (text === undefined) {
-      made.set(key, { text: '', problems: [failed(withKind(from, problem, 'pattern', from))] })
+      made.set(key, { text: '', problems: [failed(patternFileProblem(from, problem, files))] })
       continue
     }
     const kept = old?.get(key)

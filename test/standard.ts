@@ -21,12 +21,16 @@ function addTaste(found: Record<string, Choices>, properties: OptionsSchema['pro
   }
 }
 
-/** What must be in `src/pieces/`, `src/rooms/` `src/suites/` or `src/patterns/`. */
+/** What must be in `src/pieces/`, `src/rooms/`, `src/suites/` or `src/patterns/`. */
 export async function standardFiles(folder: string): Promise<Record<string, string>> {
   const kind = basename(folder)
-  const isPattern = kind === 'patterns'
-  const isRoom = kind === 'rooms'
-  const isSuite = kind === 'suites'
+  const kinds = {
+    pieces: [propOptions, 'STANDARD', 'isStandard'],
+    rooms: [roomOptions, 'STANDARD_ROOM', 'isStandardRoom'],
+    suites: [suiteOptions, 'STANDARD_SUITE', 'isStandardSuite'],
+    patterns: [patternOptions, 'STANDARD_PATTERN', 'isStandardPattern'],
+  } as const
+  const [reader, list, is] = kinds[kind as keyof typeof kinds]
   const head = `/** Written by \`bun scripts/pieces.ts\` from ${kind}/. */\n`
   const files: Record<string, string> = {}
   const rows: string[] = []
@@ -34,7 +38,6 @@ export async function standardFiles(folder: string): Promise<Record<string, stri
   for (const file of readdirSync(folder).sort()) {
     const name = file.replace(/\.(prop|room|suite|pattern)\.ts$/, '')
     const text = readFileSync(`${folder}/${file}`, 'utf8')
-    const reader = isPattern ? patternOptions : isRoom ? roomOptions : isSuite ? suiteOptions : propOptions
     const { schema, meta, problems } = await reader(text)
     if (!schema || problems.length) throw new Error(`${file}: ${problems[0]!.message}`)
     // standardPiece infers these again from the name. Keep the generated declarations as short as the originals.
@@ -51,13 +54,6 @@ ${asModule(text)}`
       `  ${name}: {\n    meta: ${written(whole(file, meta), '    ')},\n    load: () => import('./${name}.js'),\n  },\n`,
     )
   }
-  const [list, is] = isPattern
-    ? ['STANDARD_PATTERN', 'isStandardPattern']
-    : isRoom
-      ? ['STANDARD_ROOM', 'isStandardRoom']
-      : isSuite
-        ? ['STANDARD_SUITE', 'isStandardSuite']
-        : ['STANDARD', 'isStandard']
   files['index.ts'] = `${head}import type { Meta } from '../meta.js'
 import type { Options } from '../sandbox/options.js'
 

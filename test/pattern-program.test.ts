@@ -7,10 +7,14 @@ import {
   fillModels,
   fillProps,
   patternOptions,
+  findInStock,
+  standardPattern,
+  standardPatterns,
   stockItem,
   svgOf,
   validateHouse,
 } from '../src'
+import { STOCK } from '../src/scenery'
 import { testHouse } from './house'
 
 const file = 'print.pattern.ts'
@@ -86,5 +90,52 @@ test('both drawings pass the SVG checks and the measurements must make sense', a
     const result = await checkPattern(source)
     expect(result.material).toBeUndefined()
     expect(result.problems[0]!.message).toContain(field)
+  }
+})
+
+test('the stock has four patterns and the host can supply a file of the same name', async () => {
+  const names = ['gravel', 'tiles', 'wallpaper', 'wood']
+  expect(findInStock(STOCK, { level: 'pattern' }).map((item) => item.name)).toEqual(names)
+  const house = testHouse('en')
+  house.materials = {
+    drive: { from: 'gravel', options: { color: '#b9b2a4' }, seed: 3 },
+    trim: { from: 'wood', options: { kind: 'oak', knots: 0.3 } },
+    paper: { from: 'wallpaper' },
+    splash: { from: 'tiles' },
+  }
+  expect(fileProblems(house, {})).toEqual([])
+  const filled = await fillProps(house, {})
+  expect(filled.problems).toEqual([])
+  for (const [name, material] of Object.entries(filled.house.materials)) {
+    if ('from' in material) throw new Error(name)
+    expect(Boolean(material.relief)).toBe(name !== 'paper')
+    expect(svgOf(material.image).length).toBeLessThan(20000)
+  }
+  expect(svgOf(filled.house.materials.drive!.image!)).toContain('#b9b2a4')
+  house.materials = { drive: { from: 'gravel' }, trim: { from: 'wod' } }
+  const own = await fillProps(house, { gravel: text }, { before: filled })
+  expect(own.problems[0]!.message).toContain('wood')
+  expect(fileProblems(house, {})[0]).toContain('wood')
+  expect(own.house.materials.drive!.size).toEqual([0.3, 0.3])
+  expect(await standardPattern('constructor')).toBeUndefined()
+  house.materials = { paper: { from: 'prnt.pattern.ts' } }
+  expect((await fillProps(house, files)).problems[0]!.message).toContain(file)
+})
+
+test('every wood, layout and motif makes a small drawing and repeats for a seed', async () => {
+  for (const {
+    text,
+    options: { properties },
+  } of await standardPatterns()) {
+    const [name, choice] = Object.entries(properties).find(([, v]) => 'enum' in v) ?? []
+    for (const pick of choice && 'enum' in choice ? choice.enum : ['']) {
+      const settings = { seed: 19, options: name ? { [name]: pick } : {} }
+      const sample = await checkPattern(text, settings)
+      expect(sample.problems).toEqual([])
+      expect(await checkPattern(text, settings)).toEqual(sample)
+      const { image, relief } = sample.material!
+      for (const svg of relief ? [image, relief.image] : [image])
+        expect(new TextEncoder().encode(svgOf(svg)).length).toBeLessThan(20000)
+    }
   }
 })

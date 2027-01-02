@@ -1520,7 +1520,6 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 `"${name}" is an earlier look of their pattern "${own.name}" in this house. As it looks now: pattern("${name}", {own: true}) brings it and gives its name here.`,
               )
             }
-            if (old && 'from' in old && fields === undefined) return { ...old }
             const named = (old && 'from' in old) || (options.files && (!old || isFileName(old.image)))
             if (old && !isPattern(old.image) && !named) {
               throw new Error(`"${name}" is a photo of the real house: give the pattern another name`)
