@@ -52,7 +52,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   barrel: {
     meta: {
-      about: 'A wooden cask bound with four iron hoops, with a bung in the head',
+      about: 'A hooped wooden cask standing upright, lying on its side or resting in a timber cradle',
       roles: ['barrel'],
       tags: ['rustic', 'wood', 'camp'],
     },
@@ -1098,6 +1098,14 @@ export const STANDARD: Record<string, Standard> = {
       mass: 25,
     },
     load: () => import('./whiteboard.js'),
+  },
+  winerack: {
+    meta: {
+      about: 'A wooden wine rack with square bins or a diagonal lattice and bottles laid on their sides',
+      roles: ['shelf'],
+      tags: ['rustic', 'wood', 'glass'],
+    },
+    load: () => import('./winerack.js'),
   },
   wingchair: {
     meta: {
