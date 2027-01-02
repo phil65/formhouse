@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { buildGeoHouse, type GeoBuilding, type GeoTenant, type GeoWay } from '../src/geo/index.js'
+import { buildGeoHouse, mergeGeoScenes, type GeoBuilding, type GeoTenant, type GeoWay } from '../src/geo/index.js'
 import { checkHouse } from '../src/index.js'
 import type { P2 } from '../src/house/schema.js'
 
@@ -149,4 +149,32 @@ test('a shop in a supermarket has a stretch clear of the main fascia', () => {
     .sort((a, b) => a.left - b.left)
   expect(signs).toHaveLength(2)
   expect(signs[0]!.right).toBeLessThan(signs[1]!.left)
+})
+
+test('a place point for the supermarket itself leaves its full front intact, including after a merge', () => {
+  const market = { id: 'market', footprint, use: 'supermarket', name: 'Aldi Sued', shop: 'supermarket' }
+  const tenants: GeoTenant[] = [{ kind: 'supermarket', name: '  ALDI  SUED ', at: [4, 3] }]
+  const alone = build(market)
+  expect(build({ ...market, tenants })).toEqual(alone)
+  const scene = { origin: { lon: 6.9, lat: 50.9, elevation: 0 }, ways: [south], open: [] }
+  const merged = mergeGeoScenes(
+    { ...scene, buildings: [market] },
+    { ...scene, buildings: [{ id: 'market', footprint, tenants }] },
+  )
+  expect(build(merged.buildings[0]!)).toEqual(alone)
+})
+
+test('a shop without a special front also has only one entrance when its point repeats its name', () => {
+  const house = build({
+    ...flats,
+    use: 'retail',
+    shop: 'florist',
+    name: 'Green House',
+    tenants: [{ kind: 'florist', name: 'greenhouse', at: [2, 4] }],
+  })
+  expect(house.objects.flatMap((o) => o.parts!.filter((p) => p.shape === 'text').map((p) => p.text))).toEqual([
+    'Green House',
+  ])
+  expect(house.floors[0]!.walls.flatMap((w) => w.openings).filter((o) => o.type === 'glassdoor')).toHaveLength(1)
+  expect(checkHouse(house)).toEqual([])
 })

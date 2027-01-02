@@ -7,13 +7,25 @@ import { shop } from './fronts/shop.js'
 import { type Place, stretches } from './fronts/tenants.js'
 import { classifyBuildingUse } from './geom.js'
 import { dist, roundMm } from './project.js'
-import type { GeoBuilding } from './types.js'
+import { sameName, signNameOf } from './tenants.js'
+import type { GeoBuilding, GeoTenant } from './types.js'
 
 const kinds = Object.values(fronts)
 
-export function frontOf(use?: string): Front {
+/** A point naming the shop that occupies the building describes the same entrance. */
+export function frontOf(building: GeoBuilding): { front: Front; tenants?: GeoTenant[] } {
+  const { use, tenants } = building
   const kind = use?.trim().toLowerCase()
-  return kinds.find((front) => kind && front.is.includes(kind)) ?? fronts[classifyBuildingUse(use)]
+  const specialty = building.shop && shopFront(building.shop)
+  const front = specialty || kinds.find((f) => kind && f.is.includes(kind)) || fronts[classifyBuildingUse(use)]
+  if (!tenants?.length || !(front.shop || building.shop || front === fronts.commercial)) return { front, tenants }
+  const name = signNameOf(building)
+  const own = tenants.find((tenant) => sameName(tenant.name, name))
+  if (!own) return { front, tenants }
+  return {
+    front: front.shop ? front : (shopFront(own.kind) ?? shop),
+    tenants: tenants.filter((tenant) => !sameName(tenant.name, name)),
+  }
 }
 
 export function shopFront(kind: string): Front | undefined {
@@ -55,7 +67,7 @@ export function faceWall(wall: Wall, { building, front, objects }: Facade, site:
   const { lift, places, ...floor } = site
   const length = dist(from, to)
   if (length < 1.8 || site.height < 1.5) return
-  const at: Stretch = { id, length, ...floor, name: building.name, seed: chance(building.id, id) }
+  const at: Stretch = { id, length, ...floor, name: signNameOf(building), seed: chance(building.id, id) }
   function put(stretch: Stretch, offset: number, { openings, parts }: { openings: Opening[]; parts?: Part[] }) {
     if (parts?.length) objects.push(outside(wall, stretch, offset, lift, parts))
     for (const opening of openings) {

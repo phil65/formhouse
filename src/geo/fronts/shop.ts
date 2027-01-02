@@ -2,6 +2,7 @@ import type { Opening, Part } from '../../house/schema.js'
 import { PLINTH } from '../../house/schema.js'
 import { chance, pick } from '../../scenery/dice.js'
 import { clamp, roundCm } from '../project.js'
+import { commercial } from './commercial.js'
 import { type Front, type Stretch, tryPushOpening } from './front.js'
 
 const paint = ['#23534e', '#743b3b', '#284764', '#3b3b37', '#645137']
@@ -75,6 +76,7 @@ function awning(width: number, top: number, color: string): Part[] {
 export const shop: Front = {
   is: [],
   make(at) {
+    if (at.storey !== 0 || !at.isFront || at.height < 2.2) return commercial.make(at)
     const { length, height, name, seed } = at
     const shade = height >= 2.75 && chance(seed, 'awning') < 0.33
     const top = roundCm(clamp(height - (shade ? 0.5 : 0.67), 1.9, 2.38))

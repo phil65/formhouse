@@ -2,7 +2,6 @@
 import { middleIn, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect, Surface } from '../house/schema.js'
 import type { Side, WaterSaid, WaterWords } from '../scenery/water/words.js'
-import { shopFront } from './facade.js'
 import {
   bboxCenter,
   clamp,
@@ -635,16 +634,32 @@ function extractBuildingName(tags: Record<string, string>): string | undefined {
   return undefined
 }
 
-function tenantKind(tags: Record<string, string>): string | undefined {
+function includesGround(level?: string): boolean {
+  if (!level?.trim()) return true
+  return level.split(';').some((part) => {
+    const range = /^([+-]?\d+(?:\.\d+)?)\s*(?:-\s*([+-]?\d+(?:\.\d+)?))?$/.exec(part.trim())
+    if (!range) return false
+    const first = Number(range[1])
+    const last = Number(range[2] ?? range[1])
+    return Math.min(first, last) <= 0 && Math.max(first, last) >= 0
+  })
+}
+
+function shopKind(tags: Record<string, string>): string | undefined {
   const shop = tags.shop?.trim().toLowerCase()
-  if (shop && shop !== 'no') return shop
+  return shop && shop !== 'no' ? shop : undefined
+}
+
+function tenantKind(tags: Record<string, string>): string | undefined {
+  const shop = shopKind(tags)
+  if (shop) return shop
   const amenity = tags.amenity?.trim().toLowerCase()
   return amenity && amenities.includes(amenity) ? amenity : undefined
 }
 
-function extractBuildingUse(tags: Record<string, string>): string | undefined {
-  const shop = tags.shop?.trim().toLowerCase()
-  if (shop && shop !== 'no') return shopFront(shop) ? shop : 'retail'
+function extractBuildingUse(tags: Record<string, string>, shop?: string): string | undefined {
+  // Keep the two existing use values. A more specific shop front changes neither roofs nor shells.
+  if (shop) return shop === 'supermarket' ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
   if (amenity && amenity !== 'no') return amenity
   const office = tags.office?.trim().toLowerCase()
@@ -658,6 +673,8 @@ function extractBuildingUse(tags: Record<string, string>): string | undefined {
 
 interface ParsedBuildingAttrs {
   name?: string
+  signName?: false
+  shop?: string
   height?: number
   minHeight?: number
   eaves?: number
@@ -754,8 +771,12 @@ function parseBuildingAttrs(
     }
   }
 
+  const name = extractBuildingName(tags)
+  const shop = shopKind(tags)
+  const use = extractBuildingUse(tags, shop)
   return {
-    ...(extractBuildingName(tags) ? { name: extractBuildingName(tags) } : {}),
+    ...(name ? { name } : {}),
+    ...(name && !tags.name?.trim() ? { signName: false } : {}),
     ...(height !== undefined ? { height } : {}),
     ...(minHeight !== undefined ? { minHeight } : {}),
     ...(eaves !== undefined ? { eaves } : {}),
@@ -763,7 +784,8 @@ function parseBuildingAttrs(
     ...(roof ? { roof } : {}),
     ...(wallSurface ? { wallSurface } : {}),
     ...(roofSurface ? { roofSurface } : {}),
-    ...(extractBuildingUse(tags) ? { use: extractBuildingUse(tags) } : {}),
+    ...(use ? { use } : {}),
+    ...(shop ? { shop } : {}),
   }
 }
 
@@ -1194,6 +1216,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       footprint: ring,
       ...(holes?.length ? { holes } : {}),
       ...(attrs.name ? { name: attrs.name } : {}),
+      ...(attrs.signName === false ? { signName: false } : {}),
       ...(ground !== undefined ? { ground } : {}),
       ...(attrs.height !== undefined ? { height: attrs.height } : {}),
       ...(attrs.eaves !== undefined ? { eaves: attrs.eaves } : {}),
@@ -1202,6 +1225,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       ...(attrs.wallSurface ? { wallSurface: attrs.wallSurface } : {}),
       ...(attrs.roofSurface ? { roofSurface: attrs.roofSurface } : {}),
       ...(attrs.use ? { use: attrs.use } : {}),
+      ...(attrs.shop ? { shop: attrs.shop } : {}),
     })
   }
 
@@ -1359,7 +1383,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     if (el.type === 'node') {
       if (!el.tags || !Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
       const kind = tenantKind(el.tags)
-      if (kind) {
+      if (kind && includesGround(el.tags.level)) {
         const name = el.tags.name?.trim()
         tenants.push({ kind, at: wgs84ToLocal([el.lon, el.lat], origin), ...(name ? { name } : {}) })
       }
@@ -1556,6 +1580,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         id: part.id,
         footprint: part.footprint,
         ...(part.attrs.name ? { name: part.attrs.name } : {}),
+        ...(part.attrs.signName === false ? { signName: false } : {}),
         ...(ground !== undefined ? { ground } : {}),
         ...(part.attrs.height !== undefined ? { height: part.attrs.height } : {}),
         ...(part.attrs.eaves !== undefined ? { eaves: part.attrs.eaves } : {}),
@@ -1564,6 +1589,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         ...(part.attrs.wallSurface ? { wallSurface: part.attrs.wallSurface } : {}),
         ...(part.attrs.roofSurface ? { roofSurface: part.attrs.roofSurface } : {}),
         ...(part.attrs.use ? { use: part.attrs.use } : {}),
+        ...(part.attrs.shop ? { shop: part.attrs.shop } : {}),
       })
     }
   }

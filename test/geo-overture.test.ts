@@ -12,7 +12,7 @@ import {
   type OvertureThemeBundle,
 } from '../src/geo/overture.js'
 import { localToWgs84 } from '../src/geo/project.js'
-import type { GeoBbox, GeoOrigin } from '../src/geo/types.js'
+import type { GeoBbox, GeoOrigin, GeoTenant } from '../src/geo/types.js'
 import type { P2 } from '../src/house/schema.js'
 import { validateHouse } from '../src/house/validate.js'
 import { checkScenery, growScenery } from '../src/scenery/index.js'
@@ -1494,6 +1494,44 @@ test('Overture places keep their positions and join the tenants of a second sour
     buildings: scene.buildings.map((b) => ({ ...b, tenants: [{ kind: 'bank', at: [10, 5] as P2 }] })),
   }
   const merged = mergeGeoScenes(base, shifted)
-  expect(merged.buildings[0]?.tenants).toEqual([cafe, ...base.buildings[0]!.tenants])
+  expect(merged.buildings[0]?.tenants).toEqual([...base.buildings[0]!.tenants, cafe])
   expect(mergeGeoScenes(merged, shifted).buildings[0]?.tenants).toHaveLength(2)
+})
+
+test('tenant matches keep the first source regardless of which outline wins', () => {
+  const scene = (tenants: GeoTenant[]) => ({
+    origin: ORIGIN,
+    ways: [],
+    open: [],
+    buildings: [
+      {
+        id: 'house',
+        footprint: [
+          [0, 0],
+          [20, 0],
+          [20, 14],
+          [0, 14],
+        ] as P2[],
+        tenants,
+      },
+    ],
+  })
+  const first = scene([
+    { kind: 'cafe', name: 'Cafe Anna', at: [2, 2] },
+    { kind: 'bakery', at: [7, 3] },
+  ])
+  const second = scene([
+    { kind: 'coffee', name: ' CAFE   ANNA ', at: [15, 7] },
+    { kind: 'bakery', at: [9, 3] },
+    { kind: 'bakery', at: [16, 3] },
+    { kind: 'florist', at: [7, 4] },
+    { kind: 'cafe', name: 'Cafe Marie', at: [3, 2] },
+  ])
+  for (const preferGeometry of ['base', 'overlay'] as const) {
+    const merged = mergeGeoScenes(first, second, { preferGeometry })
+    expect(merged.buildings[0]!.tenants).toEqual([
+      ...first.buildings[0]!.tenants,
+      ...second.buildings[0]!.tenants.slice(2),
+    ])
+  }
 })
