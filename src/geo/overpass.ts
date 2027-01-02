@@ -18,6 +18,7 @@ import {
   roundMm,
   wgs84ToLocal,
 } from './project.js'
+import { streetTags } from './streets.js'
 import { buildGeoScenery } from './scenery.js'
 import type {
   GeoBbox,
@@ -1432,6 +1433,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         line,
         is: spec.kind,
         wide,
+        ...streetTags(tags, spec.kind, parseOsmLength),
       })
     }
 

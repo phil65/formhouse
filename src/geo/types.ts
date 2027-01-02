@@ -2,7 +2,7 @@
 import type { House, P2, Roof, Side, Surface } from '../house/schema.js'
 import type { Climate } from '../scenery/climate.js'
 import type { GroundKind } from '../scenery/kinds.js'
-import type { Plot, Scenery } from '../scenery/schema.js'
+import type { Pavement, Plot, Scenery } from '../scenery/schema.js'
 import type { WaterSaid } from '../scenery/water/words.js'
 
 /** A point in WGS84 degrees: [longitude, latitude]. */
@@ -90,8 +90,15 @@ export interface GeoBuilding {
 
 export type GeoWayKind = 'street' | 'lane' | 'alley' | 'footpath' | 'stairs'
 
+export type GeoWalk = Pavement | true
+
 /** One road, path or stair polyline in local plan coordinates. */
 export interface GeoWay {
+  surface?: Surface
+  walk?: GeoWalk | [GeoWalk | undefined, GeoWalk | undefined]
+  kerb?: number
+  guessed?: true
+  measured?: true
   id?: string
   name: string
   line: P2[]

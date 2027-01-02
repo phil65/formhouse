@@ -15,7 +15,7 @@ import type { Plot, PlotChange, Region, Scenery } from '../scenery/schema.js'
 import { HABITS, isSpecies, type Species } from '../scenery/species.js'
 import { landOf } from '../scenery/said.js'
 import { banksOf } from '../scenery/water/canals.js'
-import { crossOf, lengthOf, wayId } from '../scenery/ways.js'
+import { crossOf, lengthOf, turned, wayId } from '../scenery/ways.js'
 import { buildGeoHouse } from './house.js'
 import {
   clamp,
@@ -30,6 +30,7 @@ import {
   simplifyPolyline,
   slugId,
 } from './project.js'
+import { joinStreets, streetFrom } from './streets.js'
 import { guessRoofs } from './roofs.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
@@ -232,7 +233,7 @@ function canonicalizeWayJunctions(rawWays: readonly GeoWay[]): GeoWay[] {
 }
 
 /** Greedily merge consecutive same-name, same-kind road segments sharing endpoints within 5 cm, without unanchoring a square-anchored street or dropping elevation profiles. */
-function chainWays(rawWays: readonly GeoWay[], open: Streets['open'], half: number): GeoWay[] {
+function chainWays(rawWays: readonly GeoWay[], open: Streets['open'], half: number, loose = false): GeoWay[] {
   const wayNearOrigin = (w: GeoWay) => (w.line.length ? Math.min(...w.line.map((p) => dist([0, 0], p))) : Infinity)
   const items: GeoWay[] = [...rawWays]
     .sort((a, b) => wayNearOrigin(a) - wayNearOrigin(b))
@@ -313,21 +314,26 @@ function chainWays(rawWays: readonly GeoWay[], open: Streets['open'], half: numb
         }
 
         const wide = cur.wide ?? defaultWide(cur.is)
-        const bothLevels = Boolean(cur.levels && other.levels)
+        let next: GeoWay
+        let prepend = false
         if (dist(curEnd, othStart) <= CHAIN_SNAP_DIST && safeJoin(curEnd, curStart, othEnd, wide, j)) {
-          cur.line.push(...other.line.slice(1))
-          if (bothLevels) cur.levels!.push(...other.levels!.slice(1))
+          next = other
         } else if (dist(curEnd, othEnd) <= CHAIN_SNAP_DIST && safeJoin(curEnd, curStart, othStart, wide, j)) {
-          cur.line.push(...[...other.line].reverse().slice(1))
-          if (bothLevels) cur.levels!.push(...[...other.levels!].reverse().slice(1))
+          next = turned(other)
         } else if (dist(curStart, othEnd) <= CHAIN_SNAP_DIST && safeJoin(curStart, othStart, curEnd, wide, j)) {
-          cur.line.unshift(...other.line.slice(0, -1))
-          if (bothLevels) cur.levels!.unshift(...other.levels!.slice(0, -1))
+          next = other
+          prepend = true
         } else if (dist(curStart, othStart) <= CHAIN_SNAP_DIST && safeJoin(curStart, othEnd, curEnd, wide, j)) {
-          cur.line.unshift(...[...other.line].reverse().slice(0, -1))
-          if (bothLevels) cur.levels!.unshift(...[...other.levels!].reverse().slice(0, -1))
+          next = turned(other)
+          prepend = true
+        } else continue
+        if (!joinStreets(cur, next, loose, lengthOf(next.line) > lengthOf(cur.line))) continue
+        if (prepend) {
+          cur.line.unshift(...next.line.slice(0, -1))
+          if (next.levels) cur.levels!.unshift(...next.levels.slice(0, -1))
         } else {
-          continue
+          cur.line.push(...next.line.slice(1))
+          if (next.levels) cur.levels!.push(...next.levels.slice(1))
         }
 
         used[j] = true
@@ -630,7 +636,8 @@ function prepareWays(
   // Canonicalize nearby junctions (within 5 cm) before chaining & simplification so T-junctions stay pinned.
   const canonicalized = canonicalizeWayJunctions(normalizedWays)
   // Chain consecutive split segments before applying the 80-way cap so real OSM streets stay intact.
-  const chained = chainWays(canonicalized, open, half)
+  const strict = chainWays(canonicalized, open, half)
+  const chained = strict.length > MAX_WAYS ? chainWays(canonicalized, open, half, true) : strict
 
   // In car-free towns the named or wide paths serve as alleys for orientation and street furniture.
   const drivableCount = chained.filter((w) => isDrivableKind(w.is)).length
@@ -725,11 +732,24 @@ function prepareWays(
       if (cleaned.line.length < 2 || cleaned.line.length > 180) continue
       if (!entersGround(cleaned.line, half)) continue
       const len = lengthOf(cleaned.line)
-      if (len < 3) continue
+      // A change of surface can leave a short link between two longer stretches.
+      if (
+        len < 1 ||
+        (len < 3 &&
+          !prioritized.some(
+            (other) =>
+              other !== raw &&
+              other.name === raw.name &&
+              other.is === raw.is &&
+              other.line.some((p) => cleaned.line.some((q) => vertexKey(p) === vertexKey(q))),
+          ))
+      )
+        continue
       if (totalPoints + cleaned.line.length > MAX_WAY_POINTS - 10 || totalLength + len > MAX_WAY_LENGTH) continue
 
       const kind = raw.is ?? 'lane'
-      const wide = roundCm(clamp(raw.wide ?? (kind === 'street' ? 6 : kind === 'footpath' ? 2 : 4), 1.2, 18))
+      const street = streetFrom({ ...raw, line: run.line }, footprints)
+      const wide = roundCm(clamp(street.wide ?? (kind === 'street' ? 6 : kind === 'footpath' ? 2 : 4), 1.2, 18))
       const { name, id } = makeUniqueWayName(raw.name, usedIds, garden, candidates.length)
       const way: Streets['ways'][number] = {
         id,
@@ -737,6 +757,9 @@ function prepareWays(
         line: cleaned.line,
         wide,
         is: kind,
+        ...(street.walk !== undefined && { walk: street.walk }),
+        ...(street.surface !== undefined && { surface: street.surface }),
+        ...(street.kerb !== undefined && { kerb: street.kerb }),
       }
       if (wantLevels && cleaned.levels) {
         way.levels = clampWayLevels(cleaned.line, cleaned.levels, kind === 'stairs')
@@ -777,8 +800,7 @@ function prepareWays(
   // Mark every edge-reaching way as `through: true` (reversing if only its last endpoint reaches the edge).
   for (const way of candidates) {
     if (!atEdge(way.line[0]!) && atEdge(way.line.at(-1)!)) {
-      way.line.reverse()
-      way.levels?.reverse()
+      Object.assign(way, turned(way))
     }
     if (atEdge(way.line[0]!)) way.through = true
   }
@@ -957,8 +979,7 @@ function prepareWays(
       }
       const endOk = atEdge(way.line.at(-1)!) || touchesAny(list, way, way.line.at(-1)!)
       if (endOk) {
-        way.line.reverse()
-        way.levels?.reverse()
+        Object.assign(way, turned(way))
         if (atEdge(way.line[0]!) && entersGround(way.line, half)) way.through = true
         else delete way.through
         out.push(way)
@@ -966,18 +987,16 @@ function prepareWays(
       }
       const k = findAnchorVertex(list, way)
       if (k > 0) {
-        const lineA = way.line.slice(0, k + 1).reverse()
-        const levelsA = way.levels ? way.levels.slice(0, k + 1).reverse() : undefined
+        const first = turned({ ...way, line: way.line.slice(0, k + 1), levels: way.levels?.slice(0, k + 1) })
+        const lineA = first.line
         const lineB = way.line.slice(k)
         const levelsB = way.levels ? way.levels.slice(k) : undefined
         const aOk = lineA.length >= 2 && lengthOf(lineA) >= 1 && entersGround(lineA, half)
         const bOk = lineB.length >= 2 && lengthOf(lineB) >= 1 && entersGround(lineB, half)
         if (aOk && bOk && out.length + (list.length - out.length) < MAX_WAYS) {
-          way.line = lineA
-          if (levelsA) way.levels = levelsA
-          if (atEdge(lineA[0]!)) way.through = true
-          else delete way.through
-          out.push(way)
+          if (atEdge(lineA[0]!)) first.through = true
+          else delete first.through
+          out.push(first)
           const { name, id } = makeUniqueWayName(way.name, usedIds, garden, out.length)
           const second: Streets['ways'][number] = {
             ...way,
@@ -993,8 +1012,11 @@ function prepareWays(
         }
         const pickA = aOk && (!bOk || lengthOf(lineA) >= lengthOf(lineB))
         if (pickA || bOk) {
-          way.line = pickA ? lineA : lineB
-          if (way.levels) way.levels = pickA ? levelsA! : levelsB!
+          if (pickA) Object.assign(way, first)
+          else {
+            way.line = lineB
+            if (levelsB) way.levels = levelsB
+          }
           if (atEdge(way.line[0]!)) way.through = true
           else delete way.through
         }

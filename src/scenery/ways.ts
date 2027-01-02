@@ -6,6 +6,16 @@ import { nearestOn, STEP } from './ground.js'
 import type { Way } from './schema.js'
 import { firstPlace, PLACES, type Square, TAKEN } from './square.js'
 
+/** Left and right are those of a walker following the line. */
+export function turned<T extends { line: P2[]; levels?: number[]; walk?: unknown }>(way: T): T {
+  return {
+    ...way,
+    line: way.line.toReversed(),
+    ...(way.levels && { levels: way.levels.toReversed() }),
+    ...(Array.isArray(way.walk) && { walk: way.walk.toReversed() }),
+  }
+}
+
 export const walkOn = ({ walk }: Pick<Way, 'walk'>, side: number) =>
   (Array.isArray(walk) ? walk[side > 0 ? 0 : 1] : walk) ?? 0
 

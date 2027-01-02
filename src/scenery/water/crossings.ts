@@ -3,7 +3,7 @@ import type { P2 } from '../../house/schema.js'
 import { cm, mm, reach, towards } from '../dice.js'
 import type { Deck, Way } from '../schema.js'
 import { WAY } from '../stand.js'
-import { along, lengthOf } from '../ways.js'
+import { along, lengthOf, turned } from '../ways.js'
 import { bridge, jetty, secondJetty } from '../outside/ids.js'
 import { type Body, BEYOND } from './body.js'
 
@@ -85,7 +85,7 @@ function inland(line: P2[], all: number, sea: Body) {
 export function toShore(given: Way, sea: Body, to: P2, drawn = false): { way: Way; jetties: Deck[] } {
   // One that goes through the whole place goes to the sea, not out of it.
   const isFromIt = given.through && sea.into(given.line[0]!) > -END
-  const way = isFromIt ? { ...given, line: given.line.toReversed() } : given
+  const way = isFromIt ? turned(given) : given
   if (isFromIt && given.is && given.until) delete way.through
   const { line } = way
   const all = lengthOf(line)
