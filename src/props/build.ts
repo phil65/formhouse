@@ -24,7 +24,7 @@ import { got } from '../sandbox/words.js'
 import { arc, arcPoints, offset } from './arc.js'
 import { cutAll, wholeText } from './cut-all.js'
 import { controlsOf } from './controls.js'
-import { rounded } from './program.js'
+import { rounded } from '../house/text-utils.js'
 
 /** Milliseconds for one run: a stadium of 1700 parts takes a tenth of a second. */
 const ONE = 5000

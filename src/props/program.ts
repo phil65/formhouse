@@ -1,4 +1,5 @@
 /** Runs the file of a prop: options, and a function that gives back parts and what stands on them. */
+import { rounded } from '../house/text-utils.js'
 import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
 import type { OptionValues } from 'madmanscript/options'
 import { partBoxes } from '../house/catalog.js'
@@ -311,12 +312,6 @@ async function runOnce(
   const result = sorted(rounded(value), made)
   return aside.length ? { ...result, faults: [...result.faults, ...aside] } : result
 }
-
-/** Numbers as in a file, to a tenth of a millimetre: that is the same in every engine. */
-export const rounded = (value: unknown): unknown =>
-  JSON.parse(
-    JSON.stringify(value, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null',
-  )
 
 /** Lists in lists are fine, and `false` for what is only there sometimes: a file can say `set.pillow && part(…)`. */
 function sorted(value: unknown, made: Map<string, MadeEntry>): Made {
