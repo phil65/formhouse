@@ -529,6 +529,8 @@ export interface Recipe {
     seed: number | string
     /** How high the room is, in metres. */
     high: number
+    /** Material names that the file can use again when a slider moves. */
+    materials?: string[]
     /** The files of what it puts on itself, by the names it has for them. */
     files?: Record<string, string>
     /** That it stood in, and the changes by hand to it. */

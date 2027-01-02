@@ -204,6 +204,8 @@ const file = test({}, (v) =>
   v === undefined ||
   (isRecord(v) &&
     !seed(v.seed) &&
+    (v.materials === undefined ||
+      (Array.isArray(v.materials) && v.materials.every((name) => typeof name === 'string'))) &&
     Number.isFinite(v.high) &&
     (v.look === undefined || !lookFault(v.look, MOST_LAID)) &&
     (v.changes === undefined || !changesFault(v.changes)) &&

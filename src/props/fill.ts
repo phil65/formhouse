@@ -75,7 +75,7 @@ import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
 import type { Meta } from '../meta.js'
 import type { Options, OptionsSchema } from '../sandbox/options.js'
-import { colorSettings, withColors } from './colors.js'
+import { colorSettings, withColors, WOODS } from './colors.js'
 import { controlsOf } from './controls.js'
 import { modelProp } from './model.js'
 import { onto } from './onto.js'
@@ -257,11 +257,13 @@ export async function runProps(
     textOf = reader(files, read),
     more,
     programs = new Map(),
+    preview = false,
   }: PropsOptions & {
     around?: Surroundings
     textOf?: ReturnType<typeof reader>
     more?: FindProp
     programs?: Programs
+    preview?: boolean
   } = {},
 ): Promise<FindProp> {
   const end = performance.now() + timeout
@@ -351,9 +353,25 @@ export async function runProps(
       if (!Array.isArray(program)) keepRead(text, program)
       if (Array.isArray(program)) return entry({ faults: program })
       const { wrong, fine, lost } = colorSettings(program.options, one.materials, look.values, options, wishes)
+      const missing: PropFault[] = []
+      if (preview) {
+        for (const [key, option] of Object.entries(program.options)) {
+          if (option.type !== 'string' || 'enum' in option) continue
+          const value = options[key] ?? look.values[key] ?? (option.look && look.values[option.look])
+          if (typeof value !== 'string' || !/^[\p{L}\d][\p{L}\d _.-]*$/u.test(value) || fine[key] === value) continue
+          const color = option.default.startsWith('#') ? option.default : '#b98d63'
+          fine[key] = color
+          missing.push({
+            severity: 'warning',
+            option: key,
+            message: `no material "${value}" here for ${key}. Showing ${color} until you supply it in materials`,
+          })
+        }
+      }
       const controls = controlsOf(program.options, fine)
-      if (wrong.length)
-        return entry({ controls, faults: wrong.map(({ key, message }) => failed(message, { option: key })) })
+      const errors = missing.length ? wrong.filter(({ key }) => !missing.some((one) => one.option === key)) : wrong
+      if (errors.length)
+        return entry({ controls, faults: errors.map(({ key, message }) => failed(message, { option: key })) })
       const roll = (name: string) => ((rolled = true), chance(seed, name))
       const { puts, ...own } = await program.run(
         { high },
@@ -373,7 +391,7 @@ export async function runProps(
         ...(product && { product: { ...product } }),
         ...(mass !== undefined && { mass }),
         controls,
-        faults: [...own.faults, ...warnings],
+        faults: [...own.faults, ...warnings, ...missing],
       }
       const whole = entry(said, rolled ? { rolled } : {})
       if (errorsIn(own.faults).length) delete whole.prop.parts
@@ -551,13 +569,12 @@ export async function runHouse(
   const suites = textOf.suites ?? new Map<string, SuiteProgram>()
   const old = before && knownRooms.get(before.of)
   const finish = async (find: FindProp) => {
-    if (Object.values(house.materials).some((one) => 'from' in one))
-      find.pattern = await runPatterns(house, files, programIn(textOf, standardPattern), {
-        end,
-        signal,
-        timeout,
-        before,
-      })
+    await drawMaterials(find, house.materials, [...withRooms(house, find).objects, ...things], files, textOf, {
+      end,
+      signal,
+      timeout,
+      before,
+    })
     return find
   }
   // A change that was refused can be tried again even after the room has gone.
@@ -744,10 +761,11 @@ export async function freezeHouse(
 ): Promise<{ house: WrittenHouse; problems: Props['problems'] }> {
   refuseOthers(house)
   const textOf = reader(files, read)
+  const timeout = options.timeout ?? ALL
+  const end = performance.now() + timeout
   const isMeant = ({ id }: { id: string }) => !ids || ids.includes(id)
   const hasRooms = house.floors.some(({ rooms }) => rooms.some((room) => isFurnished(room) && isMeant(room)))
-  const hasPatterns = !ids && Object.values(house.materials).some((one) => 'from' in one)
-  const ran = hasRooms || hasPatterns ? await runHouse(house, files, { ...options, textOf }) : undefined
+  const ran = hasRooms ? await runHouse(house, files, { ...options, textOf }) : undefined
   const own = ran ? settledIn(house, ran, isMeant) : { house, problems: [] }
   const written = new Set(house.objects)
   // With all that is in a room that is meant.
@@ -768,6 +786,11 @@ export async function freezeHouse(
     if (!prop?.parts || errorsIn(prop.faults).length) return object
     const { parts, controls, name, as, lift, product, mass, puts, file = from!, look } = prop
     const others = puts?.filter((one) => one !== file)
+    const used = new Set([
+      ...parts.flatMap(({ surface, accent }) => [surface, accent]),
+      ...controls.map(({ value }) => value),
+    ])
+    const names = Object.keys(house.materials).filter((name) => used.has(name))
     // Of a kind more may have been asked than its file has.
     const known = Object.entries(values).filter(([option]) => controls.some((one) => one.name === option))
     return {
@@ -785,6 +808,7 @@ export async function freezeHouse(
         file: {
           seed,
           high: around(object).high,
+          ...(names.length && { materials: names }),
           // What it puts on itself goes along.
           ...(others?.length && { files: Object.fromEntries(others.map((one) => [one, texts.get(one)!])) }),
           ...(look && { look: structuredClone(look) }),
@@ -793,16 +817,33 @@ export async function freezeHouse(
       },
     }
   })
-  const pattern = ids ? undefined : ran?.pattern
+  await drawMaterials(
+    of,
+    house.materials,
+    meant,
+    files,
+    textOf,
+    {
+      ...options,
+      before: ran ? { of: ran } : options.before,
+      timeout,
+      end,
+    },
+    !!ids,
+  )
+  const { pattern, woods } = of
   const materials = Object.fromEntries(
-    Object.entries(own.house.materials).map(([name, source]) => {
+    Object.entries({ ...woods, ...own.house.materials }).map(([name, source]) => {
       const made = 'from' in source ? pattern?.(name, source)?.material : undefined
       return [name, made ? structuredClone(made) : source]
     }),
   )
   const faults = propFaults(
     house,
-    Object.assign((object: NamedProp) => (meant.includes(object as HouseObject) ? of(object) : undefined), { pattern }),
+    Object.assign((object: NamedProp) => (meant.includes(object as HouseObject) ? of(object) : undefined), {
+      pattern,
+      woods,
+    }),
   )
   const next = { ...own.house, materials, objects }
   return {
@@ -896,13 +937,18 @@ async function asideOf(read: Promise<FileOptions>): Promise<PropFault[]> {
 }
 
 export interface PropCheck extends Omit<Prop, 'faults'> {
+  /** Drawings and photos for a preview that uses named materials. */
+  materials?: House['materials']
   /** Width, depth, height in metres. */
   size?: P3
   /** Errors: without `parts` it makes no piece, with them something on it is missing. Warnings: something looks wrong. */
   problems: PropFault[]
 }
 export interface PropCheckOptions
-  extends Omit<PropsOptions, 'before'>, Pick<HouseObject, 'options' | 'seed' | 'look' | 'changes'> {
+  extends
+    Omit<PropsOptions, 'before'>,
+    Pick<HouseObject, 'options' | 'seed' | 'look' | 'changes'>,
+    Partial<Pick<House, 'materials'>> {
   /** How high the room is; default 2.5. */
   high?: number
   /** Those that it puts on itself, as far as they are read; `read` gets the others. */
@@ -912,15 +958,34 @@ export interface PropCheckOptions
 /** A prop by itself, for an editor of its file; `options`, `seed`, `look` and `changes`: what the person tries there. */
 export async function checkProp(
   text: string,
-  { options, seed, look, changes, high = USUAL_HIGH, files, ...work }: PropCheckOptions = {},
+  { options, seed, look, changes, high = USUAL_HIGH, files, materials, ...work }: PropCheckOptions = {},
 ): Promise<PropCheck> {
   // No file has this name.
   const thing = { from: '', options, seed, look, changes }
   const all = { ...files, '': text }
   const textOf = reader(all, work.read)
-  const around: Surroundings = () => ({ high, looks: look === undefined ? [] : [look], roll: BY_ITSELF })
+  const around: Surroundings = () => ({
+    materials: Object.keys(materials ?? {}),
+    high,
+    looks: look === undefined ? [] : [look],
+    roll: BY_ITSELF,
+  })
   const programs: Programs = new Map()
-  const { faults, ...prop } = (await runProps([thing], all, { ...work, around, textOf, programs }))(thing)!
+  const timeout = work.timeout ?? ALL
+  const end = performance.now() + timeout
+  const of = await runProps([thing], all, { ...work, around, textOf, programs, preview: !materials })
+  const { faults, ...prop } = of(thing)!
+  await drawMaterials(of, materials ?? {}, [thing], all, textOf, { end, timeout, signal: work.signal })
+  const drawings: House['materials'] = {}
+  const problems: PropFault[] = []
+  for (const [name, source] of Object.entries({ ...of.woods, ...materials })) {
+    if (!('from' in source)) drawings[name] = source
+    else {
+      const result = of.pattern?.(name, source)
+      if (result?.material) drawings[name] = result.material
+      if (result) problems.push(...result.problems)
+    }
+  }
   const wrongLook =
     look === undefined
       ? []
@@ -935,8 +1000,10 @@ export async function checkProp(
   return {
     ...prop,
     ...(parts && { size: partsSize(parts) }),
+    ...(Object.keys(drawings).length && { materials: drawings }),
     problems: [
       ...faults,
+      ...problems,
       ...aside,
       ...wrongLook.map((message): PropFault => ({ severity: 'warning', message: `look: ${message}` })),
       ...(parts ? designProblems(parts, lift !== undefined) : []).map((message): PropFault => ({
@@ -1081,6 +1148,7 @@ export async function placeSuite(
     limits: () => ({ timeout: end - performance.now(), signal }),
     run: async (more) => (of = await run(more, of)),
   })
+  await drawMaterials(of, house.materials, placed.house.objects, files, textOf, { end, signal, timeout, before })
   return { ...placed, of }
 }
 
@@ -1169,11 +1237,35 @@ type PatternEntry = PatternCheck & { text: string }
 type FindPattern = NonNullable<FindProp['pattern']>
 const knownPatterns = new WeakMap<FindPattern, Map<string, PatternEntry>>()
 
+type PatternWork = PropsOptions & { end: number; timeout: number }
+
+/** Only after all the rooms and puts have run do we know which kinds of wood are visible. */
+async function drawMaterials(
+  of: FindProp,
+  materials: House['materials'],
+  objects: readonly NamedProp[],
+  files: Files,
+  textOf: Reader,
+  work: PatternWork,
+  onlyWood = false,
+) {
+  const woods: Record<string, PatternMaterial> = {}
+  for (const object of objects)
+    for (const part of of(object)?.parts ?? [])
+      for (const name of [part.surface, part.accent])
+        if (name && WOODS.includes(name) && !Object.hasOwn(materials, name))
+          woods[name] ??= { from: 'wood', options: { kind: name } }
+  if (Object.keys(woods).length) of.woods = woods
+  const sources = onlyWood ? woods : { ...woods, ...materials }
+  if (Object.values(sources).some((one) => 'from' in one))
+    of.pattern = await runPatterns(sources, files, programIn(textOf, standardPattern), work)
+}
+
 async function runPatterns(
-  house: House,
+  materials: House['materials'],
   files: Files,
   read: (name: string) => Promise<Text>,
-  { end, signal, timeout, before }: PropsOptions & { end: number; timeout: number },
+  { end, signal, timeout, before }: PatternWork,
 ): Promise<FindPattern> {
   const { patternProgramOf, draw } = await import('./pattern.js')
   const { NoTime, ONE } = await import('./read.js')
@@ -1188,7 +1280,7 @@ async function runPatterns(
     if (left <= 0) throw new NoTime()
     return { timeout: Math.min(ONE, left), signal }
   }
-  for (const [name, source] of Object.entries(house.materials)) {
+  for (const [name, source] of Object.entries(materials)) {
     if (!('from' in source)) continue
     const key = keyOf(name, source)
     if (made.has(key)) continue

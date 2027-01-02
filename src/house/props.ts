@@ -63,6 +63,8 @@ export type NamedProp = Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' |
   Partial<Pick<HouseObject, 'id' | 'position'>>
 /** Finds what a thing of a house is; undefined when that is not known (yet). */
 export interface FindProp {
+  /** Wood named by pieces without a material of that name in the house. */
+  woods?: Record<string, PatternMaterial>
   pattern?: (name: string, source: PatternMaterial) => { material?: PhotoMaterial; problems: PropFault[] } | undefined
   (object: NamedProp): Prop | undefined
   /** What the file of a room made of it; when it has changed since, what it made the last time. */
@@ -109,7 +111,7 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   refuseFilled(house)
   let whole = withRooms(house, of)
   if (of.pattern) {
-    const materials = { ...whole.materials }
+    const materials = { ...of.woods, ...whole.materials }
     for (const [name, source] of Object.entries(materials)) {
       if (!('from' in source)) continue
       const made = of.pattern(name, source)?.material
@@ -145,7 +147,7 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
  */
 export const propFaults = (house: House, of: FindProp, severity: PropFault['severity'] = 'error'): Fault[] => [
   ...objectFaults(house.objects, of, severity),
-  ...Object.entries(house.materials).flatMap(([name, source]): Fault[] => {
+  ...Object.entries({ ...of.woods, ...house.materials }).flatMap(([name, source]): Fault[] => {
     if (!('from' in source)) return []
     const problems = of.pattern?.(name, source)?.problems ?? []
     return problems

@@ -1,5 +1,19 @@
+import { rebuild } from '../src/agent/carpentry'
 import { expect, test } from 'bun:test'
-import { bench, checkHouse, fillProps, onBench, propOptions, standardPiece, standardPieces } from '../src/index'
+import {
+  bench,
+  checkProp,
+  freezeHouse,
+  packHouse,
+  unpackHouse,
+  standardPattern,
+  checkHouse,
+  fillProps,
+  onBench,
+  propOptions,
+  standardPiece,
+  standardPieces,
+} from '../src/index'
 
 const oak = { from: 'wood', options: { kind: 'oak' } }
 
@@ -52,4 +66,68 @@ test('the schema, a look and explicit settings see the same materials, even past
   expect(after.of(table)!.parts!.every(({ surface }) => surface === 'my-oak')).toBe(true)
   delete house.materials['my-oak']
   expect((await fillProps(house, {}, { before: after })).problems[0]!.severity).toBe('error')
+})
+
+test('wood comes from the pattern, is shared, and gives way to a house material', async () => {
+  const { text } = (await standardPiece('table'))!
+  const kind = (await standardPattern('wood'))!.options.properties.kind!
+  if (!('enum' in kind)) throw new Error('wood needs its kinds')
+  const house = bench({ type: 'custom', from: 'table' })
+  const table = onBench(house)!
+  house.objects = kind.enum.flatMap((wood) =>
+    ['table', 'shelf'].map((from, i) => ({ ...table, from, id: wood + i, options: { wood } })),
+  )
+  const before = await fillProps(house, {})
+  expect(before.problems).toEqual([])
+  expect(Object.keys(before.house.materials)).toEqual([...kind.enum])
+  for (const { parts, options } of before.house.objects) {
+    expect(parts!.some((p) => p.surface === options!.wood)).toBe(true)
+    expect(before.house.materials[String(options!.wood)]!.relief).toBeDefined()
+  }
+  expect(house.materials).toEqual({})
+  const preview = await checkProp(text, { options: { wood: 'walnut' } })
+  expect(preview.materials!.walnut).toEqual(before.house.materials.walnut!)
+  house.materials.walnut = oak
+  const other = await fillProps(house, {}, { before })
+  expect(other.house.materials.walnut!.image).not.toBe(before.house.materials.walnut!.image)
+  expect(other.house.materials.pine).toBe(before.house.materials.pine!)
+  house.materials.walnut = { from: 'wood', options: { kind: 'cherry' } }
+  const cherry = await fillProps(house, {}, { before: other })
+  expect(cherry.house).toEqual((await fillProps(house, {})).house)
+  expect(cherry.house.materials.walnut!.image).not.toBe(other.house.materials.walnut!.image)
+  expect((await checkProp(text, { options: { soft: 'walnut' }, materials: {} })).parts).toBeUndefined()
+})
+
+test('a preview can supply a house material or show a plain color and say which material is missing', async () => {
+  const text = `export const options={legs:{type:'string',format:'color',look:'wood',default:'#ad7945'}}
+    export default (_,dice,set)=>({parts:[
+      part('one',{shape:'box',size:[1,1,1],surface:'metal:'+set.legs}),
+      part('two',{shape:'box',size:[1,1,1],at:[0,0,1],surface:baseColor(set.legs)})]})`
+  for (const input of [{ options: { legs: 'my-oak' } }, { look: { values: { wood: 'my-oak' } } }]) {
+    const missing = await checkProp(text, input)
+    expect(missing.problems[0]).toMatchObject({ severity: 'warning', message: expect.stringContaining('my-oak') })
+    expect(missing.parts![0]!.surface).toBe('metal:#ad7945')
+    const good = await checkProp(text, { ...input, materials: { 'my-oak': oak } })
+    expect(good.problems).toEqual([])
+    expect(good.parts!.map((p) => p.surface)).toEqual(['my-oak', '#ad7945'])
+  }
+  const painted = await checkProp(text, { options: { legs: '#112233' } })
+  expect(painted.parts!.map((p) => p.surface)).toEqual(['metal:#112233', '#112233'])
+  expect((await checkProp(text, { options: { legs: '#xyz' } })).parts).toBeUndefined()
+})
+
+test('a parcel and a partial freeze keep the wood of the pieces they carry', async () => {
+  const house = bench({ type: 'custom', from: 'table', options: { wood: 'walnut', runner: true, soft: 'my-oak' } })
+  house.materials['my-oak'] = oak
+  const partial = await freezeHouse(house, {}, { ids: ['piece'] })
+  expect(partial.house.materials['my-oak']).toEqual(oak)
+  expect(partial.house.materials.walnut!.image).toBeDefined()
+  const frozen = await freezeHouse(house, {})
+  expect(frozen.problems).toEqual([])
+  const next = unpackHouse(packHouse({ name: 'room', house: frozen.house, original: frozen.house })).house
+  expect(checkHouse(next)).toEqual([])
+  expect(next.materials).toEqual((await fillProps(house, {})).house.materials)
+  expect(onBench(next)!.parts).toEqual(onBench(frozen.house)!.parts)
+  const { draft } = await rebuild(onBench(next)!.recipe!, undefined)
+  expect(draft.parts).toEqual(onBench(next)!.parts!)
 })
