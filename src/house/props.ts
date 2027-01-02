@@ -106,22 +106,17 @@ export function saidByFile(object: HouseObject): (keyof HouseObject)[] {
   )
 }
 
+/** Boards keep their joints over the material named after the colon. */
+export function* partMaterials(parts: Part[] = []) {
+  for (const part of parts)
+    for (const surface of [part.surface, part.accent])
+      if (surface) yield surface.startsWith('planks:') ? surface.slice(7) : surface
+}
+
 /** The same house with the parts of its props, as far as they are known. */
 export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   refuseFilled(house)
   let whole = withRooms(house, of)
-  if (of.pattern) {
-    const materials = { ...of.woods, ...whole.materials }
-    for (const [name, source] of Object.entries(materials)) {
-      if (!('from' in source)) continue
-      const made = of.pattern(name, source)?.material
-      if (made) {
-        drawn.add(made)
-        materials[name] = made
-      }
-    }
-    whole = { ...whole, materials }
-  }
   const objects = whole.objects.map((object) => {
     const prop = object.from === undefined ? undefined : of(object)
     if (!prop?.parts) return object
@@ -137,6 +132,22 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
       parts,
     }
   })
+  if (of.pattern) {
+    const materials = { ...whole.materials }
+    // An edit may have tried more than one wood before it settled on these parts.
+    if (of.woods)
+      for (const { parts } of objects)
+        for (const name of partMaterials(parts)) if (Object.hasOwn(of.woods, name)) materials[name] ??= of.woods[name]!
+    for (const [name, source] of Object.entries(materials)) {
+      if (!('from' in source)) continue
+      const made = of.pattern(name, source)?.material
+      if (made) {
+        drawn.add(made)
+        materials[name] = made
+      }
+    }
+    whole = { ...whole, materials }
+  }
   const same = objects.every((object, i) => object === whole.objects[i])
   return (same ? whole : { ...whole, objects }) as House as FilledHouse
 }

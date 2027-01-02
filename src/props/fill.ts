@@ -39,6 +39,7 @@ import {
   type FindProp,
   type NamedProp,
   namesProps,
+  partMaterials,
   type Prop,
   propFaults,
   type PropFault,
@@ -779,10 +780,7 @@ export async function freezeHouse(
     if (!prop?.parts || errorsIn(prop.faults).length) return object
     const { parts, controls, name, as, lift, product, mass, puts, file = from!, look } = prop
     const others = puts?.filter((one) => one !== file)
-    const used = new Set([
-      ...parts.flatMap(({ surface, accent }) => [surface, accent]),
-      ...controls.map(({ value }) => value),
-    ])
+    const used = new Set([...partMaterials(parts), ...controls.map(({ value }) => value)])
     const names = Object.keys(house.materials).filter((name) => used.has(name))
     // Of a kind more may have been asked than its file has.
     const known = Object.entries(values).filter(([option]) => controls.some((one) => one.name === option))
@@ -1253,12 +1251,9 @@ async function drawMaterials(
 ) {
   const woods: Record<string, PatternMaterial> = {}
   for (const object of objects)
-    for (const part of of(object)?.parts ?? [])
-      for (const surface of [part.surface, part.accent]) {
-        const name = surface?.startsWith('planks:') ? surface.slice(7) : surface
-        if (name && WOODS.includes(name) && !Object.hasOwn(materials, name))
-          woods[name] ??= { from: 'wood', options: { kind: name } }
-      }
+    for (const name of partMaterials(of(object)?.parts))
+      if (WOODS.includes(name) && !Object.hasOwn(materials, name))
+        woods[name] ??= { from: 'wood', options: { kind: name } }
   if (Object.keys(woods).length) of.woods = woods
   const sources = onlyWood ? woods : { ...woods, ...materials }
   if (Object.values(sources).some((one) => 'from' in one))

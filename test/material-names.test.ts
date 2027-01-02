@@ -209,3 +209,18 @@ test('planks keep their joints over a shared drawing, even when frozen', async (
   expect(frozen.materials.walnut).toMatchObject({ grain: true })
   expect(Object.keys(frozen.materials)).toEqual(['walnut'])
 })
+
+test('a frozen piece remembers a material used only under the boards of another piece', async () => {
+  const house = bench({ type: 'custom', from: 'outer.prop.ts' })
+  house.materials['my-oak'] = oak
+  const files = {
+    'outer.prop.ts': "export default ()=>({parts:[put('top',{from:'boards.prop.ts',options:{wood:'my-oak'}})]})",
+    'boards.prop.ts': `export const options = {wood:{type:'string',format:'color',default:'#776644'}}
+      export default (_, dice, set) => ({parts:[part('board',{shape:'box',size:[1,1,0.1],surface:'planks:'+set.wood})]})`,
+  }
+  const frozen = await freezeHouse(house, files)
+  expect(frozen.problems).toEqual([])
+  const piece = onBench(frozen.house)!
+  expect(piece.parts![0]!.surface).toBe('planks:my-oak')
+  expect((await rebuild(piece.recipe!, undefined)).draft.parts).toEqual(piece.parts!)
+})

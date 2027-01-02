@@ -1,3 +1,4 @@
+import { filled } from '../src/house/props'
 import { expect, test } from 'bun:test'
 import { rebuild } from '../src/agent/index'
 import { runTool } from '../src/agent/script'
@@ -167,4 +168,10 @@ test('a wood option can listen under another name even after freezing', async ()
   expect(onBench(next.house)!.parts![0]!.surface).toBe('cherry')
   expect(next.house.materials.cherry!.image).toBeDefined()
   expect(checkHouse(next.house)).toEqual([])
+})
+
+test('the filled house after an edit keeps only the wood still in use', async () => {
+  const house = bench({ type: 'custom', from: 'table', options: { wood: 'oak' } })
+  const result = await restyleObject(house, PIECE, { material: 'walnut' })
+  expect(Object.keys(filled(result.house, result.of).materials)).toEqual(['walnut'])
 })
