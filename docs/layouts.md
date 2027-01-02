@@ -41,6 +41,9 @@ layout:
 - A drawing has either `square` or `open` with the square first. Give each outline once around its edge, in metres east and north.
   A way needs a name and a line. By default it is a lane four metres wide. The reader inserts junctions, infers ends
   and derives ids from names. Use up to 80 ways, 1,200 points along them and 12 km of roads.
+- `wide` is the road between kerbs. Add `surface: sett` for cobbles or `walk: [1.5, 2]` for pavements 1.5 m wide
+  on the left along the line and 2 m on the right. Plots begin behind them. For paving all the way to the houses
+  use `walk: fronts`, with `kerb: 0` to carry the road surface to the walls at one height. See [Streets](streets.md).
 - For a continuous shopfront use `frontage: row` and a style that fills the plot, as in the
   [post town](../examples/post-town.scenery.yaml). The setback stays the same all along the street.
   On a straight run the plotter leaves just 5 mm between plots for rounding.
@@ -54,12 +57,14 @@ layout:
 ## The data
 
 ```ts
+type Pavement = number | 'fronts'
 interface Streets {
   /** The first is the square inside the ground. */
   open: { id: string; outline: P2[]; is: 'square' | 'green' | 'yard' }[]
   ways: {
     id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley' | 'footpath' | 'stairs'
     levels?: number[]; until?: string; through?: true
+    surface?: Surface; walk?: Pavement | [Pavement, Pavement]; kerb?: number
   }[]
   /** Groups of houses behind a grass verge or a continuous row. */
   frontage?: 'garden' | 'row'

@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [Streets](docs/streets.md) take `walk`, `kerb` and `surface`. Pavements can reach the house fronts, follow
+  rounded corners and fill small gaps. `Grown.paving` and `pavingAt` give the same surfaces to drawing and walking.
+  [Geographic imports](docs/geo.md) read OSM pavement and surface tags and use the houses to fill in missing
+  widths and pavements. `guessStreets` runs that step on its own.
+
 ## [0.41.0] - 2027-01-02
 
 - Programs now run through madmanscript. In `formhouse/program`, replace `generatorOf(text, { globals: names, … })` with

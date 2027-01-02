@@ -86,6 +86,19 @@ const result = importOverpass(overpassJson, {
 })
 ```
 
+## From kerb to house front
+
+`parseOverpass` reads the road surface and the `sidewalk` tags, including widths for either side. Read a pair
+along the line, left first. On a `GeoWay`, `true` means there is a pavement of unknown width, `0` means none
+and an open side is undecided. `measured` marks a width given by the source. A lane count alone measures
+only the room for traffic.
+
+`buildGeoScenery` joins compatible ways, exchanges the two sides when it reverses one and then looks at the
+houses. `guessStreets(scene)` does that last step by itself on the lines you give it. It returns a new scene
+with `guessed: true` on ways it changed. It can widen a single lane between distant fronts, carry a pavement
+up to a row of houses, or pave a narrow lane from wall to wall without a kerb. It works on Overture ways too.
+See [Streets](streets.md#the-import) for the distances and the order in which the tags count.
+
 ## Where the buildings stand
 
 `buildGeoScenery` puts a finished house on a [free plot](layouts.md#free-plots) at its surveyed
