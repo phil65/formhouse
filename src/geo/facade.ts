@@ -4,6 +4,7 @@ import { angleOf, chance } from '../scenery/dice.js'
 import type { Front, Stretch } from './fronts/front.js'
 import * as fronts from './fronts/index.js'
 import { shop } from './fronts/shop.js'
+import { iconOf } from './fronts/sign.js'
 import { signedCivic } from './fronts/signed-civic.js'
 import { type Place, stretches } from './fronts/tenants.js'
 import { classifyBuildingUse } from './geom.js'
@@ -15,17 +16,21 @@ import type { GeoBuilding, GeoTenant } from './types.js'
 const kinds = Object.values(fronts)
 
 /** A point naming the shop that occupies the building describes the same entrance. */
-export function frontOf(building: GeoBuilding): { front: Front; tenants?: GeoTenant[] } {
+export function frontOf(building: GeoBuilding): { front: Front; tenants?: GeoTenant[]; kind?: string } {
   const { use, tenants } = building
   const kind = use?.trim().toLowerCase()
   const specialty = building.shop && shopFront(building.shop)
-  const front = specialty || kinds.find((f) => kind && f.is.includes(kind)) || fronts[classifyBuildingUse(use)]
+  const trade = building.shop ?? (kind === 'pharmacy' ? kind : undefined)
+  const base = specialty || kinds.find((f) => kind && f.is.includes(kind)) || fronts[classifyBuildingUse(use)]
+  const ordinary = base === fronts.commercial || base === fronts.residential
+  const front = ordinary && trade && iconOf(trade) ? shop : base
   if (front === fronts.civic && building.signName && groundUse(kind)) return { front: signedCivic, tenants }
-  if (!tenants?.length || !(front.shop || building.shop || front === fronts.commercial)) return { front, tenants }
+  if (!tenants?.length || !(front.shop || trade || front === fronts.commercial)) return { front, tenants, kind: trade }
   const name = signNameOf(building)
   const own = tenants.find((tenant) => sameName(tenant.name, name))
-  if (!own) return { front, tenants }
+  if (!own) return { front, tenants, kind: trade }
   return {
+    kind: trade ?? own.kind,
     front: front.shop ? front : (shopFront(own.kind) ?? shop),
     tenants: tenants.filter((tenant) => !sameName(tenant.name, name)),
   }
@@ -38,6 +43,7 @@ export function shopFront(kind: string): Front | undefined {
 interface Facade {
   building: GeoBuilding
   front: Front
+  kind?: string
   objects: HouseObject[]
 }
 
@@ -65,12 +71,12 @@ function outside(wall: Wall, stretch: Stretch, offset: number, lift: number, par
   }
 }
 
-export function faceWall(wall: Wall, { building, front, objects }: Facade, site: Site): void {
+export function faceWall(wall: Wall, { building, front, kind, objects }: Facade, site: Site): void {
   const { id, from, to } = wall
   const { lift, places, ...floor } = site
   const length = dist(from, to)
   if (length < 1.8 || site.height < 1.5) return
-  const at: Stretch = { id, length, ...floor, name: signNameOf(building), seed: chance(building.id, id) }
+  const at: Stretch = { id, length, ...floor, kind, name: signNameOf(building), seed: chance(building.id, id) }
   function put(stretch: Stretch, offset: number, { openings, parts }: { openings: Opening[]; parts?: Part[] }) {
     if (parts?.length) objects.push(outside(wall, stretch, offset, lift, parts))
     for (const opening of openings) {
@@ -109,6 +115,7 @@ export function faceWall(wall: Wall, { building, front, objects }: Facade, site:
       ...at,
       id: shopId,
       name: tenant.name,
+      kind: tenant.kind,
       length: width,
       isFront: true,
       seed: chance(building.id, shopId),

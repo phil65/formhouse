@@ -4,6 +4,7 @@ import { chance, pick } from '../../scenery/dice.js'
 import { clamp, roundCm } from '../project.js'
 import { commercial } from './commercial.js'
 import { type Front, type Stretch, tryPushOpening } from './front.js'
+import { sign } from './sign.js'
 
 const paint = ['#23534e', '#743b3b', '#284764', '#3b3b37', '#645137']
 
@@ -95,7 +96,12 @@ export const shop: Front = {
         surface: color,
       })
     }
-    if (shade) parts.push(...awning(width, top, color))
+    const signParts = sign(at, color)
+    if (signParts.length) {
+      // Roll up the awning so someone coming along the pavement can see the sign.
+      const surface = shade ? 'stripes:' + color : color
+      parts.push({ shape: 'box', size: [width, 0.18, 0.09], at: [0, -0.09, top], surface }, ...signParts)
+    } else if (shade) parts.push(...awning(width, top, color))
     else parts.push({ shape: 'box', size: [width, 0.32, 0.07], at: [0, -0.16, top + 0.02], surface: color })
     return { openings, parts }
   },

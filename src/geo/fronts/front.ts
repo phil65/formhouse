@@ -10,6 +10,7 @@ export interface Stretch {
   isFront: boolean
   isStreet: boolean
   name?: string
+  kind?: string
   seed: number
 }
 

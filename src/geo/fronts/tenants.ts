@@ -58,7 +58,7 @@ function row(places: Place[], start: number, end: number) {
     const limit = end - remaining * least
     const middle = remaining ? (along + places[i + 1]!.along) / 2 : end
     const to = clamp(middle, next + least, limit)
-    const length = Math.min(usual, to - next)
+    const length = Math.min(tenant.kind === 'kiosk' ? 4 : usual, to - next)
     const from = clamp(along - length / 2, next, to - length)
     next = to
     return { tenant, from, length }
