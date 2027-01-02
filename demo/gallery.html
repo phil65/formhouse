@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gallery · formhouse</title>
+    <link rel="icon" href="data:," type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./gallery.css" />
+  </head>
+  <body>
+    <header>
+      <h1>formhouse</h1>
+      <nav class="pages" aria-label="Demos">
+        <a href="./">Towns</a>
+        <a href="./geo.html">Real places</a>
+        <a href="./geo-eval.html">Geo eval</a>
+        <a href="./gallery.html" aria-current="page">Gallery</a>
+      </nav>
+      <a class="source" href="https://github.com/phil65/formhouse" target="_blank" rel="noopener">Source ↗</a>
+    </header>
+    <main>
+      <section id="overview" aria-label="Gallery">
+        <div class="filters">
+          <h2 tabindex="-1">Gallery</h2>
+          <input type="search" id="search" placeholder="Search the gallery" aria-label="Search the gallery" />
+          <select id="role" aria-label="Filter by role">
+            <option value="">All roles</option>
+          </select>
+          <select id="tag" aria-label="Filter by tag">
+            <option value="">All tags</option>
+          </select>
+        </div>
+        <nav id="kinds" aria-label="Kinds"></nav>
+        <p id="empty" hidden>No matches. <button id="reset">Clear filters</button></p>
+        <div id="tiles"></div>
+      </section>
+      <section id="detail" hidden aria-labelledby="name">
+        <div class="bar">
+          <a id="back" href="#">← Gallery</a>
+          <span id="kind"></span>
+          <h2 id="name" tabindex="-1"></h2>
+          <button id="compare" aria-pressed="false">Compare</button>
+        </div>
+        <div class="workspace">
+          <section class="preview" aria-label="3D preview">
+            <div class="stage">
+              <canvas
+                tabindex="0"
+                aria-label="3D model. Drag or use arrow keys to turn, scroll or press plus and minus to zoom. Home fits the model."
+              ></canvas>
+              <div id="captions" hidden></div>
+              <span id="loading" role="status">Building…</span>
+              <p id="reason" role="alert" hidden></p>
+            </div>
+            <div class="tools">
+              <span id="size" title="Width, depth and height"></span>
+              <label><input id="grid" type="checkbox" />1 m grid</label>
+              <label title="A person of 1.75 m"><input id="person" type="checkbox" />Person</label>
+              <button id="fit">Fit view</button>
+            </div>
+          </section>
+          <section class="settings" aria-label="Settings">
+            <p id="about"></p>
+            <div class="actions">
+              <label for="seed">Seed</label>
+              <input id="seed" type="number" min="0" step="1" />
+              <button id="dice" aria-label="Roll another seed" title="Roll another seed">⚄</button>
+              <button id="defaults">Reset all</button>
+            </div>
+            <div id="fields"></div>
+            <div class="actions">
+              <h3>JSON</h3>
+              <button id="copy">Copy JSON</button>
+            </div>
+            <pre id="snippet" tabindex="0"></pre>
+            <p id="note"></p>
+            <details id="program">
+              <summary></summary>
+              <pre id="code" tabindex="0"></pre>
+            </details>
+          </section>
+        </div>
+      </section>
+    </main>
+    <noscript>This gallery needs JavaScript and WebGL.</noscript>
+    <script type="module" src="./gallery.ts"></script>
+  </body>
+</html>

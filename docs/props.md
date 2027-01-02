@@ -204,7 +204,7 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
 
 ## Standard pieces
 
-These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": "sofa", … }`.
+To look at them and try their options: the [gallery](https://phil65.github.io/formhouse/gallery.html). These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": "sofa", … }`.
 
 | `from` | | Options |
 | --- | --- | --- |
