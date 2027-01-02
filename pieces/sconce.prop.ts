@@ -37,18 +37,18 @@ export default function sconce(_: Where, _dice: Dice, set: OptionsOf<typeof opti
         profile: [[0.26, 0], [0.3, 0.14], [0.85, 0.38], [1, 0.48], [1, 0.59], [0.72, 0.61], [0.78, 1]],
       }),
       part('trim', { shape: 'ring', size: [0.077, 0.077, 0.006], at: [0, y, 0.141], surface: 'metal:' + set.accent }),
-      shade === 'globe' && part('globe', { shape: 'sphere', size: [0.16, 0.16, 0.16], at: [0, y, 0.144], surface: light, glow: true }),
+      shade === 'globe' && part('globe', { shape: 'sphere', size: [0.16, 0.16, 0.16], at: [0, y, 0.144], surface: light, glow: 0.5 }),
       shade === 'candle' && [
         part('sleeve', { shape: 'cylinder', size: [0.045, 0.045, 0.136], at: [0, y, 0.152], surface: '#fff3da' }),
         part('flame', {
-          shape: 'turned', size: [0.045, 0.045, 0.084], at: [0, y, 0.288], surface: light, glow: true,
+          shape: 'turned', size: [0.045, 0.045, 0.084], at: [0, y, 0.288], surface: light, glow: 0.5,
           profile: [[0.45, 0], [0.9, 0.14], [1, 0.35], [0.76, 0.61], [0, 1]],
         }),
       ],
       shade === 'fan' && [
         part('fan', {
           shape: 'outline', outline: [...fan, ...fan.toReversed().map(([x, z]): P2 => [-x, z])],
-          at: [0, y, 0.152], thick: 0.024, bevel: 0.004, surface: light, glow: true,
+          at: [0, y, 0.152], thick: 0.024, bevel: 0.004, surface: light, glow: 0.5,
         }),
         [0.064, 0.116].map((x, i) => part('rib ' + i, {
           shape: 'tube', path: [[x * 0.15, y - 0.012, 0.151], [x, y - 0.012, 0.344 - i * 0.03]],
@@ -64,7 +64,7 @@ export default function sconce(_: Where, _dice: Dice, set: OptionsOf<typeof opti
             return [r * Math.sin(i * Math.PI / 5), r * Math.cos(i * Math.PI / 5)]
           }),
         }),
-        part('pearl', { shape: 'sphere', size: [0.115, 0.076, 0.115], at: [0, y - 0.044, 0.278], surface: light, glow: true }),
+        part('pearl', { shape: 'sphere', size: [0.115, 0.076, 0.115], at: [0, y - 0.044, 0.278], surface: light, glow: 0.5 }),
       ],
     ],
   }

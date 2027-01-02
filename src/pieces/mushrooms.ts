@@ -75,7 +75,7 @@ export default function mushrooms(_: Where, dice: Dice, set: OptionsOf<typeof op
         group('hat', { at: [lean, 0, h], rotate: [0, lean * 89 / d, 0], parts: [
           part('gills', { shape: 'turned', profile: [[0.14, 0], [0.75, 0.62], [1, 1]],
             size: [d * 0.93, d * 0.93, d * 0.11], at: [0, 0, -d * 0.09], surface: ivory }),
-          part('cap', { shape: 'turned', size: [d, d, d * 0.41], surface: cap, glow: glowing,
+          part('cap', { shape: 'turned', size: [d, d, d * 0.41], surface: cap, glow: glowing && 0.4,
             profile: [[0.95, 0], [1, 0.09], [0.94, 0.28], [0.81, 0.58], [0.61, 0.82], [0.36, 0.96], [0.1, 1]] }),
           spots && [
             part('spots', { shape: 'tube', sharp: true, profile: round, surface: ivory,

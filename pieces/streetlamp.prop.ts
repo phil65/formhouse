@@ -33,7 +33,7 @@ export default function streetlamp(_: Where, _dice: Dice, set: OptionsOf<typeof 
     const rim = hexagon(0.46, low + high)
     return [
       part('floor', { shape: 'cylinder', size: [wide * 0.58, wide * 0.58, 0.026], at: [0, y, low], surface: metal }),
-      part('light', { shape: 'hull', points: [...bottom, ...rim], glow: true, surface: set.light }),
+      part('light', { shape: 'hull', points: [...bottom, ...rim], glow: 2, surface: set.light }),
       bottom.map((point, i) => part('bar ' + i, { shape: 'tube', path: [point, rim[i]!], thick: 0.018, surface: metal })),
       part('roof', { shape: 'hull', points: [...hexagon(0.56, low + high), ...hexagon(0.08, low + high + roof + 0.02)], surface: metal }),
     ]
@@ -50,7 +50,7 @@ export default function streetlamp(_: Where, _dice: Dice, set: OptionsOf<typeof 
       ],
       set.hexagonal ? lantern() : [
         part('floor', { shape: 'box', size: [wide * 0.96, wide * 0.96, 0.04], at: [0, y, low], surface: metal }),
-        part('light', { shape: 'box', size: [wide * 0.82, wide * 0.82, high - 0.04], at: [0, y, low + 0.04], glow: true, surface: set.light }),
+        part('light', { shape: 'box', size: [wide * 0.82, wide * 0.82, high - 0.04], at: [0, y, low + 0.04], glow: 2, surface: set.light }),
         part('bar', { shape: 'box', size: [0.024, 0.024, high], at: [corner, y - corner, low], surface: metal, mirror: 'x' }),
         part('rear bar', { shape: 'box', size: [0.024, 0.024, high], at: [corner, y + corner, low], surface: metal, mirror: 'x' }),
         part('eaves', { shape: 'box', size: [wide * 1.12, wide * 1.12, 0.03], at: [0, y, low + high - 0.01], surface: metal }),

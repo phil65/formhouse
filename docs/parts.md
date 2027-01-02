@@ -72,7 +72,7 @@ All but `piece` need a `surface`, too. The fields in the last column are only fo
 - **`surface`**: `Surface`. Everything but a piece needs one.
 - **`material`**: `Material`. What it is made of below its surface, for its mass: a word such as "oak", "steel" or "foam". Only where the surface doesn't say it: "wood", "glass" and "stone" do, a color, "plaster" and cloth over something don't.
 - **`mass`**: `number`. What it weighs with all its copies, in kilograms, where volume and material can't tell: a motor, a solid weight. A piece that was put on another one by its file has its stated mass in its parts.
-- **`glow`**: `boolean`. Shines (lamps, candles).
+- **`glow`**: `boolean | number`. Shines (lamps, candles). A number also lights what is around it in the dark: 0.4 a candle, 1 a lamp, 1.5 a fire.
 - **`rest`**: `boolean`. Things can stand on it, or somebody can sit there: a board, a seat, a table top.
 - **`joint`**: `Joint`. It is part of a door, a drawer or a lid. Not with `mirror`: write both doors.
 - **`cut`**: `Cut[]`. *box, cylinder, cone, sphere, turned, outline, body, hull*: what is taken out of it (a sink, a niche). What is in its way is still the whole part.
@@ -152,7 +152,7 @@ Parts are in the piece's own frame, in metres: x right, y back, z up, the front 
 - sheet: cloth, with `thick` a bent shell, over `lines` [[[x, y, z], ...], ...], from one to the next; `sag`, `folds`. An awning: its back and front edge; a curtain: top and bottom, folds 8.
 - text: `text`, `font` "plain"|"serif"|"hand", `size` [w, 0, h], solid with depth, `at`; reads from front.
 - piece: a finished thing from the catalog: `piece`: "plant", `size`, `at`, `surface`, `accent`.
-- All: `surface` (needed), `mirror` "x", "y" or "xy" makes the other side or all four, `glow`: true shines in its color, `rest`: true on boards, seats and table tops to put things on.
+- All: `surface` (needed), `mirror` "x", "y" or "xy" makes the other side or all four, `glow`: true shines in its color, a number also lights the room (1: a lamp), `rest`: true on boards, seats and table tops to put things on.
 - `repeat` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: `at` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (`angle` < 360: to the last copy); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where `at` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
 - Up to 400 m. Hundreds of `piece` or round parts are slow: use a pattern.
 

@@ -1,6 +1,6 @@
 /** Every type of the catalog as a 3D object, built from its size and surfaces. */
 import * as THREE from 'three'
-import { CATALOG, partSize, partsSize } from '../house/catalog.js'
+import { CATALOG, partBoxes, partSize, partsSize } from '../house/catalog.js'
 import { expanded } from '../house/expand.js'
 import { stretchedJoint } from '../house/joints.js'
 import { isModel } from '../house/model.js'
@@ -72,7 +72,9 @@ function custom(k: Kit): void {
   const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)
   const rough = k.rough / Math.max(sx, sy, sz)
   const named = parts.flatMap((one, i) => expanded(one).map((part) => ({ part, name: partName(one, i) })))
+  const lights: Part[] = []
   for (const { part, name } of named) {
+    if (typeof part.glow === 'number') lights.push(part)
     k.part(name)
     k.hang(part.joint && stretchedJoint(part.joint, [sx, sy, sz]))
     const { shape, at = [0, 0, 0], rotate = 0, mirror = '', surface = '#cccccc', glow } = part
@@ -97,6 +99,18 @@ function custom(k: Kit): void {
       }
     }
   }
+  if (lights.length) lightUp(k, lights, [sx, sy, sz])
+}
+
+/** One light for all of them, in their middle: there is only room for a few in a picture. */
+function lightUp(k: Kit, parts: Part[], [sx, sy, sz]: V3): void {
+  const boxes = parts.flatMap(partBoxes)
+  const [x, y, z] = [0, 1, 2].map(
+    (i) => boxes.reduce((sum, { min, max }) => sum + min[i]! + max[i]!, 0) / 2 / boxes.length,
+  ) as V3
+  const strength = Math.max(...parts.map(({ glow }) => Number(glow)))
+  k.hang()
+  k.light(parts[0]!.surface ?? '#ffe2ad', [x * sx, z * sz, -y * sy], strength, 1.5 + 3 * strength)
 }
 
 /** Something from the catalog as a part. */
@@ -125,7 +139,7 @@ function write(k: Kit, part: Part, matrix: THREE.Matrix4): void {
     return
   }
   const color = `#${surfaceColor(surface).getHexString()}`
-  const letters = k.library.lettering?.(text, color, font, glow)
+  const letters = k.library.lettering?.(text, color, font, Boolean(glow))
   if (!letters) return
   const height = Math.min(high, wide / letters.ratio)
   const plane = new THREE.PlaneGeometry(height * letters.ratio, height).translate(0, high / 2, 0.001)

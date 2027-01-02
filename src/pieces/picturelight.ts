@@ -71,7 +71,7 @@ export default function picturelight(_: Where, _dice: Dice, set: OptionsOf<typeo
       }),
       part('lamp', {
         shape: 'cylinder', size: [0.035, 0.035, width - 0.02], rotate: [0, 90, 0], at: [0.01 - width / 2, y, 0.078],
-        surface: set.light, glow: true,
+        surface: set.light, glow: 0.4,
       }),
     ],
   }

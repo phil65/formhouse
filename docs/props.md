@@ -112,6 +112,17 @@ Pass `{ materials: house.materials }` to `propOptions` or `checkProp` and the ma
 `standardPiece('table', house.materials)`. A preview returns its drawings in `materials`. Without a material table,
 it draws known woods and warns about a missing name while showing a plain color.
 
+`metal` options also take `brass`, `copper`, `chrome`, `gold` and `iron`, polished as on any other part. A color gives
+satin metal of that color.
+
+### Lamps and fires
+
+`glow: true` makes a part shine. It doesn't light anything else. Give it a number when it should:
+`part('bulb', { shape: 'sphere', size: [0.1, 0.1, 0.1], at: [0, 0, 1.4], surface: '#ffe2ad', glow: 1 })`.
+About 0.4 is a candle, 1 a lamp, 1.5 a fire. Everything in one piece that has a number makes one light together, in the
+middle of these parts and in the color of the first. It is lit in the evening, at night, or when the thing is switched on.
+A view has room for six lights, so keep `true` for screens, buttons and strips.
+
 ### Doors, drawers, lids
 
 A part with a `joint` opens, and all parts of one door have the same one, by the same name:

@@ -95,7 +95,7 @@ export default function sapling(_: Where, dice: Dice, set: OptionsOf<typeof opti
         part('caps', { shape: 'cylinder', size: [lamp * 0.43, lamp * 0.43, lamp * 0.16],
           at: [0, 0, -drop - lamp], repeat: { count: 2, step: [0, 0, lamp * 0.91] }, surface: 'metal:' + accent }),
         part('light', { ...crown, size: [lamp * 0.77, lamp * 0.77, lamp * 0.93], at: [0, 0, -drop - lamp * 0.93],
-          surface: dice.pick('color' + i, ['#ffd17f', '#ff9079', '#a8e4d3']), glow: true }),
+          surface: dice.pick('color' + i, ['#ffd17f', '#ff9079', '#a8e4d3']), glow: 0.6 }),
       ] }),
     ]
   })

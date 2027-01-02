@@ -101,16 +101,16 @@ export default function flowers(_: Where, dice: Dice, set: OptionsOf<typeof opti
       part('base', { ...blade, at: path[1]!, rotate: [0, dice.between('rise' + i, -33, 2), 54], surface: green, repeat: { count: leaves, around: 'z', center: path[1]! } }),
       part('leaves', { ...blade, at: path[2]!, rotate: [0, -18, 11], surface: herbs ? '#97b957' : green,
         repeat: { count: herbs ? 5 : 2, around: 'z', center: path[2]! } }),
-      spike ? part('spike', { shape: 'tube', sharp: true, surface: color, glow: glowing,
+      spike ? part('spike', { shape: 'tube', sharp: true, surface: color, glow: glowing && 0.3,
         profile: [[0, 0.4], [0.35, 0], [1, 0.2], [0.87, 0.9], [0.21, 1]],
         path: Array.from({ length: 10 }, (_, j): P3 => [lean * (1 + j * 0.036), 0, h + length * j * 0.11]),
         widths: [0.1, 0.29, 0.15, 0.27, 0.14, 0.25, 0.13, 0.22, 0.14, 0.04].map(v => length * v) })
         : [
-          part('petals', { ...petal(size, size * (star ? 0.39 : 0.28), star), surface: color, glow: glowing,
+          part('petals', { ...petal(size, size * (star ? 0.39 : 0.28), star), surface: color, glow: glowing && 0.3,
             at: top, repeat: { count: star ? 5 : 8, around: 'z', center: top } }),
           part('heart', { shape: 'tube', profile: heart, sharp: true, at: top,
             path: [-0.06, 0.08, 0.21, 0.26].map(t => [0, 0, t * size]), widths: [0.42, 0.58, 0.45, 0.19].map(t => size * t),
-            surface: star ? '#fff5c3' : '#da8a2c', glow: glowing }),
+            surface: star ? '#fff5c3' : '#da8a2c', glow: glowing && 0.3 }),
         ],
     ] })
   })

@@ -41,7 +41,7 @@ export default function floorlamp(_: Where, _dice: Dice, set: OptionsOf<typeof o
         ? [legs(), part('hub', { shape: 'cylinder', size: [0.07, 0.07, 0.04], at: [0, 0, hub - 0.02], surface: metal })]
         : part('plate', { shape: 'cylinder', size: [0.3, 0.3, 0.02], at: [0, 0, 0], top: 0.94, surface: metal }),
       part('rod', { shape: 'cylinder', size: [0.018, 0.018, height - high * 0.6 - hub], at: [0, 0, hub], surface: metal }),
-      part('bulb', { shape: 'sphere', size: [shade * 0.22, shade * 0.22, shade * 0.22], at: [0, 0, height - high * 0.62], glow: true, surface: '#ffe2ad' }),
+      part('bulb', { shape: 'sphere', size: [shade * 0.22, shade * 0.22, shade * 0.22], at: [0, 0, height - high * 0.62], glow: 1.1, surface: '#ffe2ad' }),
       part('shade', {
         shape: 'body', at: [0, 0, height - high], sections, sharp: true, hollow: 0.004,
         surface: `fabric:${set.soft}`,

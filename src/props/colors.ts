@@ -9,16 +9,23 @@ import { got, joined } from '../sandbox/words.js'
 const kind = timber.kind!
 export const WOODS = kind.type === 'string' ? textsOf(kind) : []
 
+/** Of the surfaces that come along. */
+export const METALS = ['brass', 'copper', 'chrome', 'gold', 'iron']
+
 export const isWood = (name: string, option: { look?: string }) => name === 'wood' || option.look === 'wood'
+
+/** What an option of this name takes without a material of the house. */
+export const ready = (name: string, option: { look?: string }): readonly string[] =>
+  isWood(name, option) ? WOODS : name === 'metal' || option.look === 'metal' ? METALS : []
 
 /** Extend a checked declaration for this house alone. The limit on choices in a file does not limit a house. */
 export function withColors(options: Options, names: string[] = []): Options {
   const result = { ...options }
   for (const [key, option] of Object.entries(options)) {
     if (option.type !== 'string' || 'enum' in option) continue
-    const woods = isWood(key, option) ? WOODS : []
-    if (!names.length && !woods.length) continue
-    const choices = [...new Set([...textsOf(option), ...names, ...woods])]
+    const own = ready(key, option)
+    if (!names.length && !own.length) continue
+    const choices = [...new Set([...textsOf(option), ...names, ...own])]
     const { format: _, ...rest } = 'format' in option ? option : { ...option, format: undefined }
     result[key] = { ...rest, anyOf: [{ enum: choices }, { format: 'color' }] }
   }
@@ -80,5 +87,5 @@ export function namedSurface(surface: string, names: readonly string[]): string 
   const at = surface.indexOf(':')
   if (at < 0 || surface.startsWith('planks:')) return surface
   const name = surface.slice(at + 1)
-  return names.includes(name) || WOODS.includes(name) ? name : surface
+  return names.includes(name) || WOODS.includes(name) || METALS.includes(name) ? name : surface
 }

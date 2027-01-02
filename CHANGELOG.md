@@ -6,8 +6,16 @@ All notable changes to **formhouse** are documented in this file.
 
 - Plant a bank of `grass` with four kinds of seed heads or a patch of `flowers` with wild flowers, lavender, stars or herbs.
 - A `planter` takes grasses, herbs or flowers. Raised beds of `vegetables` grow five crops or a mix and can lie under snow.
-- Water `lilies` float on notched pads. Clusters of `mushrooms` can have spots and glowing caps.
-- Hang lanterns on a potted `sapling` or put a `bouquet` of roses or daisies in a vase.
+- Water `lilies` float on notched pads. Clusters of `mushrooms` can have spots and caps that light the ground around them.
+- Hang lit lanterns on a potted `sapling` or put a `bouquet` of roses or daisies in a vase.
+
+## [0.43.0] - 2027-01-02
+
+- **For hosts**: a house material may name a pattern (`from`) instead of a picture, so its `image` can be missing. Fill the house first (`fillProps`), or write the drawings into it with `freezeHouse`. Older releases refuse houses with such a material and parts with a number as `glow`.
+- `glow` on a part takes a number from 0.1 to 3 and then [lights what is around it](docs/props.md#lamps-and-fires) in the dark. All lamps and the `firepit` that come along do. Before, they only shone themselves.
+- `metal` options take `brass`, `copper`, `chrome`, `gold` and `iron`.
+- The shade of the `pendant` in the catalog is round. Its outline had five corners.
+- When a view has more lamps than it can show, the strong ones come first.
 - New seats include `cordchair`, `recliner` with a footstool, `bistro`, `barstool`, `lounger` with an adjustable back and `cinema` with seats that tip up individually.
 - Gardens gain a `pergola` with lights and climbing flowers up to a whole roof of wisteria, a `hottub` and a `firepit` with three rims.
 - The `chair` back can be curved around the seat or padded. The `firewood` rack can stand bare, capped or roofed, with optional snow. Both keep their previous defaults.
