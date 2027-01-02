@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A house `tree` can name a scenery `species` such as `birch` or `stone-pine`. It grows at its natural size unless given `size` in metres.
+
 ## [0.43.0] - 2027-01-02
 
 - **For hosts**: a house material may name a pattern (`from`) instead of a picture, so its `image` can be missing. Fill the house first (`fillProps`), or write the drawings into it with `freezeHouse`. Older releases refuse houses with such a material and parts with a number as `glow`.

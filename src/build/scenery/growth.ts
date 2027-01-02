@@ -179,27 +179,41 @@ export function nearest(trees: Tree[], focus: readonly [number, number] | false 
   )
 }
 
-export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark?: Branches): Steps<THREE.Mesh[]> {
-  const wood = new Branches()
-  const leaves = new Branches()
-  const trees = grown.trees.filter((tree) => tree.species)
-  const snow = grown.ground.kind === 'snow'
-  for (const tree of trees) {
-    yield
-    const { at, size, rotation } = tree
-    const habit: Growth = HABITS[tree.species!]
-    const roll = (i: number, j = 0) => chance(grown.seed, rotation, i, j)
-    const close = near.has(tree)
-    const { season } = grown.foliage ?? {}
+type Season = 'summer' | 'spring' | 'autumn' | 'winter'
+
+/** One set of meshes for a stand of trees or a single tree in a garden. */
+export class Grove {
+  readonly wood = new Branches()
+  readonly leaves = new Branches()
+  readonly bark?: Branches
+
+  constructor(private readonly lib: Materials) {
+    if (lib.bark) this.bark = new Branches(true)
+  }
+
+  grow(
+    habit: Growth,
+    root: Point,
+    settings: {
+      size: number
+      rotation: number
+      seed: string | number
+      close: boolean
+      snow: boolean
+      season?: Season
+    },
+  ) {
+    const { size, rotation, seed, close, snow, season } = settings
+    const roll = (i: number, j = 0) => chance(seed, rotation, i, j)
     const color = season === 'autumn' ? habit.autumn : season === 'spring' ? habit.blossom : undefined
     const plant: Plant = {
-      wood,
-      timber: close && bark ? bark : wood,
-      root: new THREE.Vector3(at[0], rootAt(grown, at), -at[1]),
+      wood: this.wood,
+      timber: close && this.bark ? this.bark : this.wood,
+      root,
       angle: rotation,
       close,
       roll,
-      sprays: close && lib.leaves ? leaves : undefined,
+      sprays: close && this.lib.leaves ? this.leaves : undefined,
       bare: snow && !!habit.autumn,
       snow,
       height: habit.height * size,
@@ -227,15 +241,39 @@ export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark?: Br
         break
     }
   }
+
+  meshes() {
+    const { wood, leaves, lib } = this
+    const meshes = wood.positions.length ? [wood.mesh(lib.get(PAINT))] : []
+    if (leaves.positions.length) {
+      const { material, depth } = lib.leaves!()
+      const mesh = leaves.mesh(material)
+      mesh.customDepthMaterial = depth
+      meshes.push(mesh)
+    }
+    if (this.bark?.positions.length) meshes.push(this.bark.mesh(lib.bark!()))
+    return meshes
+  }
+}
+
+export function* forest(grown: Grown, grove: Grove, near: Set<Tree>): Steps<THREE.Mesh[]> {
+  const snow = grown.ground.kind === 'snow'
+  for (const tree of grown.trees) {
+    const { species, at, size, rotation } = tree
+    if (!species) continue
+    yield
+    const root = new THREE.Vector3(at[0], rootAt(grown, at), -at[1])
+    grove.grow(HABITS[species], root, {
+      size,
+      rotation,
+      seed: grown.seed,
+      close: near.has(tree),
+      snow,
+      season: grown.foliage?.season,
+    })
+  }
   for (const { at, size, rotation, brush } of grown.trees) {
-    if (brush) undergrowth(wood, new THREE.Vector3(at[0], rootAt(grown, at), -at[1]), brush, size, rotation, snow)
+    if (brush) undergrowth(grove.wood, new THREE.Vector3(at[0], rootAt(grown, at), -at[1]), brush, size, rotation, snow)
   }
-  const meshes = wood.positions.length ? [wood.mesh(lib.get(PAINT))] : []
-  if (leaves.positions.length) {
-    const { material, depth } = lib.leaves!()
-    const mesh = leaves.mesh(material)
-    mesh.customDepthMaterial = depth
-    meshes.push(mesh)
-  }
-  return meshes
+  return grove.meshes()
 }

@@ -7,6 +7,8 @@
  * 90 = east, 180 = north, 270 = west.
  */
 
+import type { Species } from '../scenery/species.js'
+
 /** A point on the plan: [east, north]. */
 export type P2 = [number, number]
 
@@ -446,7 +448,9 @@ export interface HouseObject {
   floor?: string
   position: P2
   rotation: number
-  /** Width, depth, height in metres; default from the catalog. */
+  /** On type `tree`, a scenery species such as `birch` or `stone-pine`. */
+  species?: Species
+  /** Width, depth and height in metres. Defaults to the natural size of the species or the catalog size. */
   size?: [number, number, number]
   /**
    * Lower edge above the floor or ground (pictures, shelves); default from the catalog, mostly 0. Of what hangs from the

@@ -1,3 +1,4 @@
+import { HABITS, isSpecies } from '../scenery/species.js'
 import { curved } from './curve.js'
 import { aboveFoot, cutSingles, endWays, expanded, feetOf, sheetOf, stripOf, tubeOf } from './expand.js'
 import type { HouseObject, P2, Part, Surface } from './schema.js'
@@ -289,8 +290,14 @@ export function extentOfParts(parts: Part[]): Extent {
 const UNKNOWN: [number, number, number] = [0.5, 0.5, 0.5]
 
 /** Width, depth, height of an object, with the catalog's default. */
-export function objectSize(object: Pick<HouseObject, 'type' | 'size' | 'parts' | 'from'>): [number, number, number] {
+export function objectSize(
+  object: Pick<HouseObject, 'type' | 'species' | 'size' | 'parts' | 'from'>,
+): [number, number, number] {
   if (object.size) return object.size
+  if (object.type === 'tree' && isSpecies(object.species)) {
+    const { radius, height } = HABITS[object.species]
+    return [2 * radius, 2 * radius, height]
+  }
   if (object.type === 'custom' && object.parts?.length) return extentOfParts(object.parts).size
   if (object.from !== undefined) return UNKNOWN
   return CATALOG[object.type]?.size ?? [1, 1, 1]
