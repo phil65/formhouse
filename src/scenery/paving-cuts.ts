@@ -125,6 +125,7 @@ export function cutsOfStreets(grown: Grown) {
     if (kind === 'square')
       for (const [i, a] of ring.entries()) cuts.blocks.push({ a, b: ring[(i + 1) % ring.length]!, square })
   }
+  if (!grown.layout && grown.square.length) polygon(grown.square, 'square', 'square')
   for (const place of grown.layout?.open ?? [])
     polygon(place.outline, place.is === 'green' ? 'walk' : 'square', place.id)
   for (const box of [...(grown.layout?.sites ?? []), ...(grown.water?.bridges ?? []), ...(grown.water?.jetties ?? [])])

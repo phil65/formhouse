@@ -30,14 +30,17 @@ function halfStreet(way: Pick<Way, 'wide' | 'walk'>, side: number) {
 
 export function offStreet(way: Way, p: P2) {
   if (!Array.isArray(way.walk)) return nearestOn(way.line, p).far - halfStreet(way, 1)
-  let least = Infinity
+  let least = Infinity,
+    side = 0
   for (let i = 1; i < way.line.length; i++) {
     const a = way.line[i - 1]!,
       b = way.line[i]!
-    const side = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
-    least = Math.min(least, nearestOn(way.line, p, i - 1, i + 1).far - halfStreet(way, side))
+    const distance = nearestOn(way.line, p, i - 1, i + 1).far
+    if (distance >= least) continue
+    least = distance
+    side = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
   }
-  return least
+  return least - halfStreet(way, side)
 }
 
 /** For clearance, move the middle of a stretch halfway between its two outer edges. */
@@ -47,7 +50,7 @@ function margins(way: Pick<Way, 'line' | 'wide' | 'walk'>) {
   const r = (left + right) / 2 + 0.12
   return way.line.slice(1).map((b, i) => {
     const a = way.line[i]!
-    if (left === right) return { a, b, r }
+    if (left === right || (a[0] === b[0] && a[1] === b[1])) return { a, b, r }
     const dx = b[0] - a[0],
       dy = b[1] - a[1]
     const shift = (left - right) / (2 * reach(dx, dy))

@@ -30,8 +30,18 @@ export function overBridge({ water }: Grown, way: Way): (a: P2, b: P2) => boolea
   return (a, b) => decks.some((deck) => farFrom(deck, a) + farFrom(deck, b) === 0)
 }
 
+/** Internal lines may have coincident samples. Keep each height with its point. */
+export function distinctWay(way: Way): Way {
+  const { line, levels } = way
+  const keep = (i: number) => !i || line[i]![0] !== line[i - 1]![0] || line[i]![1] !== line[i - 1]![1]
+  if (line.every((_, i) => keep(i))) return way
+  return { ...way, line: line.filter((_, i) => keep(i)), ...(levels && { levels: levels.filter((_, i) => keep(i)) }) }
+}
+
 /** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze, if it goes there. */
-export function drawnLine({ line, until, through, is }: Way): P2[] {
+export function drawnLine(way: Way): P2[] {
+  const { line, until, through, is } = distinctWay(way)
+  if (line.length < 2) return line
   const beyond = (before: P2, last: P2): P2 => {
     const on = is ? 280 / reach(last[0] - before[0], last[1] - before[1]) : 40
     return [last[0] + (last[0] - before[0]) * on, last[1] + (last[1] - before[1]) * on]

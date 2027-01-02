@@ -12,7 +12,7 @@ import { roundCorners } from './paving-corners.js'
 import { toFronts } from './paving-fronts.js'
 import { finishEdges } from './paving-edges.js'
 import type { Grown, Way } from './schema.js'
-import { drawnLine, overBridge, WAY } from './stand.js'
+import { distinctWay, drawnLine, overBridge, WAY } from './stand.js'
 import { between } from './water/canals.js'
 import { walkOn } from './ways.js'
 
@@ -113,6 +113,8 @@ export function pavingOf(grown: Grown): Paving {
   const paving: Paving = { pieces: [], cells: {}, kerbs: [], edges: [] }
   const roads = grown.ways
     .filter((way) => isRoad(grown, way))
+    .map(distinctWay)
+    .filter((way) => way.line.length > 1)
     .sort(
       (a, b) =>
         order[a.is ?? 'lane'] - order[b.is ?? 'lane'] || b.wide - a.wide || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
