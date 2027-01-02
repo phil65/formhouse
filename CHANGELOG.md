@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.45.0] - 2027-01-02
+
 - `trim` on a house, a room or an opening adds interior surrounds (lined reveals, architraves, a stepped head, and on raised windows a sill and apron) on every side facing an enclosed room, in any color or material; `"none"` turns it off for a room or opening, garage doors and skylights stay untouched, and houses without `trim` keep the exact same geometry.
 - New `railing` piece for galleries, stairwells, terraces, balconies and stairs: runs straight, around one or two corners (`left`, `right`) or up a slope (`rise`), in six styles (`bars`, `glass`, `wood`, `turned`, `stone`, `stars`) with `wood`, `metal` and `infill` colours.
 - `shelf`, `wallshelf` and `books` gain `covers: "accent"` to tint all book covers in varied shades around `accent`, keeping the default `"mixed"` colours unchanged.
