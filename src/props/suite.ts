@@ -7,7 +7,7 @@ import { isRecord } from '../house/shapes.js'
 import type { P2, Rect } from '../house/schema.js'
 import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
-import { rounded } from './program.js'
+import { rounded } from '../house/text-utils.js'
 import { type About, error, faultOf, readProp } from './read.js'
 import { type Listed, type ThingFields, wrongThing, type ZoneWall } from './room.js'
 
