@@ -33,6 +33,7 @@ import {
 } from './project.js'
 import { joinStreets, shopsOf, streetFrom } from './streets.js'
 import { guessRoofs } from './roofs.js'
+import { guessStoreys } from './storeys.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
   BuildingOutcome,
@@ -1804,7 +1805,7 @@ function placeGeoTrees(
 
 /** Build a validated formhouse Scenery + ImportedHouse[] from any normalized GeoScene. */
 export function buildGeoScenery(source: GeoScene, options: ImportOptions = {}): GeoImportResult {
-  const scene = guessRoofs(source, options.usualRoof)
+  const scene = guessRoofs(guessStoreys(source, options.usualStoreys), options.usualRoof)
   const warnings = [...(scene.warnings ?? [])]
   const size = roundCm(clamp(options.size ?? 340, 100, LARGEST_SIZE))
   const half = size / 2
