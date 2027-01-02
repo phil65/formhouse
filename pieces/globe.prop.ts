@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.18, maximum: 2, multipleOf: 0.01, default: 0.46 },
+  width: { type: 'number', minimum: 0.18, maximum: 2.1, multipleOf: 0.01, default: 0.46 },
   stand: { type: 'string', enum: ['table','floor'], default: 'table' },
   longitude: { type: 'integer', minimum: -180, maximum: 179, default: 5, description: 'Longitude facing the front' },
   ocean: { type: 'string', means: 'color', format: 'color', default: '#497e94' },
