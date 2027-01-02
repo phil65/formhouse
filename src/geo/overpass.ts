@@ -18,6 +18,7 @@ import {
   roundMm,
   wgs84ToLocal,
 } from './project.js'
+import { applyGrounds, type Grounds, groundUse, groundUses } from './grounds.js'
 import { buildGeoScenery } from './scenery.js'
 import { amenities, houseTenant } from './tenants.js'
 import type {
@@ -434,6 +435,11 @@ function averageLonLat(coords: readonly GeoLonLat[]): GeoLonLat | undefined {
   return [sumLon / coords.length, sumLat / coords.length]
 }
 
+function amenityArea(tags: Record<string, string>): string | undefined {
+  if (tags.building || tags['building:part'] || tags.area === 'no') return undefined
+  return groundUse(tags.amenity)
+}
+
 function resolveOrigin(
   elements: readonly OverpassElement[],
   nodeMap: Map<number, GeoLonLat>,
@@ -457,6 +463,8 @@ function resolveOrigin(
   const allCoords: GeoLonLat[] = []
 
   for (const el of elements) {
+    // Additional grounds must not move the origin, even when only fallback coordinates are available.
+    if (el.type !== 'node' && el.tags && amenityArea(el.tags)) continue
     if (el.type === 'node') {
       if (!Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
       const pt: GeoLonLat = [el.lon, el.lat]
@@ -1157,6 +1165,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
 
   const buildings: GeoBuilding[] = []
   const tenants: GeoTenant[] = []
+  const grounds: Grounds[] = []
   const pendingParts: PendingPart[] = []
   const ways: GeoWay[] = []
   const open: GeoOpen[] = []
@@ -1345,6 +1354,15 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       continue
     }
 
+    const use = amenityArea(tags)
+    if (use)
+      grounds.push({
+        use,
+        name: tags.name?.trim(),
+        outlines: rings.map(projectRing),
+        holes: resolveRelationInnerRings(el, wayMap, nodeMap).map(projectRing),
+      })
+
     const openKind = classifyOpenSpace(tags)
     if (openKind) {
       for (const id of outerWayIds) consumedOpenWays.add(id)
@@ -1446,6 +1464,9 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       if (isClosed) addPart(`way-${el.id}`, projectRing(coords), tags)
       continue
     }
+
+    const use = amenityArea(tags)
+    if (use && isClosed) grounds.push({ use, name: tags.name?.trim(), outlines: [projectRing(coords)] })
 
     // Pedestrian plazas and open spaces.
     const openKind = classifyOpenSpace(tags)
@@ -1594,6 +1615,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     }
   }
 
+  applyGrounds(buildings, grounds, ways)
   for (const tenant of tenants) houseTenant(buildings, tenant)
 
   if (coastlinePoints.length) {
@@ -1650,6 +1672,7 @@ export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {})
     lines.push(`  relation["building"]${box};`)
     lines.push(`  way["building:part"]${box};`)
     lines.push(`  relation["building:part"]${box};`)
+    lines.push(`  wr["amenity"~"^(${groundUses.join('|')})$"][!"building"]${box};`)
     lines.push(`  node["shop"]${box};`)
     lines.push(`  node["amenity"~"^(${amenities.join('|')})$"]${box};`)
   }

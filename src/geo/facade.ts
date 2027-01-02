@@ -4,8 +4,10 @@ import { angleOf, chance } from '../scenery/dice.js'
 import type { Front, Stretch } from './fronts/front.js'
 import * as fronts from './fronts/index.js'
 import { shop } from './fronts/shop.js'
+import { signedCivic } from './fronts/signed-civic.js'
 import { type Place, stretches } from './fronts/tenants.js'
 import { classifyBuildingUse } from './geom.js'
+import { groundUse } from './grounds.js'
 import { dist, roundMm } from './project.js'
 import { sameName, signNameOf } from './tenants.js'
 import type { GeoBuilding, GeoTenant } from './types.js'
@@ -18,6 +20,7 @@ export function frontOf(building: GeoBuilding): { front: Front; tenants?: GeoTen
   const kind = use?.trim().toLowerCase()
   const specialty = building.shop && shopFront(building.shop)
   const front = specialty || kinds.find((f) => kind && f.is.includes(kind)) || fronts[classifyBuildingUse(use)]
+  if (front === fronts.civic && building.signName && groundUse(kind)) return { front: signedCivic, tenants }
   if (!tenants?.length || !(front.shop || building.shop || front === fronts.commercial)) return { front, tenants }
   const name = signNameOf(building)
   const own = tenants.find((tenant) => sameName(tenant.name, name))

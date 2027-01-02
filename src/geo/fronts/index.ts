@@ -1,6 +1,7 @@
 export { church } from './church.js'
 export { civic } from './civic.js'
 export { commercial } from './commercial.js'
+export { fireStation } from './fire-station.js'
 export { bar, cafe, fastFood, pub, restaurant } from './food.js'
 export { garage } from './garage.js'
 export { industrial } from './industrial.js'
