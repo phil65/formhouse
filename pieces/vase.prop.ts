@@ -9,10 +9,7 @@ export const meta = {
 export const options = {
   bodyHeight: { type: 'number', minimum: 0.1, maximum: 0.4, multipleOf: 0.01, default: 0.2, description: 'Without what is in it' },
   twigs: { type: 'integer', minimum: 0, maximum: 7, default: 0, description: 'With small flowers' },
-  accent: {
-    type: 'string', means: 'color', anyOf: [{ enum: ['any'] }, { format: 'color' }], default: 'any',
-    description: 'Of the glaze; "any" gives each its own',
-  },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c', description: 'Of the glaze; where it is left as it is, each vase has its own' },
 } as const
 
 const GLAZES = ['#cf8a3c', '#b5654a', '#e6dcc6', '#8d9c7c', '#5f788c', '#4b4a47', '#d9b25f']
@@ -27,7 +24,7 @@ const SHAPES = [
 
 export default function vase(_: Where, dice: Dice, { bodyHeight: height, twigs, accent }: OptionsOf<typeof options>) {
   const wide = height * 0.55 * dice.between('girth', 0.9, 1.08)
-  const glaze = accent === 'any' ? dice.pick('glaze', GLAZES) : accent
+  const glaze = accent === options.accent.default ? dice.pick('glaze', GLAZES) : accent
   return {
     name: 'Vase',
     parts: [
