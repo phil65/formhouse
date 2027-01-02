@@ -46,6 +46,7 @@ import { RESERVED } from './shapes.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { hasRidge, isKinked, lowerRoofs, shiftRoofsForFloor } from './roof.js'
+import { rounded } from './text-utils.js'
 import { adaptFloorStairs, fitStairs, floorElevations, isStairs, stairsToNowhere } from './stairs.js'
 import { closeGaps, outlineAround, toMiddles } from './walls.js'
 
@@ -361,6 +362,9 @@ function readOp(house: House, raw: unknown): CleanOp {
   item = { ...item, ...nested }
   if (op !== 'add') delete item.id
   if (op !== 'add' && typeof id !== 'string') throw new OpError(`"${op}" needs the id of a thing`)
+  // Written by a program with sines in it, a third of a house can be decimals nobody sees. A recipe makes its parts itself.
+  const parts = parsed(item.parts)
+  if (Array.isArray(parts) && !item.recipe) item.parts = rounded(parts)
   return { op, id: id as string, to, item }
 }
 
