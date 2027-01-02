@@ -249,6 +249,26 @@ describe('wizard helpers: mergeGeoScenes, cropGeoScene, importSingleHouse', () =
 })
 
 describe('Terrarium DEM tile math and bilinear sampler', () => {
+  test('the tiles of a box go on beyond 180 degrees, however its edges are written', () => {
+    const columns = (bbox: [number, number, number, number], zoom = 14) =>
+      terrariumTilesFor(bbox, { zoom }).map(({ x }) => x)
+    const center: [number, number] = [179.999, 0.01]
+    const box = bboxFromCenter(center, 340)
+    expect(box[2]).toBeGreaterThan(180)
+    expect(columns(box)).toEqual([16383, 0])
+    expect(columns(bboxFromCenter([-179.999, 0.01], 340))).toEqual([16383, 0])
+    expect(columns([179.998, 0.008, -179.999, 0.012])).toEqual([16383, 0])
+    expect(columns([-180, -80, 180, 80], 2).slice(0, 4)).toEqual([0, 1, 2, 3])
+    expect(new Set(columns([-180, -80, 180, 80], 2)).size).toBe(4)
+
+    // What was asked for is enough for every point of the box.
+    const tiles = terrariumTilesFor(box).map(({ z, x, y }) => {
+      return { z, x, y, width: 1, height: 1, data: new Uint8Array([128, 50, 0, 255]) }
+    })
+    const { absoluteAt } = terrariumSampler(tiles, { lon: center[0], lat: center[1] })
+    for (const east of [-160, 0, 110, 160]) expect(absoluteAt(east, 0)).toBe(50)
+  })
+
   test('decodes Terrarium RGB pixels and computes tiles for a bounding box', () => {
     const [r, g, b] = encodeTerrarium(412.25)
     expect(decodeTerrariumPixel(r, g, b)).toBeCloseTo(412.25, 2)

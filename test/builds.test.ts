@@ -500,18 +500,74 @@ test('of what is in a piece on a piece only what is different counts as changed 
   expect(changesOver({ book }, { book, pad: 'none' })).toEqual({ pad: 'none' })
 })
 
-test('rebuild ignores post-call mutation of thing() objects and rejects deep thing lists with BuildError', async () => {
-  const mutated = `export default () => {
-    const t = thing('box', { at: [1, 2], parts: [{ shape: 'box', size: [1, 1, 1], surface: 'wood' }] })
-    t.position = null
-    t.parts = 'bad'
+test('what the function changes about a thing after thing() counts, and changes by hand stay over it', async () => {
+  const code = `export const options = { width: { type: 'number', minimum: 1, maximum: 6, default: 2 } }
+  export default ({ width }) => {
+    const t = thing('board', { parts: [{ name: 'top', shape: 'box', size: [1, 1, 0.1], surface: 'wood' }] })
+    t.parts[0].size[0] = width
+    t.position = [width, 1]
+    return { things: [t, { ...thing('post', { type: 'bench' }), position: [0, width] }] }
+  }`
+  const { house } = await rebuild(blank(), 'kit', { code })
+  const [board, post] = house.objects
+  expect(board).toMatchObject({ position: [2, 1], parts: [{ size: [2, 1, 0.1] }] })
+  expect(post!.position).toEqual([0, 2])
+
+  const wide = await rebuild(house, 'kit', { options: { width: 4 } })
+  expect(wide.house.objects[0]).toMatchObject({ position: [4, 1], parts: [{ size: [4, 1, 0.1] }] })
+  expect(wide.house.objects[1]!.position).toEqual([0, 4])
+  expect(wide.waiting).toEqual([])
+
+  const painted: House = {
+    ...house,
+    objects: [{ ...board!, position: [2, 3], parts: [{ ...board!.parts![0]!, surface: '#cc2222' }] }, post!],
+  }
+  const again = await rebuild(painted, 'kit', { options: { width: 4 } })
+  expect(again.house.objects[0]).toMatchObject({
+    position: [4, 3],
+    parts: [{ size: [4, 1, 0.1], surface: '#cc2222' }],
+  })
+})
+
+test('a thing its function has broken after thing() is told with its line', async () => {
+  const broken = (change: string) => `export default () => {
+    const t = thing('box', { parts: [{ shape: 'box', size: [1, 1, 1], surface: 'wood' }] })
+    ${change}
     return { things: [t] }
   }`
-  const { house } = await rebuild(blank(), 'kit', { code: mutated })
-  expect(validateHouse(house)).toEqual([])
-  expect(house.objects[0]).toMatchObject({ id: 'kit.box', position: [1, 2] })
-  expect(house.objects[0]!.parts).toHaveLength(1)
+  for (const [change, message] of [
+    ['t.position = null', 'position must be [x, y]'],
+    ['delete t.rotation', 'rotation must be a number'],
+    ["t.parts = 'bad'", 'parts must be'],
+    ['t.parts[0].size = [1, 1]', 'size must be'],
+    ['t.colour = "red"', 'unknown field "colour"'],
+  ] as const) {
+    const made = rebuild(blank(), 'kit', { code: broken(change) })
+    await expect(made).rejects.toThrow(BuildError)
+    await expect(made).rejects.toThrow('the program, line 2: thing "box", as it was changed after thing(…)')
+    await expect(made).rejects.toThrow(message)
+  }
+  // What names something of the house is right or wrong only there.
+  const inside = await rebuild(blank(), 'kit', { code: broken(`t.floor = '${blank().floors[0]!.id}'`) })
+  expect(inside.house.objects[0]!.floor).toBe(blank().floors[0]!.id)
+  await expect(rebuild(blank(), 'kit', { code: broken("t.floor = 'attic'") })).rejects.toThrow('floor must be one of')
+})
 
+test('what a build gives back is counted as it is given back', async () => {
+  const long = (after: string) => `export default () => ({
+    things: Array.from({ length: 110 }, (_, i) => {
+      const t = thing('b' + i, { type: 'bench', name: 'x'.repeat(50000) })
+      ${after}
+      return t
+    }),
+  })`
+  await expect(rebuild(blank(), 'kit', { code: long('') })).rejects.toThrow('it gives back more than 5000 kB')
+  const { house } = await rebuild(blank(), 'kit', { code: long('delete t.name') })
+  expect(house.objects).toHaveLength(110)
+  expect(house.objects.every((one) => one.name === undefined)).toBe(true)
+})
+
+test('a build refuses things under other names, and lists too deep', async () => {
   const badId = `export default () => {
     const t = thing('box', { type: 'bench' })
     t.id = 'forged'

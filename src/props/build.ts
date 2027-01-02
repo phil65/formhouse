@@ -107,7 +107,7 @@ async function run(
     if (fault) throw new BuildError(`build "${id}" ${fault.message}`)
     const own = taken(options, set)
     const controls = controlsOf(options, own)
-    const made = new Map<string, { thing: HouseObject; line: number | undefined }>()
+    const made = new Map<string, number | undefined>()
     const aside: string[] = []
     const help: Help = (helper, name, fields, line) => {
       if (helper === 'arc') return arc(name)
@@ -122,7 +122,7 @@ async function run(
       const [thing, problem] = thingOf(name, fields)
       if (problem !== undefined) throw fail(problem)
       if (made.has(thing.id)) throw fail(`there is a thing "${thing.id}" already: each has a name of its own`)
-      made.set(thing.id, { thing: rounded(thing) as HouseObject, line })
+      made.set(thing.id, line)
       return thing
     }
     const all = Object.fromEntries(controls.map(({ name, value }) => [name, value]))
@@ -137,7 +137,7 @@ async function run(
       problems: lost.length
         ? [
             ...aside,
-            `thing "${lost[0]![0]}"${lost[0]![1].line ? ` (line ${lost[0]![1].line})` : ''}${lost.length > 1 ? ` and ${lost.length - 1} more are` : ' is'} made but not given back: put what thing(…) returns into things`,
+            `thing "${lost[0]![0]}"${lost[0]![1] ? ` (line ${lost[0]![1]})` : ''}${lost.length > 1 ? ` and ${lost.length - 1} more are` : ' is'} made but not given back: put what thing(…) returns into things`,
           ]
         : aside,
     }
@@ -150,6 +150,9 @@ async function run(
 }
 const at = (message: string, line?: number) =>
   new BuildError(`the program${line === undefined ? '' : `, line ${line}`}: ${message}`)
+
+const isPoint = (value: unknown): value is P2 =>
+  Array.isArray(value) && value.length === 2 && value.every((one) => Number.isFinite(one))
 
 /** With a problem the thing is none. */
 function thingOf(name: unknown, fields: unknown): [HouseObject, undefined] | [HouseObject, string] {
@@ -168,16 +171,26 @@ function thingOf(name: unknown, fields: unknown): [HouseObject, undefined] | [Ho
   } = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
   if (id !== undefined || position !== undefined || floor !== undefined)
     return [none, `${own}: it has a name, at: [x, y] in the frame of the build, and stands on the floor of the build`]
-  const isPoint = Array.isArray(place) && place.length === 2 && place.every((one) => Number.isFinite(one))
-  if (!isPoint) return [none, `${own}: at must be [x, y] in metres from the middle of the build, got ${got(place)}`]
+  if (!isPoint(place))
+    return [none, `${own}: at must be [x, y] in metres from the middle of the build, got ${got(place)}`]
   if (!Number.isFinite(rotation)) return [none, `${own}: rotation must be a number of degrees, got ${got(rotation)}`]
   const object = { type: 'custom', ...rest } as Omit<HouseObject, 'id' | 'position' | 'rotation'>
   const [first] = validateObject(object as unknown as Record<string, unknown>)
   if (first) return [none, first.replace(/^object "piece"/, own)]
-  return [{ ...object, id: name, position: place as P2, rotation: rotation as number }, undefined]
+  return [{ ...object, id: name, position: place, rotation: rotation as number }, undefined]
 }
 
-function listIn(value: unknown, made: Map<string, { thing: HouseObject; line: number | undefined }>): HouseObject[] {
+/** Why what the function gives back is no thing any more: it may have been changed since `thing(…)` checked it. */
+function changedWrong(one: Record<string, unknown>): string | undefined {
+  // Those name something of the house, which only the check of the whole house knows.
+  const { position, rotation, floor: _, outlet: __, circuit: ___, ...rest } = one
+  const own = `thing "${String(one.id)}", as it was changed after thing(…)`
+  if (!isPoint(position)) return `${own}: position must be [x, y] in metres, got ${got(position)}`
+  if (!Number.isFinite(rotation)) return `${own}: rotation must be a number of degrees, got ${got(rotation)}`
+  return validateObject(rest)[0]?.replace(/^object "piece"/, own)
+}
+
+function listIn(value: unknown, made: Map<string, number | undefined>): HouseObject[] {
   const like = `give back { ${LIKE} }`
   if (!isRecord(value) || !Array.isArray(value.things)) throw at(`it gives back ${got(value)}: ${like}`)
   const [odd] = Object.keys(value).filter((key) => key !== 'things')
@@ -195,18 +208,21 @@ function listIn(value: unknown, made: Map<string, { thing: HouseObject; line: nu
   const out: HouseObject[] = []
   let parts = 0
   for (const one of all) {
-    // Only what was checked counts, whatever has become of it since.
-    const entry = isRecord(one) && typeof one.id === 'string' ? made.get(one.id) : undefined
-    if (!entry) throw at(`it gives back something that no thing(…) made: ${got(one)}`)
-    if (back.has(entry.thing.id)) throw at(`it gives back "${entry.thing.id}" twice`, entry.line)
-    back.add(entry.thing.id)
-    parts += entry.thing.parts?.length ?? 0
-    out.push(entry.thing)
+    if (!isRecord(one) || typeof one.id !== 'string' || !made.has(one.id))
+      throw at(`it gives back something that no thing(…) made: ${got(one)}`)
+    const line = made.get(one.id)
+    if (back.has(one.id)) throw at(`it gives back "${one.id}" twice`, line)
+    back.add(one.id)
+    const wrong = changedWrong(one)
+    if (wrong) throw at(wrong, line)
+    const thing = one as unknown as HouseObject
+    parts += thing.parts?.length ?? 0
+    out.push(thing)
   }
   if (parts > MOST_PARTS)
     throw at(`it makes ${parts} parts, at most ${MOST_PARTS}: take repeat for what is there often`)
   // By their names changes find the parts again.
-  return out.map((one) => (one.parts ? { ...one, parts: named(one.parts) } : { ...one }))
+  return out.map((one) => (one.parts ? { ...one, parts: named(one.parts) } : one))
 }
 
 const without = <T extends object>(fields: T): T =>

@@ -4,6 +4,16 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A build whose program breaks a thing after `thing(…)` made it is refused with the line. Before, `rebuild` could fail with a `TypeError`.
+- Programs of pieces, rooms, suites and builds are refused when they give back or hand on lists with far too many entries or levels. A `group()` that fails leaves its parts and their names free.
+- Patterns and pieces that were stored damaged no longer bring materials into a house that it refuses. A piece shows without such a pattern.
+- A pattern drawn again keeps its `grain`, and its `relief` when only the colors change.
+- Two patterns that differ only in `grain` or `relief` stay two in a house. `checkHouse` also looks at the picture of a relief.
+- Terrain tiles and heights go on across the 180th meridian.
+- CityGML files with impossible character codes can be read.
+- A house `tree` with a `species` and a `surface` has that color in autumn, too.
+- `FORMAT` lists the kinds of trees, and the guide `rooms` names all rooms that come along.
+
 ## [0.44.0] - 2027-01-02
 
 - Kitchens with `fitted: true` can turn one or both corners, leave windows clear above a worktop or add a matching island with space to walk around it.

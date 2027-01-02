@@ -5,6 +5,7 @@
  */
 
 import type { House, PhotoMaterial } from './schema.js'
+import { isRecord, type Shape, SHAPES, surface } from './shapes.js'
 
 const PREFIX = 'data:image/svg+xml;charset=utf-8,'
 /** Of the SVG text. */
@@ -186,6 +187,20 @@ export function materialNames(thing: {
 const isPhoto = (image: string): boolean =>
   /^data:image\/(jpeg|png|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(image) || isFileName(image)
 
+/** Whether a house may have it as a material of that name: a pattern or a photo, with all its fields right. */
+export function isMaterial(name: string, material: unknown): material is PhotoMaterial {
+  if (surface(name) || name.includes(':') || !isRecord(material)) return false
+  const shape: Shape = SHAPES.material
+  if (Object.keys(material).some((key) => !Object.hasOwn(shape, key))) return false
+  for (const [key, rule] of Object.entries(shape)) {
+    const value = material[key]
+    if (typeof rule === 'function' ? rule(value) : value !== undefined && rule.optional(value)) return false
+  }
+  const { image, relief } = material as unknown as PhotoMaterial
+  const isDrawn = (one: string) => isPattern(one) && !patternProblem(one)
+  return (isDrawn(image) || isPhoto(image)) && (!relief || isDrawn(relief.image))
+}
+
 /** The patterns and photos of a house that a thing uses, also named ones: they go with it wherever it goes. */
 export function picturesOf(house: House, thing: Parameters<typeof materialNames>[0]): Record<string, PhotoMaterial> {
   return Object.fromEntries(
@@ -227,9 +242,8 @@ export function bringPatterns<T extends Parameters<typeof materialNames>[0]>(
   if (!patterns || typeof patterns !== 'object') return { house, thing }
   const materials = { ...house.materials }
   const renamed = new Map<string, string>()
-  for (const [name, material] of Object.entries(patterns as Record<string, PhotoMaterial>)) {
-    if (typeof material?.image !== 'string') continue
-    if (isPattern(material.image) ? patternProblem(material.image) : !isPhoto(material.image)) continue
+  for (const [name, material] of Object.entries(patterns)) {
+    if (!isMaterial(name, material)) continue
     const known = materials[name]
     // A house may call a photo "brick"; in another one that is the brick of all its walls.
     const photo = isPhoto(material.image) && !name.startsWith('photo-') && !(known && sameLook(known, material))
@@ -393,6 +407,24 @@ export function recolor(svg: string, from: string, to: string): string {
   return svg
     .replace(PAINTED, (whole, _key, _quote, value: string) => swap(whole, value))
     .replace(STYLED, (whole, _key, value: string) => swap(whole, value))
+}
+
+/** What is drawn, whatever its colors are and are called. */
+const linesOf = (image: string): string => {
+  const svg = svgOf(image)
+    .replace(ROOT, '')
+    .replace(/\sdata-name\s*=\s*("[^"]*"|'[^']*')/gi, '')
+  return svgColors(svg).reduce((text, { color }) => recolor(text, color, '*'), svg)
+}
+
+/** What a material keeps with another picture: its grain, and its relief when only the colors are others. That of another drawing would not fit. */
+export function keptLook(old: PhotoMaterial, image: string): Pick<PhotoMaterial, 'grain' | 'relief'> {
+  const same =
+    image === old.image || (isPattern(image) && isPattern(old.image) && linesOf(image) === linesOf(old.image))
+  return {
+    ...(old.grain !== undefined && { grain: old.grain }),
+    ...(old.relief && same && { relief: old.relief }),
+  }
 }
 
 /** The color an element is drawn with: its fill, or its stroke when it has none; its own, or that of a group around it. */

@@ -4,9 +4,8 @@
  */
 import { slug } from './edit.js'
 import { type Keep, forgiving, freeName, readObject } from './keep.js'
-import { isPattern, patternProblem } from './pattern.js'
+import { isMaterial, isPattern } from './pattern.js'
 import type { House, PhotoMaterial } from './schema.js'
-import { isRecord, SHAPES } from './shapes.js'
 
 export interface MyPattern {
   id: string
@@ -21,25 +20,6 @@ export interface MyPatternsOptions {
   ids?: string
   /** A pattern without a name gets this one. */
   unnamed?: string
-}
-
-const valid = (material: unknown): material is PhotoMaterial => {
-  if (!isRecord(material)) return false
-  for (const key of Object.keys(material)) if (!Object.hasOwn(SHAPES.material, key)) return false
-  for (const [key, rule] of Object.entries(SHAPES.material)) {
-    const val = material[key]
-    if (val === undefined) {
-      if ('optional' in rule) continue
-      return false
-    }
-    const check = 'optional' in rule ? rule.optional : rule
-    if (check(val) !== undefined) return false
-  }
-  const image = material.image as string
-  if (!isPattern(image) || patternProblem(image)) return false
-  const relief = material.relief as PhotoMaterial['relief']
-  if (relief && (!isPattern(relief.image) || patternProblem(relief.image))) return false
-  return true
 }
 
 export class MyPatterns {
@@ -67,8 +47,9 @@ export class MyPatterns {
       .flatMap((key) => {
         const saved = readObject(this.#storage.getItem(key))
         const id = key.slice(this.#prefix.length)
-        if (!saved || saved.id !== id || typeof saved.name !== 'string' || !valid(saved.material)) return []
-        return [{ id, name: saved.name, material: saved.material }]
+        if (!saved || saved.id !== id || typeof saved.name !== 'string') return []
+        const { name, material } = saved
+        return isMaterial(id, material) && isPattern(material.image) ? [{ id, name, material }] : []
       })
       .sort((a, b) => a.name.localeCompare(b.name))
   }

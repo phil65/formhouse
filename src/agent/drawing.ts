@@ -1,4 +1,4 @@
-import { isPattern, patternImage, svgColors, svgOf, tileOf } from '../house/pattern.js'
+import { isPattern, keptLook, patternImage, svgColors, svgOf, tileOf } from '../house/pattern.js'
 import { onPatternBench, withPattern } from '../house/patterns.js'
 import type { P2, PhotoMaterial } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
@@ -50,7 +50,7 @@ export function drawn({ svg, size, roughness }: Record<string, unknown>, old?: P
   if (!(tile[0] >= 0.01 && tile[0] <= 100 && tile[1] >= 0.01 && tile[1] <= 100)) {
     throw new Error('size: one tile is 0.01 to 100 metres wide and high')
   }
-  const material: PhotoMaterial = { image, size: tile }
+  const material: PhotoMaterial = { image, size: tile, ...(old && keptLook(old, image)) }
   const shine = typeof roughness === 'number' ? roughness : old?.roughness
   if (typeof shine === 'number') material.roughness = Math.min(1, Math.max(0, shine))
   return material

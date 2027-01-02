@@ -156,5 +156,32 @@ test('MyPatterns.list() skips corrupt stored materials missing size or with inva
   putRaw('mein-badgrain', { image: good.image, size: [1, 1], grain: 'yes' })
   putRaw('mein-badrelief', { image: good.image, size: [1, 1], relief: { image: 'a.png', depth: 0.01 } })
   putRaw('mein-extra', { image: good.image, size: [1, 1], extra: 1 })
+  // No surface could name it.
+  putRaw('mein:abc', good)
   expect(mine.list().map((p) => p.id)).toEqual(['mein-good'])
+})
+
+test('a pattern drawn again keeps its grain, and its relief as long as only colors change', async () => {
+  const relief = { image: patternImage(TILE.replace('#2f5d8a', '#ffffff')), depth: 0.004 }
+  const before = { image: patternImage(TILE), size: [0.4, 0.2] as [number, number], grain: true, relief }
+  const other = TILE.replace('r="2"', 'r="4"')
+  const red = TILE.replace('#2f5d8a', 'red').replace('data-name="Grund"', 'data-name="Fond"')
+
+  const store = new HouseStore({ original: patternBench(before) })
+  const tool = drawTool(store, { capture: () => Promise.resolve(undefined) })
+  await tool.handler({ size: [1, 0.5] })
+  expect(onPatternBench(store.house)).toEqual({ ...before, size: [1, 0.5] })
+  await tool.handler({ svg: red })
+  expect(onPatternBench(store.house)).toEqual({ ...before, size: [1, 0.5], image: patternImage(red) })
+  // Its bumps would be in other places than what is drawn.
+  await tool.handler({ svg: other })
+  expect(onPatternBench(store.house)).toEqual({ image: patternImage(other), size: [1, 0.5], grain: true })
+
+  const house = { ...(example as unknown as House), materials: { dots: before } }
+  const inHouse = new HouseStore({ original: house })
+  const run = runTool(inHouse, { current: () => ({ view: 'outside' }) } as any)
+  await run.handler({ code: `pattern('dots', { svg: pattern('dots'), size: [1, 0.5] })` })
+  expect(inHouse.house.materials.dots).toMatchObject({ grain: true, relief, size: [1, 0.5] })
+  await run.handler({ code: `pattern('dots', { svg: ${JSON.stringify(other)} })` })
+  expect(inHouse.house.materials.dots).toEqual({ image: patternImage(other), size: [1, 0.5], grain: true })
 })
