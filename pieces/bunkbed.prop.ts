@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   loft: { type: 'boolean', default: false, description: 'Leave the lower bunk out' },
   ladder: { type: 'string', enum: ['right', 'left'], default: 'right', description: 'End to climb' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Posts and rails' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Posts and rails' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Quilts' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Cuffs and rungs' },
 } as const

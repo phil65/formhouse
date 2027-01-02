@@ -33,6 +33,7 @@ export const options: Options = {
   },
   stone: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#cbc1ad',
   },
@@ -56,7 +57,7 @@ export const options = {
   height: { type: 'number', minimum: 1.4, maximum: 3.4, multipleOf: 0.1, default: 2.3 },
   bowls: { type: 'integer', minimum: 0, maximum: 2, default: 1, description: 'On the column, above each other' },
   jets: { type: 'integer', minimum: 0, maximum: 8, default: 6, description: 'From the edge of the lowest bowl, or from the column' },
-  stone: { type: 'string', format: 'color', default: '#cbc1ad' },
+  stone: { type: 'string', means: 'color', format: 'color', default: '#cbc1ad' },
   water: { type: 'string', format: 'color', default: '#5f97a3' },
 } as const
 

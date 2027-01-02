@@ -9,6 +9,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Boards and sleepers',
@@ -31,7 +32,7 @@ export const meta = {
 
 export const options = {
   full: { type: 'boolean', default: true, description: 'Water just below the rim' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Boards and sleepers' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Boards and sleepers' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Bands by the ends' },
 } as const
 

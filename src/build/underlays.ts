@@ -28,7 +28,7 @@ function sheet(house: House, underlay: Underlay, index: number, lib: MaterialLib
   const [width, height] = underlaySize(house, underlay)
   const geometry = new THREE.PlaneGeometry(width, height).rotateX(-Math.PI / 2)
   // Textures of the library repeat by the size their material says: here it is seen once.
-  const [w, h] = Object.hasOwn(house.materials, surface) ? house.materials[surface]!.size : [1, 1]
+  const [w, h] = house.materials[surface]?.size ?? [1, 1]
   const uv = geometry.getAttribute('uv')
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h)
   const mesh = new THREE.Mesh(geometry, lib.sheet(surface, opacity))

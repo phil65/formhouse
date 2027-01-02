@@ -10,6 +10,7 @@ export const options: Options = {
   },
   stone: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#a8937a',
   },
@@ -34,7 +35,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 0.95, maximum: 2.3, default: 1.6 },
-  stone: { type: 'string', format: 'color', default: '#a8937a' },
+  stone: { type: 'string', means: 'color', format: 'color', default: '#a8937a' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   lit: { type: 'boolean', default: true },
 } as const

@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   size: { type: 'string', enum: ['small', 'large'], default: 'small', description: 'Mattress of 120 by 60 or 140 by 70 cm' },
   raised: { type: 'boolean', default: false, description: 'Use the upper mattress supports' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame and slats' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Frame and slats' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Fitted sheet' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Painted end panels' },
 } as const

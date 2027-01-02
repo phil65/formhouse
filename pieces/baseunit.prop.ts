@@ -10,7 +10,7 @@ export const options = {
   width: { type: 'number', minimum: 0.6, maximum: 2.4, multipleOf: 0.1, default: 1.6 },
   depth: { type: 'number', minimum: 0.6, maximum: 0.9, multipleOf: 0.05, default: 0.8 },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Worktop and drawer boxes' },
-  fronts: { type: 'string', format: 'color', default: '#f1ede4', description: 'Paint on the doors and case' },
+  fronts: { type: 'string', means: 'color', format: 'color', default: '#f1ede4', description: 'Paint on the doors and case' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Pulls on the doors and drawers' },
 } as const
 

@@ -35,7 +35,6 @@ export const options: Options = {
     type: 'string',
     format: 'color',
     default: '#cf8a3c',
-    means: 'color',
   },
 }
 
@@ -53,7 +52,7 @@ export const options = {
   rows: { type: 'integer', minimum: 1, maximum: 2, default: 1 },
   spacing: { type: 'number', minimum: 0.16, maximum: 0.32, default: 0.18, description: 'Distance between centres' },
   labels: { type: 'boolean', default: true },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', means: 'color' },
+  accent: { type: 'string', format: 'color', default: '#cf8a3c' },
 } as const
 
 const profiles: Record<string, P2[]> = {

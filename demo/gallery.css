@@ -119,6 +119,15 @@ canvas:active { cursor: grabbing; }
   padding: 10px 0;
 }
 .field label { font-weight: 550; font-size: 14px; overflow-wrap: anywhere; }
+.field .means {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--act);
+  background: var(--field);
+  border: 1px solid var(--line);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
 .field .value { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .field input[type='range'] { width: 100%; margin: 0; grid-column: 1 / -1; min-height: 24px; }
 .field input[type='color'] { width: 46px; padding: 2px 4px; }

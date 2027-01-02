@@ -11,6 +11,7 @@ export const options: Options = {
   },
   paint: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#efece4',
     description: 'Wall colour',
@@ -33,7 +34,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 1.4, maximum: 2.6, default: 2, description: 'Length of partition' },
-  paint: { type: 'string', format: 'color', default: '#efece4', description: 'Wall colour' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#efece4', description: 'Wall colour' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Picture frames' },
 } as const
 

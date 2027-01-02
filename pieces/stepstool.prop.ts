@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   width: { type: 'number', minimum: 0.38, maximum: 0.54, multipleOf: 0.02, default: 0.44, description: 'Outside of the treads' },
   slot: { type: 'boolean', default: true, description: 'Handhold through the top' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Sides and steps' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Sides and steps' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Grip strips' },
 } as const
 

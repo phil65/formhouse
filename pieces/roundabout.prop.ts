@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Deck' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Deck' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Seats and skirt' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Rails and hub' },
 } as const

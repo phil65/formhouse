@@ -19,6 +19,7 @@ import {
   type Opening,
   type P2,
   packHouse,
+  restyleObject,
   objectSize,
   type Props,
   type Room,
@@ -713,6 +714,18 @@ test('a door that something stands before counts as shut, and the others go on',
 })
 
 describe('changes by hand', () => {
+  test('restyling one sofa leaves the room in charge of all its other furniture', async () => {
+    const house = houseOf('usual', { from: 'living', seed: 1 })
+    const color = '#b3261e'
+    const result = await restyleObject(house, 'living.sofa', { color })
+    expect(result.house.objects).toEqual([])
+    expect(result.house.floors[0]!.rooms[0]!.changes).toEqual({ sofa: { options: { fabric: color } } })
+    const fresh = await fillProps(result.house, {})
+    const sofa = fresh.house.objects.find((one) => one.id === 'living.sofa')!
+    expect(result.of(sofa)!.parts).toEqual(sofa.parts)
+    expect(sofa.parts!.some((p) => p.surface?.includes(color))).toBe(true)
+  })
+
   test('reach the things by their names, and say so when one is gone', async () => {
     const changes: Changes = {
       sofa: { options: { width: 1.5 }, position: [2, 2] },

@@ -3,7 +3,7 @@ import type { House, P2, P3 } from '../src/house/schema'
 import { turnOf } from '../src/house/stairs'
 import type { Piece } from '../src/house/furniture'
 import { bench } from '../src/house/workshop'
-import { checkProp, checkRoom, checkSuite, fillProps } from '../src/props/fill'
+import { checkPattern, checkProp, checkRoom, checkSuite, fillProps } from '../src/props/fill'
 import { growHouse } from '../src/scenery/house'
 import { ALONE, seedAt } from '../src/scenery/household'
 import { Program } from '../src/scenery/program'
@@ -128,6 +128,12 @@ export async function make(show: Exhibit, settings: Settings): Promise<House> {
     const { parts, problems } = await checkProp(text!, { options, seed })
     if (!parts?.length) throw new Error(problems[0]?.message ?? 'This piece has no parts.')
     return bench({ type: 'custom', parts })
+  }
+  if (level === 'pattern') {
+    const { material, problems } = await checkPattern(text!, { options, seed })
+    if (!material) throw new Error(problems[0]?.message ?? 'This pattern has no drawing.')
+    const board = bench({ type: 'custom', parts: [{ shape: 'box', size: [2, 0.05, 1.4], surface: 'sample' }] })
+    return { ...board, materials: { sample: material } }
   }
   const { roomWidth, roomDepth } = valuesOf(show.space, settings.values)
   const house = room(Number(roomWidth), Number(roomDepth))

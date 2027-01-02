@@ -126,7 +126,8 @@ export function patternBench(material?: PhotoMaterial): House {
 }
 
 /** The pattern on the bench, whatever it is called there: it is the only one. */
-export const onPatternBench = (house: House): PhotoMaterial | undefined => Object.values(house.materials)[0]
+export const onPatternBench = (house: House): PhotoMaterial | undefined =>
+  Object.values(house.materials).find((one): one is PhotoMaterial => one.image !== undefined)
 
 /** The bench with another version of its pattern. */
 export const withPattern = (house: House, material: PhotoMaterial | undefined): House => ({

@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   length: { type: 'number', minimum: 1.6, maximum: 3, default: 2.2, description: 'Length of the crossbar in metres' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Posts and crossbar' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Posts and crossbar' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Post straps and rings' },
 } as const
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { propOptions, roomOptions, suiteOptions } from '../src/props/fill'
-import type { OptionsSchema } from '../src/sandbox/options'
+import { patternOptions, propOptions, roomOptions, suiteOptions } from '../src/props/fill'
+import { type OptionsSchema, usualEra } from '../src/sandbox/options'
 import { asModule, whole, written } from './styles'
 
 /** Options of pieces that are a matter of taste; the others say what a thing does, and the rooms know that. */
@@ -21,26 +21,30 @@ function addTaste(found: Record<string, Choices>, properties: OptionsSchema['pro
   }
 }
 
-/** What must be in `src/pieces/`, `src/rooms/` or `src/suites/`; `bun scripts/pieces.ts` writes all three. */
+/** What must be in `src/pieces/`, `src/rooms/`, `src/suites/` or `src/patterns/`. */
 export async function standardFiles(folder: string): Promise<Record<string, string>> {
   const kind = basename(folder)
-  const isRoom = kind === 'rooms'
-  const isSuite = kind === 'suites'
+  const kinds = {
+    pieces: [propOptions, 'STANDARD', 'isStandard'],
+    rooms: [roomOptions, 'STANDARD_ROOM', 'isStandardRoom'],
+    suites: [suiteOptions, 'STANDARD_SUITE', 'isStandardSuite'],
+    patterns: [patternOptions, 'STANDARD_PATTERN', 'isStandardPattern'],
+  } as const
+  const [reader, list, is] = kinds[kind as keyof typeof kinds]
   const head = `/** Written by \`bun scripts/pieces.ts\` from ${kind}/. */\n`
   const files: Record<string, string> = {}
   const rows: string[] = []
   const taste: Record<string, Choices> = {}
   for (const file of readdirSync(folder).sort()) {
-    const name = file.replace(/\.(prop|room|suite)\.ts$/, '')
+    const name = file.replace(/\.(prop|room|suite|pattern)\.ts$/, '')
     const text = readFileSync(`${folder}/${file}`, 'utf8')
-    const reader = isRoom ? roomOptions : isSuite ? suiteOptions : propOptions
     const { schema, meta, problems } = await reader(text)
     if (!schema || problems.length) throw new Error(`${file}: ${problems[0]!.message}`)
     // standardPiece infers these again from the name. Keep the generated declarations as short as the originals.
-    if (!isRoom && !isSuite)
+    if (kind === 'pieces')
       for (const [key, option] of Object.entries(schema.properties))
         if ('axis' in option && option.axis === key) delete option.axis
-        else if (key === 'era' && option.means === 'era') delete option.means
+        else if (option.means === 'era' && 'enum' in option && usualEra(key, option.enum)) delete option.means
     addTaste(taste, schema.properties, meta?.about)
     files[`${name}.ts`] = `${head}import type { Options } from '../sandbox/options.js'
 
@@ -51,11 +55,6 @@ ${asModule(text)}`
       `  ${name}: {\n    meta: ${written(whole(file, meta), '    ')},\n    load: () => import('./${name}.js'),\n  },\n`,
     )
   }
-  const [list, is] = isRoom
-    ? ['STANDARD_ROOM', 'isStandardRoom']
-    : isSuite
-      ? ['STANDARD_SUITE', 'isStandardSuite']
-      : ['STANDARD', 'isStandard']
   files['index.ts'] = `${head}import type { Meta } from '../meta.js'
 import type { Options } from '../sandbox/options.js'
 
@@ -70,7 +69,7 @@ ${rows.join('')}}
 
 export const ${is} = (kind: string): boolean => Object.hasOwn(${list}, kind)
 `
-  if (!isRoom && !isSuite)
+  if (kind === 'pieces')
     files['taste.ts'] = `${head}
 /** What of the pieces is a matter of taste, with what the first one that has it says about it: to ask which fits a place. */
 export const TASTE: Record<string, { about: string; names: string[] }> = ${written(taste, '')}

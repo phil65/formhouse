@@ -9,7 +9,7 @@ export const meta = {
 
 export const options = {
   height: { type: 'number', minimum: 0.5, maximum: 1, multipleOf: 0.05, default: 0.8 },
-  paint: { type: 'string', format: 'color', default: '#b0382b' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#b0382b' },
   caps: { type: 'string', format: 'color', default: '#d9d3c4', description: 'Its top and what closes its three mouths' },
 } as const
 

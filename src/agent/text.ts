@@ -238,8 +238,12 @@ function buildLine(house: House, build: Build): string {
 
 /** What is said of a house before its floors: a flat, its materials and films. */
 export function aboutLines(house: House): string[] {
-  const photos = Object.keys(house.materials).filter((name) => !isPattern(house.materials[name]!.image))
-  const patterns = Object.keys(house.materials).filter((name) => isPattern(house.materials[name]!.image))
+  const photos = Object.keys(house.materials).filter(
+    (name) => house.materials[name]!.image !== undefined && !isPattern(house.materials[name]!.image),
+  )
+  const patterns = Object.keys(house.materials).filter(
+    (name) => house.materials[name]!.image === undefined || isPattern(house.materials[name]!.image),
+  )
   return [
     ...(house.building
       ? [`It is ${flatText(house, house.building)}. The rest of the building is drawn by itself.`]

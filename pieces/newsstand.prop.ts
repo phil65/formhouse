@@ -10,7 +10,7 @@ export const options = {
   width: { type: 'number', minimum: 1.8, maximum: 3.76, multipleOf: 0.02, default: 2.76 },
   depth: { type: 'number', minimum: 1.71, maximum: 2.61, multipleOf: 0.01, default: 2.01 },
   open: { type: 'boolean', default: true, description: 'Else its shutter is down' },
-  paint: { type: 'string', format: 'color', default: '#35564a' },
+  paint: { type: 'string', means: 'color', format: 'color', default: '#35564a' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'The stripes of the awning' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
 } as const

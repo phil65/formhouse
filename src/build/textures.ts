@@ -898,15 +898,20 @@ function* painting(recipe: Recipe): Generator<undefined, Painting> {
       height[i] = texel.height
     }
   }
+  const normal = yield* normals(height, recipe.size, recipe.relief)
+  return { size: SIZE, color, normal }
+}
+
+/** Central differences in metres, across the join between two repetitions as well. */
+function* normals(height: Float32Array, size: [number, number], relief = 1): Steps<Uint8Array> {
   const normal = new Uint8Array(SIZE * SIZE * 4)
-  const strength = (recipe.relief ?? 1) * SIZE * 0.5
+  const strength = relief * SIZE * 0.5
   for (let y = 0, i = 0; y < SIZE; y++) {
     if (y % 32 === 0) yield
     for (let x = 0; x < SIZE; x++, i++) {
       const row = y * SIZE
-      const nx = ((height[row + wrap(x - 1, SIZE)]! - height[row + wrap(x + 1, SIZE)]!) * strength) / recipe.size[0]
-      const ny =
-        ((height[wrap(y - 1, SIZE) * SIZE + x]! - height[wrap(y + 1, SIZE) * SIZE + x]!) * strength) / recipe.size[1]
+      const nx = ((height[row + wrap(x - 1, SIZE)]! - height[row + wrap(x + 1, SIZE)]!) * strength) / size[0]
+      const ny = ((height[wrap(y - 1, SIZE) * SIZE + x]! - height[wrap(y + 1, SIZE) * SIZE + x]!) * strength) / size[1]
       const length = Math.hypot(nx, ny, 1)
       normal[i * 4] = (nx / length) * 127.5 + 127.5
       normal[i * 4 + 1] = (ny / length) * 127.5 + 127.5
@@ -914,7 +919,27 @@ function* painting(recipe: Recipe): Generator<undefined, Painting> {
       normal[i * 4 + 3] = 255
     }
   }
-  return { size: SIZE, color, normal }
+  return normal
+}
+
+/** The first row of a data texture is the bottom of the picture. */
+export function paintRelief(
+  image: HTMLImageElement,
+  size: [number, number],
+  depth: number,
+  texture: THREE.DataTexture,
+): void {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SIZE
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
+  context.translate(0, SIZE)
+  context.scale(1, -1)
+  context.drawImage(image, 0, 0, SIZE, SIZE)
+  const { data } = context.getImageData(0, 0, SIZE, SIZE)
+  const heights = new Float32Array(SIZE * SIZE)
+  for (let i = 0; i < heights.length; i++) heights[i] = (data[4 * i]! * data[4 * i + 3]! * depth) / (255 * 255)
+  texture.image = { data: atOnce(normals(heights, size)), width: SIZE, height: SIZE }
+  texture.needsUpdate = true
 }
 
 /** Repeating, sharp at grazing angles; `size` = what the picture covers in metres. */

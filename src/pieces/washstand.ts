@@ -12,6 +12,7 @@ export const options: Options = {
   },
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Frame and doors',
@@ -39,7 +40,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 0.9, maximum: 1.5, multipleOf: 0.1, default: 1.2, description: 'Width of vanity' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame and doors' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Frame and doors' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Glass bottles' },
   arch: { type: 'boolean', default: true, description: 'Round head of mirror' },
 } as const

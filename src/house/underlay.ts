@@ -7,7 +7,7 @@ export const UNDERLAY_OPACITY = 0.6
 /** Width and height in metres: its own, or what its material covers. */
 export function underlaySize(house: House, { size, surface }: Underlay): P2 {
   if (size) return size
-  return Object.hasOwn(house.materials, surface) ? house.materials[surface]!.size : [1, 1]
+  return house.materials[surface]?.size ?? [1, 1]
 }
 
 /** Two points of a picture and what is known about them. */

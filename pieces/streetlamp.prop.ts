@@ -12,7 +12,7 @@ export const options = {
   form: { type: 'string', enum: ['post', 'arm'], default: 'post', description: 'The lantern stands on the post, or hangs from an arm' },
   lantern: { type: 'number', minimum: 0.24, maximum: 0.5, multipleOf: 0.02, default: 0.34, description: 'How wide it is' },
   hexagonal: { type: 'boolean', default: false, description: 'A six-sided lantern that widens towards the roof' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40' },
+  metal: { type: 'string', means: 'color', format: 'color', default: '#3b3d40' },
   light: { type: 'string', format: 'color', default: '#ffe2ad' },
 } as const
 

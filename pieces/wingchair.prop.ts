@@ -10,8 +10,8 @@ export const options = {
   width: { type: 'number', minimum: 0.75, maximum: 1.05, multipleOf: 0.05, default: 0.85 },
   height: { type: 'number', minimum: 0.9, maximum: 1.2, multipleOf: 0.05, default: 0.9 },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  fabric: { type: 'string', format: 'color', default: '#6f8a80' },
-  cloth: { type: 'string', enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'], default: 'fabric' },
+  fabric: { type: 'string', means: 'color', format: 'color', default: '#6f8a80' },
+  cloth: { type: 'string', means: 'material', enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'], default: 'fabric' },
   pillow: { type: 'boolean', default: true },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Colour of the pillow' },
 } as const

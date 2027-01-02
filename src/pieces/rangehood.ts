@@ -12,6 +12,7 @@ export const options: Options = {
   },
   metal: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#3b3d40',
     description: 'Oven doors and hotplates',
@@ -39,7 +40,7 @@ export const meta = {
 
 export const options = {
   width: { type: 'number', minimum: 1.2, maximum: 2, multipleOf: 0.1, default: 1.6, description: 'Length of range' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Oven doors and hotplates' },
+  metal: { type: 'string', means: 'color', format: 'color', default: '#3b3d40', description: 'Oven doors and hotplates' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Enamel pots' },
   pots: { type: 'boolean', default: true, description: 'Saucepans on the hotplates' },
 } as const

@@ -524,3 +524,22 @@ test('the cable of a removed thing does not go along with a new one under its id
   ])
   expect(next.lines![0]!.path).toEqual(path as never)
 })
+
+test('parts are kept to a tenth of a millimetre', () => {
+  const given = {
+    shape: 'box',
+    size: [0.1 + 0.2, 1 / 3, 1],
+    at: [Math.sin(1), -1e-17, 0],
+    rotate: [0, 0, 100 / 7],
+    surface: 'wood',
+  }
+  const { house: next } = run({
+    op: 'add',
+    to: 'objects',
+    item: { id: 'block', type: 'custom', position: [-3, -3], parts: [given] },
+  })
+  expect(object(next, 'block').parts).toEqual([
+    { shape: 'box', size: [0.3, 0.3333, 1], at: [0.8415, 0, 0], rotate: [0, 0, 14.2857], surface: 'wood' },
+  ] as never)
+  expect(given.at[0]).toBe(Math.sin(1))
+})

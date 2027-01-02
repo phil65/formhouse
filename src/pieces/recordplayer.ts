@@ -4,6 +4,7 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   wood: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#b38a5e',
     description: 'Veneer',
@@ -37,7 +38,7 @@ export const meta = {
 } as const
 
 export const options = {
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Veneer' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Veneer' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Pickup and platter' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Record label' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80', description: 'Speaker grille' },

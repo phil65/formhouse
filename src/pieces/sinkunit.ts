@@ -29,6 +29,7 @@ export const options: Options = {
   },
   fronts: {
     type: 'string',
+    means: 'color',
     format: 'color',
     default: '#e4e6df',
     description: 'Sliding panels',
@@ -54,7 +55,7 @@ export const options = {
   upper: { type: 'boolean', default: true, description: 'Add a splashback and wall cupboards' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Flush doors, framed panels or boarded fronts' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Worktop, boards and frames' },
-  fronts: { type: 'string', format: 'color', default: '#e4e6df', description: 'Sliding panels' },
+  fronts: { type: 'string', means: 'color', format: 'color', default: '#e4e6df', description: 'Sliding panels' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Pulls and plinth' },
 } as const
 

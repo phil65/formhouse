@@ -53,7 +53,7 @@ const furnished = (look?: House['look'], kinds = KINDS): House => {
   return { ...house, objects, ...(look !== undefined && { look }) }
 }
 
-test.each(['pieces', 'rooms', 'suites'])(
+test.each(['pieces', 'rooms', 'suites', 'patterns'])(
   'src/%s is what is in the folder of that name (bun scripts/pieces.ts)',
   async (folder) => {
     const files = await standardFiles(`${root}/${folder}`)

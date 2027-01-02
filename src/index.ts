@@ -237,6 +237,9 @@ export { type Fit, fitUnderlay, underlaySize } from './house/underlay.js'
 // Pieces in files of their own
 export type { FilledHouse, FindProp, NamedProp, Prop, PropFault, Props, WrittenHouse } from './house/props.js'
 export {
+  checkPattern,
+  type PatternCheck,
+  patternOptions,
   checkProp,
   checkRoom,
   checkSuite,
@@ -264,9 +267,13 @@ export {
 export { BuildError, thingsOfBuild } from './house/builds.js'
 export { type BuildFields, type BuildResult, type BuildWork, changesByHand, rebuild } from './props/rebuild.js'
 export { resizeObject } from './props/resize.js'
+export { restyleObject } from './props/restyle.js'
 export { editWithProps, type PropEditOptions } from './props/edit.js'
 export type { Furnished } from './house/rooms.js'
 export {
+  STANDARD_PATTERNS,
+  standardPattern,
+  standardPatterns,
   STANDARD_PIECES,
   STANDARD_ROOMS,
   STANDARD_SUITES,

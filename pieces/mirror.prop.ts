@@ -13,7 +13,7 @@ export const options = {
   arch: { type: 'boolean', default: true, description: 'Round head' },
   oval: { type: 'boolean', default: false, description: 'Round both ends of the frame regardless of the arch setting' },
   ledge: { type: 'boolean', default: true, description: 'Key ledge at the bottom' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame and ledge' },
+  wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Frame and ledge' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Inlay next to the glass' },
 } as const
 
