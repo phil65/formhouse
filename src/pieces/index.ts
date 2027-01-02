@@ -58,6 +58,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./barrel.js'),
   },
+  baseunit: {
+    meta: {
+      about: 'Kitchen base cupboards with a drawer over each door, a wooden worktop and a finished back',
+      roles: ['counter'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./baseunit.js'),
+  },
   basin: {
     meta: {
       about: 'One or two washbasins above drawers, a pedestal or a washstand with towels',
@@ -229,6 +237,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'industrial'],
     },
     load: () => import('./coinwasher.js'),
+  },
+  cornershower: {
+    meta: {
+      about: 'A corner shower with glass on two sides, a hinged door and a rain head on the back wall',
+      roles: ['shower'],
+      tags: ['glass', 'metal'],
+    },
+    load: () => import('./cornershower.js'),
   },
   cot: {
     meta: {
