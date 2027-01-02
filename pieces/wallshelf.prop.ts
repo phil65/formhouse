@@ -13,7 +13,8 @@ export const options = {
   plant: { type: 'boolean', default: false, description: 'Keep space for a pot on the right, even without books' },
   wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e', description: 'Board' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Brackets' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Lip on the picture rail' },
+  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Lip on the picture rail, and books when covers is accent' },
+  covers: { type: 'string', enum: ['mixed', 'accent'], default: 'mixed', description: 'Mixed book colours or shades around accent' },
 } as const
 
 export default function wallshelf(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
@@ -40,7 +41,7 @@ export default function wallshelf(_: Where, _dice: Dice, set: OptionsOf<typeof o
       Array.from({ length: Math.ceil(books / 6) }, (_, i) => {
         const count = Math.min(6, books - i * 6)
         return put('books ' + (i + 1), {
-          from: 'books', options: { count, upright: true, accent: set.accent },
+          from: 'books', options: { count, upright: true, accent: set.accent, ...(set.covers === 'accent' && { covers: 'accent' }) },
           at: [0.02 - width / 2 + (6 * i + count / 2) * 0.035, 0, 0.185],
         })
       }),
