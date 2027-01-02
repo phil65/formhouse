@@ -457,7 +457,8 @@ export default function kitchenrun(_: Where, _dice: Dice, set: Settings) {
       board('packing', d / 2, (d + start) / 2, z, [d, start - d, h], wood),
       [0, h / 2, h - 0.018].map((level, i) =>
         board('shelf ' + i, w / 2, (d - 0.024) / 2, z + level, [w - 0.036, d - 0.056, 0.018], wood)),
-      board('door', start + length / 2, d - 0.026, z + 0.002, [length - 0.004, 0.016, h - 0.004], color, slide),
+      // Reaches behind the cheek, or one could look past its edge into the cupboard.
+      board('door', start + length / 2 - 0.015, d - 0.026, z + 0.002, [length + 0.026, 0.016, h - 0.004], color, slide),
       board('finger pull', start + length - 0.022, d - 0.012, z + (wall ? 0.07 : h - 0.19), [0.014, 0.012, 0.12], metal, slide),
       !wall && [
         board('plinth', (w + 0.01) / 2, 0.27, 0, [w - 0.01, 0.52, 0.1], metal),
