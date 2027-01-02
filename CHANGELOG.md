@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.43.0] - 2027-01-02
+
+- **For hosts**: a house material may name a pattern (`from`) instead of a picture, so its `image` can be missing. Fill the house first (`fillProps`), or write the drawings into it with `freezeHouse`. Older releases refuse houses with such a material and parts with a number as `glow`.
 - `glow` on a part takes a number from 0.1 to 3 and then [lights what is around it](docs/props.md#lamps-and-fires) in the dark. All lamps and the `firepit` that come along do. Before, they only shone themselves.
 - `metal` options take `brass`, `copper`, `chrome`, `gold` and `iron`.
 - The shade of the `pendant` in the catalog is round. Its outline had five corners.
