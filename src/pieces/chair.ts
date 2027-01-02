@@ -88,31 +88,42 @@ export default function chair(_: Where, dice: Dice, set: OptionsOf<typeof option
   const x = width / 2 - 0.025
   const high = height - SEAT
   const curved = back === 'curved'
-  const lean = curved ? 0.045 : 0.17
+  const lean = 0.17
   const crown = era === 'modern' ? 0.07 : 0.09
   const tilt = (-Math.atan(lean) * 180) / Math.PI
   const behind = (z: number) => 0.2 + lean * (z - SEAT)
   const fabric = \`\${set.cloth}:\${set.fabric}\`
-  const post = curved ? width * 0.36 : x
-  const tip = height - (curved || back === 'padded' ? 0.065 : 0.035)
-  const wrap = Math.min(0.17, high * 0.44)
-  // The posts meet the outside of the bend. The lining follows its inner face.
-  const radius = width * 0.63 - 0.014
+  const tip = height - (back === 'padded' ? 0.065 : 0.035)
+  const wrap = Math.min(0.165, high * 0.44)
+  const radius = width / 2 - 0.013
+  // Only the width of the horseshoe varies. The front ends stay over the middle of the seat.
   const band = (name: string, inset: number, surface: string) => {
-    const angle = inset ? 45 : 52
-    return part(name, { shape: 'tube', surface, thick: [0.028, wrap - inset],
-      ...arc({ center: [0, -Math.sqrt(radius * radius - post * post)], radius: radius - inset,
-        from: 90 - angle, to: 90 + angle, z: 0 }),
+    const edge = (r: number, start: number) => arcPoints({
+      radius: [radius + r, 0.265 + r], from: start, to: 180 - start, steps: 24,
     })
+    const start = inset ? 14 : 0
+    return part(name, { shape: 'outline', flat: true, round: 0.007, surface, thick: wrap - inset,
+      at: [0, 0, inset / 2], outline: [...edge(0.013 - inset, start), ...edge(-0.013 - inset, start).reverse()] })
   }
+  const classic = era === 'classic'
+  const oval = (inset: number) => arcPoints({ center: [0, (high - 0.09) / 2],
+    radius: [x - 0.01 - inset, (high - 0.09) / 2 - inset], steps: 36 })
   const inBack = {
-    curved: () => group('bow', {
-      at: [0, behind(height - wrap / 2), height - wrap / 2], rotate: [tilt, 0, 0],
-      parts: [band('rail', 0, wood), set.pad && band('lining', 0.027, fabric)],
-    }),
+    curved: () => [
+      group('bow', { at: [0, 0, height - wrap - 0.023], rotate: [5, 0, 0],
+        parts: [band('rail', 0, wood), set.pad && band('lining', 0.026, fabric)] }),
+      part('spindle', { shape: 'tube', thick: 0.021, top: 0.81, mirror: 'x', surface: wood,
+        path: [[x + 0.005, 0.06, SEAT], [radius * 0.97, 0.06, height - wrap - 0.01]] }),
+    ],
     padded: () => group('back', {
       at: [0, behind(SEAT + 0.045), SEAT + 0.045], rotate: [tilt, 0, 0],
-      parts: [
+      parts: classic ? [
+        part('crest', { shape: 'outline', thick: 0.04, round: 0.007, surface: wood,
+          outline: [[-x, high - 0.147], [0, high - 0.09], [x, high - 0.147],
+            ...arcPoints({ center: [0, high - 0.115], radius: [x, 0.075], from: 0, to: 180, steps: 16 })] }),
+        part('frame', { shape: 'outline', outline: oval(0), holes: [oval(0.025)], thick: 0.036, round: 0.006, surface: wood }),
+        part('pad', { shape: 'outline', outline: oval(0.018), thick: 0.065, round: 0.022, at: [0, -0.01, 0], surface: fabric }),
+      ] : [
         part('frame', { shape: 'outline', thick: 0.034, round: 0.009, surface: wood,
           outline: [[-x, 0], [x, 0], ...arcPoints({ center: [0, high - 0.105], radius: [x, 0.065], from: 0, to: 180, steps: 16 })] }),
         part('pad', { shape: 'cushion', size: [2 * x - 0.032, 0.068, high - 0.12], at: [0, -0.035, 0.028], surface: fabric }),
@@ -136,8 +147,9 @@ export default function chair(_: Where, dice: Dice, set: OptionsOf<typeof option
   const parts = [
     part('front leg', { ...LEGS[era]!, at: [x, -0.18, 0], mirror: 'x', surface: wood }),
     part('post', {
-      shape: 'tube', path: [[x, 0.25, 0], [post, 0.2, SEAT], [post, behind(tip), tip]], thick: 0.038, bend: 0.04, foot: true,
-      mirror: 'x', surface: wood,
+      shape: 'tube', path: curved ? [[x, 0.25, 0], [radius * 0.66, 0.2, SEAT], [radius * 0.66, 0.2, height - wrap + 0.006]]
+        : [[x, 0.25, 0], [x, 0.2, SEAT], [x, behind(tip), tip]],
+      thick: curved ? 0.031 : 0.038, bend: 0.04, foot: true, mirror: 'x', surface: wood,
     }),
     part('seat', { shape: 'box', size: [width, 0.43, 0.025], at: [0, 0.005, SEAT - 0.025], round: 0.01, surface: wood, rest: !set.pad }),
     part('rim', { shape: 'box', size: [width - 0.05, 0.38, 0.038], at: [0, 0, SEAT - 0.063], surface: wood }),
@@ -147,7 +159,7 @@ export default function chair(_: Where, dice: Dice, set: OptionsOf<typeof option
     }),
     inBack(),
     set.pad && part('pad', {
-      shape: 'cushion', size: [width - 0.022, 0.378, 0.042], at: [0, -0.01, SEAT - 0.004], rotate: dice.between('pad', -2, 2),
+      shape: 'cushion', size: [width - (curved ? 0.073 : 0.022), 0.378, 0.042], at: [0, -0.01, SEAT - 0.004], rotate: dice.between('pad', -2, 2),
       surface: fabric, rest: true,
     }),
   ]

@@ -31,7 +31,7 @@ export const options: Options = {
   },
   vines: {
     type: 'string',
-    enum: ['none', 'sparse', 'full'],
+    enum: ['none', 'sparse', 'full', 'overgrown'],
     default: 'full',
   },
   lights: {
@@ -52,7 +52,7 @@ export const options: Options = {
   },
 }
 
-const text: string = `import type { Dice, OptionsOf, P3, Part, PieceParts, Where } from 'formhouse/piece'
+const text: string = `import type { Dice, OptionsOf, P3, Part, PartFields, PieceParts, Where } from 'formhouse/piece'
 
 export const meta = {
   about: 'A timber pergola with braced posts, climbing flowers and festoon lights',
@@ -65,7 +65,7 @@ export const options = {
   depth: { type: 'number', minimum: 2, maximum: 4.5, multipleOf: 0.1, default: 3 },
   eavesHeight: { type: 'number', minimum: 2.2, maximum: 3, multipleOf: 0.05, default: 2.35 },
   rafters: { type: 'integer', minimum: 7, maximum: 17, default: 11 },
-  vines: { type: 'string', enum: ['none', 'sparse', 'full'], default: 'full' },
+  vines: { type: 'string', enum: ['none', 'sparse', 'full', 'overgrown'], default: 'full' },
   lights: { type: 'boolean', default: true },
   wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of the hanging flowers' },
@@ -105,6 +105,13 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
       }
     }
     if (vines === 'none') continue
+    if (vines === 'overgrown') {
+      parts.push(part('vine ' + s, { ...stem, thick: 0.045, top: 0.55, path: [
+        [s * (x + 0.09), s * y, 0], [s * x, s * (y + 0.095), h * 0.37], [s * (x - 0.095), s * y, h * 0.68],
+        [s * x, s * (y + 0.095), h], [s * (x - 0.12), s * y, h + 0.21], [0, s * y, h + 0.24], [-s * x, s * y, h + 0.23],
+      ] }))
+      continue
+    }
     const full = vines === 'full'
     const n = Math.round(x * (full ? 6 : 3))
     const edge = s * (y + 0.098)
@@ -147,7 +154,61 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
       parts.push(part('creeper ' + s, { ...stem, path: strand, bend: 0.094 }))
     }
   }
+  if (vines === 'overgrown') parts.push(canopy(set, dice))
   return { name: 'Pergola', parts }
+}
+
+function canopy({ width, depth, eavesHeight: h, accent, rafters }: OptionsOf<typeof options>, dice: Dice) {
+  const pitch = (width - 0.16) / (rafters - 1)
+  const half = width / 2 - 0.08
+  const spread = dice.between('spread', 0, 1)
+  const count = Math.round(width * depth * 1.75)
+  const ends = count + 2 * Math.round(width * 1.35)
+  const sides = ends + 2 * Math.round(depth - 1)
+  const cloud: PartFields = { shape: 'turned', profile: [[0.35, 0], [0.76, 0.14], [0.96, 0.34],
+    [1, 0.53], [0.89, 0.76], [0.58, 0.93], [0.2, 1]] }
+  const parts: Part[] = []
+  for (let i = 0; i < sides; i++) {
+    // Unequal steps along both axes spread the crowns across the roof without rows.
+    const side = i % 2 ? 1 : -1
+    const outer = i >= count
+    const size = dice.between('size' + i, 0.59, 1.04)
+    const t = dice.between('edge' + i, 0.08, 0.92)
+    const across = outer ? 2 * (Math.floor((i - count) / 2) + t) / (ends - count) : (spread + i * 0.754878) % 1
+    const along = i >= ends ? 2 * (Math.floor((i - ends) / 2) + t) / (sides - ends) : (spread + i * 0.56984) % 1
+    const x = i >= ends ? side * (width - size) / 2 : (across - 0.5) * (width - size)
+    const y = i >= ends ? (along - 0.5) * (depth - 1.18) : outer ? side * (depth / 2 - size * 0.36)
+      : (along - 0.5) * (depth - size * 0.8)
+    const z = h + dice.between('rise' + i, 0.29, 0.45)
+    const green = dice.pick('green' + i, ['#507642', '#729945', '#98b55e', '#608842'])
+    const dx = x > 0 ? -0.19 : 0.19
+    const dy = y > 0 ? 1 : -1
+    const bloom = dice.between('bloom' + i, 0.35, 0.59)
+    parts.push(
+      part('crown ' + i, { ...cloud, surface: green, at: [x, y, z - size * 0.23], size: [size, size * 0.72, size * 0.51] }),
+      part('shoot ' + i, { ...cloud, surface: i % 3 ? '#729345' : '#9bb65d',
+        at: [x + dx, y - dy * 0.17, z - 0.17], size: [size * 0.58, size * 0.57, size * 0.4] }),
+      part('blossom ' + i, { ...cloud, surface: accent, size: [bloom, bloom * 0.75, bloom * 0.65],
+        at: [i >= ends ? side * (width - bloom) / 2 : x + dx * 0.8, y + dy * (size * 0.36 - bloom * 0.38),
+          z + size * 0.14 - bloom * 0.19] }),
+    )
+    // Drop the flowers between rafters. A single turned profile gives each cluster its tiers.
+    const gap = Math.floor((x + half) / pitch)
+    const u = pitch * (gap + 0.5) - half
+    const length = dice.between('drop' + i, 0.47, outer ? 1.06 : 0.83)
+    for (let j = 0; j < (outer && length > 0.7 ? 2 : 1); j++) {
+      const drop = j ? length * 0.71 : length
+      const w = Math.min(0.13 + drop * 0.073, pitch * 0.75)
+      const offset = Math.max(0, (pitch - w - 0.065) / 2)
+      const a = u + Math.max(-offset, Math.min(offset, x - u + 0.15 * j))
+      const b = outer && i < ends ? side * (depth / 2 - 0.115 - j * 0.074) : y - j * 0.15
+      const at: P3 = [a, b, z - drop]
+      parts.push(part('cluster ' + i + '-' + j, { shape: 'turned', surface: accent, at, size: [w, w, drop],
+        profile: [[0.08, 0], [0.35, 0.12], [0.27, 0.18], [0.55, 0.27], [0.45, 0.34], [0.73, 0.44],
+          [0.6, 0.5], [0.91, 0.62], [0.8, 0.68], [1, 0.8], [0.89, 0.91], [0.48, 1]] }))
+    }
+  }
+  return parts
 }
 `
 

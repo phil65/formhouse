@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- The `pergola` gains an `overgrown` canopy. The curved `chair` back wraps around the seat, and the classic padded back has an oval frame.
 - New seats include `cordchair`, `recliner` with a footstool, `bistro`, `barstool`, `lounger` with an adjustable back and `cinema` with seats that tip up individually.
 - Gardens gain a `pergola` with climbing flowers and lights, a `hottub` and a `firepit` with three rims.
 - The `chair` back can be curved or padded. The `firewood` rack can stand bare, capped or roofed, with optional snow. Both keep their previous defaults.

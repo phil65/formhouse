@@ -253,7 +253,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `candlehoop` | One or two hoops of candles hung from a common stem on three stays apiece | `candles`, `tiers`, `diameter`, `drop`, `metal`, `soft`, `light` |
 | `car` | A car with its nose at the front and separate tyres | `kind` (sedan, hatchback, taxi, family, van, pickup or truck), `paint`, `trim`, `lit` |
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
-| `chair` | A dining or desk chair with slats, rails, a panel, a curved rail or a padded back | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `chair` | A dining or desk chair with slats, rails, a panel, a horseshoe rail or a padded back | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `chandelier` | A chandelier with sweeping arms, candle sockets and optional crystal drops | `arms`, `tiers`, `diameter`, `drop`, `crystals`, `metal`, `soft`, `light` |
 | `cinema` | A row of cinema seats that tip up separately between shared armrests | `seats`, `spacing`, `fabric`, `cloth`, `accent`, `metal` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
@@ -313,7 +313,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `pantry` | Open pantry shelving with rows of jars, flasks or bottles and optional slatted bins | `width`, `height`, `boards`, `goods`, `full`, `bins`, `wood`, `accent` |
 | `parade` | Three neighbourhood shops under striped awnings, with flats over the shop windows | `trim`, `roof`, `brick` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades or wire cages and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
-| `pergola` | A timber pergola with braced posts, climbing flowers and festoon lights | `width`, `depth`, `eavesHeight`, `rafters`, `vines`, `lights`, `wood`, `accent` |
+| `pergola` | A timber pergola with braced posts, climbing flowers and festoon lights | `width`, `depth`, `eavesHeight`, `rafters`, `vines` (none, sparse, full or overgrown), `lights`, `wood`, `accent` |
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `picturelight` | A picture light on twin bent arms with a rolled metal hood open below | `width`, `reach`, `metal`, `light` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
@@ -386,6 +386,14 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 - A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.
 - [examples/gnome](../examples/gnome) is a look with pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
   house that only names kinds. [examples/midcentury](../examples/midcentury) does the same with furniture of the fifties: slanted legs, bent shells.
+
+### Chairs and climbing flowers
+
+On a `chair`, `back: "curved"` wraps around the seat on two spindles and the rear legs. With `pad: true`, the rail has a lining.
+For an oval upholstered back in a wooden frame, use `back: "padded"` and `era: "classic"`.
+
+On a `pergola`, `vines: "overgrown"` covers the rafters with a canopy. The seed varies the leaves and hanging clusters.
+Set `accent` to a lilac such as `#a78bd0` for wisteria.
 
 ### Shelves and tables
 
