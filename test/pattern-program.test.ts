@@ -94,6 +94,13 @@ test('both drawings pass the SVG checks and the measurements must make sense', a
     expect(result.material).toBeUndefined()
     expect(result.problems[0]!.message).toContain(field)
   }
+  // Relief depth must meet the same 0.00001 m minimum as validateHouse().
+  const tiny = await checkPattern(text.replace('depth:0.001', 'depth:0.000001'))
+  expect(tiny.material).toBeUndefined()
+  expect(tiny.problems[0]!.message).toContain('relief')
+  const minOk = await checkPattern(text.replace('depth:0.001', 'depth:0.00001'))
+  expect(minOk.problems).toEqual([])
+  expect(minOk.material!.relief!.depth).toBe(0.00001)
 })
 
 test('the stock has four patterns and the host can supply a file of the same name', async () => {

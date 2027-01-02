@@ -4,7 +4,7 @@
  */
 import { slug } from './edit.js'
 import { type Keep, forgiving, freeName, readObject } from './keep.js'
-import { isPattern, patternProblem } from './pattern.js'
+import { isMaterial, isPattern } from './pattern.js'
 import type { House, PhotoMaterial } from './schema.js'
 
 export interface MyPattern {
@@ -21,12 +21,6 @@ export interface MyPatternsOptions {
   /** A pattern without a name gets this one. */
   unnamed?: string
 }
-
-const valid = (material: unknown): material is PhotoMaterial =>
-  !!material &&
-  typeof (material as PhotoMaterial).image === 'string' &&
-  isPattern((material as PhotoMaterial).image) &&
-  !patternProblem((material as PhotoMaterial).image)
 
 export class MyPatterns {
   #storage: Keep
@@ -53,8 +47,9 @@ export class MyPatterns {
       .flatMap((key) => {
         const saved = readObject(this.#storage.getItem(key))
         const id = key.slice(this.#prefix.length)
-        if (!saved || saved.id !== id || typeof saved.name !== 'string' || !valid(saved.material)) return []
-        return [{ id, name: saved.name, material: saved.material }]
+        if (!saved || saved.id !== id || typeof saved.name !== 'string') return []
+        const { name, material } = saved
+        return isMaterial(id, material) && isPattern(material.image) ? [{ id, name, material }] : []
       })
       .sort((a, b) => a.name.localeCompare(b.name))
   }

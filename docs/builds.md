@@ -49,7 +49,7 @@ what is there does not run any more, for then nobody knows what was changed by h
 ## The program
 
 One function as in [all such files](programs.md), but it hears nothing of the house: only its options and the dice. `thing(name, { at, rotation, …fields })` makes a thing,
-`arc({ … })`, `arcPoints({ … })` and `offset(points, by)` help with [curves and outlines](parts.md), `cutAll(parts, cuts)` takes the same hole out of several parts, and the function gives back `{ things: [ … ] }`. Names of things and parts should stay the same when an
+`arc({ … })`, `arcPoints({ … })` and `offset(points, by)` help with [curves and outlines](parts.md), `cutAll(parts, cuts)` takes the same hole out of several parts, and the function gives back `{ things: [ … ] }`. What it changes about a thing after `thing(…)` counts as well, and is checked. Names of things and parts should stay the same when an
 option changes: changes are kept by them. A run may take 5 seconds, and make 500 things with 20,000 parts.
 
 Several builds can have the same program (`like`): a change of it goes for all of them. A build of which nothing is left is gone, and its program with it.

@@ -28,6 +28,37 @@ export const integer = (min: number, max: number): Test =>
 
 export const boolean = test({ type: 'boolean' }, (v) => (typeof v === 'boolean' ? undefined : 'true or false'))
 
+export interface FlatLimit {
+  maxDepth?: number
+  maxVisited?: number
+}
+
+export class FlatLimitError extends Error {}
+
+/** Flatten nested lists iteratively with depth and item-visit caps, dropping falsy entries. */
+export function boundedFlat(value: unknown, { maxDepth = 16, maxVisited = 10_000 }: FlatLimit = {}): unknown[] {
+  if (!Array.isArray(value)) return value ? [value] : []
+  const out: unknown[] = []
+  const stack: { list: unknown[]; index: number }[] = [{ list: value, index: 0 }]
+  let visited = 0
+  while (stack.length) {
+    const frame = stack[stack.length - 1]!
+    if (frame.index >= frame.list.length) {
+      stack.pop()
+      continue
+    }
+    if (++visited > maxVisited) throw new FlatLimitError(`too many items in nested lists (more than ${maxVisited})`)
+    const item = frame.list[frame.index++]
+    if (Array.isArray(item)) {
+      if (stack.length >= maxDepth) throw new FlatLimitError(`lists nested more than ${maxDepth} levels deep`)
+      stack.push({ list: item, index: 0 })
+    } else if (item) {
+      out.push(item)
+    }
+  }
+  return out
+}
+
 /** The most similar of `candidates`: parts of the word first, then few typing errors. */
 export function closest(word: string, candidates: Iterable<string>, max = 3): string[] {
   const a = word.toLowerCase()

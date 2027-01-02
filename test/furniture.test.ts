@@ -11,10 +11,12 @@ import { Furniture, type Sight, pieceOf, placeInSight, spotAt } from '../src/hou
 import { moveOps, removeOps, settledAngle, turnedTo, turnOps } from '../src/house/move'
 import { GROUPS, names, typeName } from '../src/house/names'
 import { placementWarnings, restsOn, slide } from '../src/house/place'
+import { bringPatterns, patternImage } from '../src/house/pattern'
 import { floorElevation, roomAt } from '../src/house/plan'
 import { liftOf } from '../src/house/rests'
 import type { House, HouseObject, P2, Part } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
+import { bench } from '../src/house/workshop'
 import { Memory } from './memory'
 
 const house = example as unknown as House
@@ -46,6 +48,33 @@ test('broken pieces are left out', () => {
   const broken = ['{', 'null', '{"id":"my-2","name":"X","type":"spaceship"}', '{"id":"my-y","name":"X","type":"sofa"}']
   for (const [i, text] of broken.entries()) storage.setItem(`formhouse:furniture:my-${i}`, text)
   expect(new Furniture(storage).list()).toEqual([])
+})
+
+test('of the patterns of a kept piece only those come along that a house takes', () => {
+  const memory = new Memory()
+  const image = patternImage('<svg viewBox="0 0 2 1"><rect width="2" height="1" fill="#a33"/></svg>')
+  const good = { image, size: [0.4, 0.2] }
+  const photo = { image: 'data:image/png;base64,AAAA', size: [1, 1] }
+  const patterns = {
+    good,
+    photo,
+    bare: { image },
+    shiny: { ...good, roughness: 2 },
+    flat: { ...good, relief: { image: 'a.png', depth: 0.01 } },
+    'a:b': good,
+  }
+  const saved = { version: 1, id: 'my-seat', name: 'Seat', type: 'bench', surface: 'bare', patterns }
+  memory.setItem('formhouse:furniture:my-seat', JSON.stringify(saved))
+  const [seat] = new Furniture(memory).list()
+  expect(seat).toMatchObject({ id: 'my-seat', surface: 'bare' })
+  expect(Object.keys(seat!.patterns!)).toEqual(['good', 'photo'])
+  expect(validateHouse(bench(seat))).toEqual([])
+  const brought = bringPatterns(bench(), patterns, { surface: 'bare' })
+  expect(Object.keys(brought.house.materials)).toEqual(['good', 'photo-photo'])
+  expect(validateHouse(brought.house)).toEqual([])
+
+  memory.setItem('formhouse:furniture:my-seat', JSON.stringify({ ...saved, patterns: { bare: { image } } }))
+  expect(new Furniture(memory).list()[0]).not.toHaveProperty('patterns')
 })
 
 test('what stood on a table is kept without the height of the table', () => {

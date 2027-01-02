@@ -64,6 +64,9 @@ export function decodeTerrariumPixel(r: number, g: number, b: number): number {
   return r * 256 + g + b / 256 - 32768
 }
 
+/** The column of a tile, counted around the world. */
+const wrapped = (x: number, n: number): number => ((x % n) + n) % n
+
 /** Compute the Terrarium tiles covering a WGS84 bounding box, with pure RequestSpecs for each tile. */
 export function terrariumTilesFor(bbox: GeoBbox, options: TerrariumTileOptions = {}): TerrariumTileSpec[] {
   const z = Math.round(clamp(options.zoom ?? 14, 0, 15))
@@ -74,34 +77,25 @@ export function terrariumTilesFor(bbox: GeoBbox, options: TerrariumTileOptions =
   const [fxWest, fyNorth] = lonLatToTileFraction(west, north, z)
   const [fxEast, fySouth] = lonLatToTileFraction(east, south, z)
 
-  const xWest = clamp(Math.floor(fxWest), 0, n - 1)
-  const xEast = clamp(Math.floor(fxEast), 0, n - 1)
+  // Past 180 degrees it goes on with the first tile: east may be less than west there, or both lie beyond it.
+  const xWest = Math.floor(fxWest)
+  const xEast = Math.min(Math.floor(fxEast) + (west > east ? n : 0), xWest + n - 1)
   const y0 = clamp(Math.floor(Math.min(fyNorth, fySouth)), 0, n - 1)
   const y1 = clamp(Math.floor(Math.max(fyNorth, fySouth)), 0, n - 1)
-
-  // Handle antimeridian-crossing bboxes (west > east) by wrapping from xWest..n-1 and 0..xEast.
-  const xRanges: [number, number][] =
-    west > east
-      ? [
-          [xWest, n - 1],
-          [0, xEast],
-        ]
-      : [[Math.min(xWest, xEast), Math.max(xWest, xEast)]]
 
   const tiles: TerrariumTileSpec[] = []
   // Cap at 64 tiles so accidental continent-wide boxes cannot OOM a browser.
   for (let y = y0; y <= y1 && tiles.length < 64; y++) {
-    for (const [rx0, rx1] of xRanges) {
-      for (let x = rx0; x <= rx1 && tiles.length < 64; x++) {
-        const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
-        tiles.push({
-          z,
-          x,
-          y,
-          bbox: tileBbox(z, x, y),
-          request: { url, method: 'GET' },
-        })
-      }
+    for (let column = xWest; column <= xEast && tiles.length < 64; column++) {
+      const x = wrapped(column, n)
+      const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
+      tiles.push({
+        z,
+        x,
+        y,
+        bbox: tileBbox(z, x, y),
+        request: { url, method: 'GET' },
+      })
     }
   }
   return tiles
@@ -169,14 +163,16 @@ export function terrariumSampler(
     validTiles.push(tile)
   }
 
+  const n = 2 ** zoom
   const absoluteAt = (east: number, north: number): number | undefined => {
     const [lon, lat] = localToWgs84([east, north], origin)
     const [fx, fy] = lonLatToTileFraction(lon, lat, zoom)
-    const tx = Math.floor(fx)
+    const rawTx = Math.floor(fx)
+    const tx = wrapped(rawTx, n)
     const ty = Math.floor(fy)
     const tile = byKey.get(`${zoom}/${tx}/${ty}`)
     if (!tile) return undefined
-    return roundCm(sampleTile(tile, fx - tx, fy - ty))
+    return roundCm(sampleTile(tile, fx - rawTx, fy - ty))
   }
 
   const tileMinElevation = (): number | undefined => {

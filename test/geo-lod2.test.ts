@@ -1107,3 +1107,12 @@ test('a CityGML address fallback does not become a school sign', () => {
   expect(school.name).toBe('Rheinstrasse 12')
   expect(school.signName).toBe(false)
 })
+
+test('parseCityGml leaves out-of-range numeric XML entities literal instead of throwing RangeError', () => {
+  const xml = buildSampleCityGml().replace(
+    '<gml:name>Rheinstrasse 12</gml:name>',
+    '<gml:name>Haus &#x110000; &#99999999; &#x41;</gml:name>',
+  )
+  const building = parseCityGml(xml).buildings.find((b) => b.name?.includes('Haus'))!
+  expect(building.name).toBe('Haus &#x110000; &#99999999; A')
+})

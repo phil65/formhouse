@@ -312,3 +312,57 @@ describe('as drawing programs write them', () => {
     expect(performance.now() - long).toBeLessThan(500)
   })
 })
+
+test('bringPatterns distinguishes grain and relief, and checkHouse inspects relief.image', () => {
+  const base = patternImage('<svg viewBox="0 0 4 4"><rect width="4" height="4" fill="#888"/></svg>')
+  const bumpA = patternImage('<svg viewBox="0 0 4 4"><rect width="4" height="4" fill="#fff"/></svg>')
+  const bumpB = patternImage('<svg viewBox="0 0 4 4"><circle cx="2" cy="2" r="1" fill="#fff"/></svg>')
+  const house = {
+    ...testHouse('en'),
+    materials: {
+      tile: { image: base, size: [1, 1] as [number, number], grain: false, relief: { image: bumpA, depth: 0.01 } },
+    },
+  }
+  // Same look reuses name
+  expect(
+    bringPatterns(
+      house,
+      { tile: { image: base, size: [1, 1], relief: { image: bumpA, depth: 0.01 } } },
+      { surface: 'tile' },
+    ).thing.surface,
+  ).toBe('tile')
+  // Different grain gets a new name
+  expect(
+    bringPatterns(
+      house,
+      { tile: { image: base, size: [1, 1], grain: true, relief: { image: bumpA, depth: 0.01 } } },
+      { surface: 'tile' },
+    ).thing.surface,
+  ).toBe('tile-2')
+  // Different relief depth gets a new name
+  expect(
+    bringPatterns(
+      house,
+      { tile: { image: base, size: [1, 1], relief: { image: bumpA, depth: 0.02 } } },
+      { surface: 'tile' },
+    ).thing.surface,
+  ).toBe('tile-2')
+  // Different relief image gets a new name
+  expect(
+    bringPatterns(
+      house,
+      { tile: { image: base, size: [1, 1], relief: { image: bumpB, depth: 0.01 } } },
+      { surface: 'tile' },
+    ).thing.surface,
+  ).toBe('tile-2')
+
+  // Disguised external reference in relief.image is reported by checkHouse()
+  const badRelief = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect style="fill:\\75rl(http://example.org/x.svg#a)"/></svg>')}`
+  const sneaky = {
+    ...testHouse('en'),
+    materials: { odd: { image: base, size: [1, 1] as [number, number], relief: { image: badRelief, depth: 0.01 } } },
+  }
+  const warnings = checkHouse(sneaky).filter(({ path }) => path[0] === 'materials')
+  expect(warnings).toMatchObject([{ severity: 'warning', path: ['materials', 'odd', 'relief'] }])
+  expect(warnings[0]!.message).toContain('url()')
+})

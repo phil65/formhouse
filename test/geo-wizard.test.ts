@@ -249,6 +249,26 @@ describe('wizard helpers: mergeGeoScenes, cropGeoScene, importSingleHouse', () =
 })
 
 describe('Terrarium DEM tile math and bilinear sampler', () => {
+  test('the tiles of a box go on beyond 180 degrees, however its edges are written', () => {
+    const columns = (bbox: [number, number, number, number], zoom = 14) =>
+      terrariumTilesFor(bbox, { zoom }).map(({ x }) => x)
+    const center: [number, number] = [179.999, 0.01]
+    const box = bboxFromCenter(center, 340)
+    expect(box[2]).toBeGreaterThan(180)
+    expect(columns(box)).toEqual([16383, 0])
+    expect(columns(bboxFromCenter([-179.999, 0.01], 340))).toEqual([16383, 0])
+    expect(columns([179.998, 0.008, -179.999, 0.012])).toEqual([16383, 0])
+    expect(columns([-180, -80, 180, 80], 2).slice(0, 4)).toEqual([0, 1, 2, 3])
+    expect(new Set(columns([-180, -80, 180, 80], 2)).size).toBe(4)
+
+    // What was asked for is enough for every point of the box.
+    const tiles = terrariumTilesFor(box).map(({ z, x, y }) => {
+      return { z, x, y, width: 1, height: 1, data: new Uint8Array([128, 50, 0, 255]) }
+    })
+    const { absoluteAt } = terrariumSampler(tiles, { lon: center[0], lat: center[1] })
+    for (const east of [-160, 0, 110, 160]) expect(absoluteAt(east, 0)).toBe(50)
+  })
+
   test('decodes Terrarium RGB pixels and computes tiles for a bounding box', () => {
     const [r, g, b] = encodeTerrarium(412.25)
     expect(decodeTerrariumPixel(r, g, b)).toBeCloseTo(412.25, 2)
@@ -343,6 +363,27 @@ describe('Terrarium DEM tile math and bilinear sampler', () => {
     // When origin is outside loaded tiles, falls back to minimum elevation of loaded tiles.
     const s2 = terrariumSampler([tile], { lon: ORIGIN.lon + 1, lat: ORIGIN.lat, elevation: 0 })
     expect(s2.baseElevation).toBeCloseTo(350, 1)
+
+    // Antimeridian wrapping in terrariumSampler: samples wrap modulo 2^zoom in both directions.
+    const fillTile = (z: number, x: number, y: number, elev: number): DecodedTerrariumTile => {
+      const [tr, tg, tb] = encodeTerrarium(elev)
+      const buf = new Uint8Array(4 * 4 * 4)
+      for (let i = 0; i < 16; i++) {
+        buf[i * 4] = tr
+        buf[i * 4 + 1] = tg
+        buf[i * 4 + 2] = tb
+        buf[i * 4 + 3] = 255
+      }
+      return { z, x, y, width: 4, height: 4, data: buf }
+    }
+    const westTile = fillTile(14, 16383, 8192, 120)
+    const eastTile = fillTile(14, 0, 8192, 240)
+    const eastCross = terrariumSampler([westTile, eastTile], { lon: 179.995, lat: -0.005 })
+    expect(eastCross.absoluteAt(0, 0)).toBeCloseTo(120, 1)
+    expect(eastCross.absoluteAt(1000, 0)).toBeCloseTo(240, 1)
+    const westCross = terrariumSampler([westTile, eastTile], { lon: -179.995, lat: -0.005 })
+    expect(westCross.absoluteAt(0, 0)).toBeCloseTo(240, 1)
+    expect(westCross.absoluteAt(-1000, 0)).toBeCloseTo(120, 1)
   })
 })
 

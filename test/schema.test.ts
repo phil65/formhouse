@@ -8,7 +8,8 @@ import { FORMAT } from '../src/house/format'
 import { houseSchema } from '../src/house/json-schema'
 import { SHAPES } from '../src/house/shapes'
 import { fieldFaults, NEEDED, validateHouse, validateObject } from '../src/house/validate'
-import { fieldsIn, formatFile, partsFile, shapesIn } from './format'
+import { SPECIES } from '../src/scenery/species'
+import { fieldsIn, formatFile, formatText, partsFile, shapesIn } from './format'
 import { testHouse } from './house'
 
 const schema: any = houseSchema()
@@ -45,7 +46,9 @@ test('the text of the format is that of its types', () => {
   const read = (path: string) => readFileSync(`${import.meta.dir}/../src/house/${path}`, 'utf8')
   // Else: bun scripts/format.ts
   expect(read('format.ts')).toBe(formatFile(read('schema.ts')))
-  expect(FORMAT).toBe(read('schema.ts').trim())
+  expect(FORMAT).toBe(formatText(read('schema.ts')))
+  expect(FORMAT).not.toContain('import type')
+  for (const species of SPECIES) expect(FORMAT).toContain(`'${species}'`)
 })
 
 test('docs/parts.md has all shapes and fields, from the types and the guides', () => {
