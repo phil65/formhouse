@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - New `railing` piece for galleries, stairwells, terraces, balconies and stairs: runs straight, around one or two corners (`left`, `right`) or up a slope (`rise`), in six styles (`bars`, `glass`, `wood`, `turned`, `stone`, `stars`) with `wood`, `metal` and `infill` colours.
+- `shelf`, `wallshelf` and `books` gain `covers: "accent"` to tint all book covers in varied shades around `accent`, keeping the default `"mixed"` colours unchanged.
 
 ## [0.44.0] - 2027-01-02
 

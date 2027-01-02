@@ -34,6 +34,28 @@ test.each(['shelf', 'wallshelf'])('%s can have books and a plant independently',
   }
 })
 
+test.each([
+  ['shelf', { full: 0.9, accent: '#3a78f0' }],
+  ['wallshelf', { full: 0.9, accent: '#3a78f0' }],
+  ['books', { count: 6, upright: true, accent: '#3a78f0' }],
+] as const)('%s keeps book covers around accent when covers is accent', async (from, base) => {
+  const mixed = await made(from, base)
+  const explicitMixed = await made(from, { ...base, covers: 'mixed' })
+  expect(explicitMixed).toEqual(mixed)
+  const themed = await made(from, { ...base, covers: 'accent' })
+  const coverColors = themed
+    .filter(({ material, name }) => material === 'paper' && !name?.includes('pages') && !name?.includes('band'))
+    .map(({ surface }) => surface!)
+  expect(new Set(coverColors).size).toBeGreaterThanOrEqual(3)
+  // Every cover around #3a78f0 stays genuinely blue (blue channel clearly exceeds red).
+  for (const hex of coverColors) {
+    expect(hex).toMatch(/^#[0-9a-f]{6}$/)
+    const r = parseInt(hex.slice(1, 3), 16)
+    const b = parseInt(hex.slice(5, 7), 16)
+    expect(b).toBeGreaterThan(r + 40)
+  }
+})
+
 test.each(['round', 'oblong'])('the %s coffee table can have magazines and a bare top', async (shape) => {
   const parts = await made('coffeetable', { shape, shelf: true, laid: false })
   expect(parts.filter(({ rest }) => rest).map(({ name }) => name)).toEqual(['top', 'shelf'])
