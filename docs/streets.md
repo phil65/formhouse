@@ -142,8 +142,11 @@ side's metres in, by one function (`plotsBeside`, `toCorner`, `clearOf`, `clearF
   `guessStreets(scene)` in `src/geo/streets.ts` is the same as a step of its own. It fills each side that is open or `true`:
   1. front to front less than 9 m in the median and not a `street`: `fronts` on both sides with `kerb: 0`, also where the source says `no`:
      there is no pavement because all of it is one;
-  2. houses within 8 m of the kerb along at least half of that side: `fronts`;
-  3. `true`: 2 m. Open: 2 m for a street with houses within 30 m, else none. An alley only gets the first rule.
+  2. the source says `no`, or it is an open side of an alley, and houses stand within 3 m of the kerb along at least half of that side: `fronts`, with
+     `kerb: 0` where the other side has no pavement either. At the 16 places a side with `no` had its walls either that close (old towns, 0.3 to 2.7 m) or
+     more than 5 m away (suburbs, avenues), and only there it is a lawn;
+  3. houses within 8 m of the kerb along at least half of that side: `fronts`;
+  4. `true`: 2 m. Open: 2 m for a street with houses within 30 m, else none. An alley only gets the first two rules.
 - **Width**, in the same step: lanes count only what drives. Without `measured` widen a narrow road towards 5.5 m for a street, 4.5 m for a lane
   or 3 m for an alley, leaving 1 m before the median front on each side. Keep any greater width already given.
   Greene Street has one lane, 3.2 m, and is 5.5 m then.

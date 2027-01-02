@@ -152,20 +152,28 @@ export function streetFrom(raw: GeoWay, footprints: readonly (readonly P2[])[]):
   const wide = way.measured && way.wide !== undefined ? way.wide : Math.max(way.wide ?? 1.2, target)
   const flush = kind !== 'street' && span < 9
   const given = sides(raw)
+  const within = (i: number, metres: number) => {
+    const hits = distances[i]!
+    return hits.length > 0 && hits.filter((d) => d <= wide / 2 + metres).length * 2 >= hits.length
+  }
+  let raised = false
   const side = (i: number): Pavement => {
     if (flush) return 'fronts'
     const said = given[i]
+    // No pavement beside a wall this close means that the road itself goes up to it, not that there is a lawn.
+    if ((said === 0 || (said == null && kind === 'alley')) && within(i, 3)) return 'fronts'
+    raised ||= said !== 0 && said != null
     if (said != null && said !== true) return said
     if (kind === 'alley') return 0
-    const hits = distances[i]!
-    if (hits.length && hits.filter((d) => d <= wide / 2 + 8).length * 2 >= hits.length) return 'fronts'
+    raised = true
+    if (within(i, 8)) return 'fronts'
     return said === true || (kind === 'street' && near) ? 2 : 0
   }
   const result: GeoWay & Pick<Way, 'walk'> = { ...way, wide }
-  if (flush) result.kerb = 0
-  if (kind === 'street') result.surface ??= 'asphalt'
   const left = side(0),
     right = side(1)
+  if (!raised && (left || right)) result.kerb = 0
+  if (kind === 'street') result.surface ??= 'asphalt'
   if (walk !== undefined || left || right || result.kerb !== undefined) result.walk = pair(left, right)
   if (
     way.wide !== wide ||

@@ -73,15 +73,43 @@ test('the width of a lane gives way to the houses, a measured width stays', () =
   expect(guessStreets(scene([{ ...street, wide: undefined }], 3.4)).ways[0]?.wide).toBe(4.8)
 })
 
-test('a narrow lane is one surface, a street keeps its kerbs, a wide alley keeps its grass', () => {
+test('a narrow lane is one surface, a street keeps its kerbs, and without a pavement only far walls have grass before them', () => {
   const ways: GeoWay[] = [{ ...street, is: 'lane', walk: 0 }, { ...street, is: 'alley' }, street]
   const close = guessStreets(scene(ways, 4, 4))
   for (const w of close.ways.slice(0, 2)) expect(w).toMatchObject({ walk: 'fronts', kerb: 0 })
   expect(close.ways[2]?.kerb).toBeUndefined()
   const far = guessStreets(scene(ways, 4, 20))
-  expect(far.ways[0]?.walk).toBe(0)
-  expect(far.ways[1]?.walk).toBeUndefined()
+  for (const w of far.ways.slice(0, 2)) expect(w).toMatchObject({ walk: ['fronts', 0], kerb: 0 })
   expect(far.ways[2]?.walk).toEqual(['fronts', 2])
+  expect(far.ways[2]?.kerb).toBeUndefined()
+  const town = guessStreets(
+    scene(
+      [
+        { ...street, walk: 0 },
+        { ...street, walk: [0, true] },
+        { ...street, is: 'alley' },
+      ],
+      5.5,
+      5.5,
+    ),
+  )
+  expect(town.ways[0]).toMatchObject({ walk: 'fronts', kerb: 0 })
+  expect(town.ways[1]?.walk).toBe('fronts')
+  expect(town.ways[1]?.kerb).toBeUndefined()
+  const suburb = guessStreets(
+    scene(
+      [
+        { ...street, walk: 0 },
+        { ...street, is: 'alley' },
+      ],
+      9,
+      9,
+    ),
+  )
+  expect(suburb.ways[0]?.walk).toBe(0)
+  expect(suburb.ways[1]?.walk).toBeUndefined()
+  for (const w of suburb.ways) expect(w.kerb).toBeUndefined()
+  expect(guessStreets(town)).toEqual(town)
   const remote = guessStreets({ ...scene([street, { ...street, is: 'lane', walk: [true, undefined] }]), buildings: [] })
   expect(remote.ways[0]?.walk).toBeUndefined()
   expect(remote.ways[1]?.walk).toEqual([2, 0])
