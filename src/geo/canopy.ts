@@ -2,11 +2,13 @@ import { pointInPolygon } from '../house/plan.js'
 import type { House, P2, Part } from '../house/schema.js'
 import { closestOnSegment, interiorSample, obbOfRing, rotatePoint, simplifyRing } from './geom.js'
 import { clamp, cleanPolygon, dist, pointsBounds, polygonArea, roundCm, roundMm, slugId } from './project.js'
+import { drivingAngle, type Slab, station } from './pumps.js'
+import { signNameOf } from './tenants.js'
 import type { BuildHouseContext, GeoBuilding, ImportedHouse } from './types.js'
 
 export function isCanopy(building: GeoBuilding): boolean {
   const use = building.use?.trim().toLowerCase()
-  return use === 'roof' || use === 'carport'
+  return use === 'roof' || use === 'carport' || use === 'fuel'
 }
 
 function rim(ring: P2[]): P2[] {
@@ -43,6 +45,7 @@ type Free = ReturnType<typeof openGround>
 function supports(outline: P2[], height: number, free: Free): Part[] {
   const feet: P2[] = []
   const put = (point: P2, spacing: number) => {
+    // Two parts per post leave room for the roof under the scenery limit of 1,500.
     if (feet.length >= 720 || feet.some((other) => dist(point, other) < spacing)) return
     if (free(point, 0.34)) feet.push(point)
   }
@@ -75,14 +78,39 @@ function supports(outline: P2[], height: number, free: Free): Part[] {
   ])
 }
 
+function measures(building: GeoBuilding, use: string | undefined, span: number) {
+  const fuel = use === 'fuel'
+  const usual = fuel ? 4.95 : use === 'carport' ? 2.65 : clamp(2.6 + span * 0.16, 2.8, 5.5)
+  const depth = fuel ? 0.82 : clamp(span * 0.025, 0.16, 0.38)
+  const top = clamp(
+    building.height ?? building.roof?.top ?? (building.eaves === undefined ? usual : building.eaves + depth),
+    2.3,
+    100,
+  )
+  const clearance = building.eaves ?? building.roof?.eaves
+  const height = roundCm(
+    clamp(
+      clearance !== undefined && clearance >= 2.1 && clearance < top - 0.1 ? clearance : top - depth,
+      2.1,
+      top - 0.1,
+    ),
+  )
+  const thick = roundCm(top - height)
+  return { height, thick }
+}
+
 export function buildCanopy(building: GeoBuilding, context: BuildHouseContext): ImportedHouse | undefined {
   const ring = rim(cleanPolygon(building.footprint))
   if (ring.length < 3 || polygonArea(ring) < 0.5) {
     context.onFailure?.('too little roof after cleaning')
     return
   }
+  // The importer also offers the closed outlines of squares for choosing a house front.
+  const ways = context.ways.filter(({ is, line }) => is || (line.length > 1 && dist(line[0]!, line.at(-1)!) > 0.01))
   const box = obbOfRing(ring)
-  const rotation = box.angleDeg
+  const use = building.use?.trim().toLowerCase()
+  const fuel = use === 'fuel'
+  const rotation = fuel ? drivingAngle(box.center, ways, box.angleDeg + (box.width < box.depth ? 90 : 0)) : box.angleDeg
   const at = box.center.map(roundCm) as P2
   const local = ([x, y]: P2) => rotatePoint([x - at[0], y - at[1]], -rotation).map(roundMm) as P2
   const outline = ring.map(local)
@@ -90,19 +118,16 @@ export function buildCanopy(building: GeoBuilding, context: BuildHouseContext): 
     .map((hole) => rim(cleanPolygon(hole)).map(local))
     .filter((hole) => hole.length >= 3)
     .slice(0, 60)
-  const half: P2 = [roundCm(box.width / 2), roundCm(box.depth / 2)]
+  const [west, south, east, north] = pointsBounds(outline)
+  const half: P2 = [roundCm(Math.max(-west, east)), roundCm(Math.max(-south, north))]
   if (Math.max(...half) > 195) {
     context.onFailure?.('canopy wider than 390 m')
     return
   }
-  const free = openGround(context, ring, outline, holes, local)
-  const span = Math.min(...half)
-  const usual = building.use === 'carport' ? 2.65 : clamp(2.6 + span * 0.32, 2.8, 5.5)
-  const thick = roundCm(clamp(span * 0.05, 0.16, 0.38))
-  const top = building.height ?? building.roof?.top ?? (building.eaves === undefined ? usual : building.eaves + thick)
-  const height = roundCm(clamp(top - thick, 2.1, 100))
+  const free = openGround({ ...context, ways }, ring, outline, holes, local)
+  const { height, thick } = measures(building, use, Math.min(box.width, box.depth))
   const surface = building.roof?.surface ?? building.roofSurface ?? context.options.roofSurface ?? '#a7afb2'
-  const roof: Part = {
+  const roof: Slab = {
     shape: 'outline',
     outline,
     ...(holes.length ? { holes } : {}),
@@ -111,14 +136,22 @@ export function buildCanopy(building: GeoBuilding, context: BuildHouseContext): 
     at: [0, 0, height],
     surface,
   }
-  const parts = [roof, ...supports(outline, height, free)]
+  const parts: Part[] = fuel ? station(roof, signNameOf(building), free) : [roof]
+  if (!parts.some((part) => part.at?.[2] === 0)) parts.push(...supports(outline, height, free))
   const id = slugId(building.id, `house-${context.index + 1}`)
   const name = building.name?.trim() || `Building ${context.index + 1}`
   const [x, y] = half.map((value) => roundCm(value + 2)) as P2
   const house: House = {
     version: 1,
     name,
-    scene: { time: 'day', season: 'summer', snowfall: false, ground: 'grass', plot: [-x, -y, x, y], zones: [] },
+    scene: {
+      time: 'day',
+      season: 'summer',
+      snowfall: false,
+      ground: 'grass',
+      plot: [-x, -y, x, y],
+      zones: fuel ? [{ id: 'forecourt', name: 'Forecourt', outline, surface: 'concrete:#969695' }] : [],
+    },
     materials: {},
     floors: [{ id: 'ground', name: 'Ground floor', height: 3, walls: [], rooms: [] }],
     roofs: [],
