@@ -4,7 +4,7 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   kind: {
     type: 'string',
-    enum: ['sedan', 'taxi', 'family', 'van', 'pickup', 'truck'],
+    enum: ['sedan', 'hatchback', 'taxi', 'family', 'van', 'pickup', 'truck'],
     default: 'sedan',
   },
   paint: {
@@ -36,14 +36,14 @@ export const options: Options = {
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
 export const meta = {
-  about: 'A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck',
+  about: 'A car with its nose at the front: a sedan, a hatchback, a taxi, a family car, a van, a pickup or a truck',
   roles: ['car', 'van'],
   tags: ['city', 'suburb', 'contemporary'],
   mass: 1400,
 } as const
 
 export const options = {
-  kind: { type: 'string', enum: ['sedan', 'taxi', 'family', 'van', 'pickup', 'truck'], default: 'sedan' },
+  kind: { type: 'string', enum: ['sedan', 'hatchback', 'taxi', 'family', 'van', 'pickup', 'truck'], default: 'sedan' },
   paint: { type: 'string', anyOf: [{ enum: ['usual'] }, { format: 'color' }], default: 'usual', description: 'Usual: a taxi is yellow, a van mostly white' },
   trim: { type: 'string', format: 'color', default: '#26282a', description: 'Bumpers and wheel arches' },
   lit: { type: 'boolean', default: false, description: 'Its lamps are on' },
@@ -56,6 +56,7 @@ const COLORS = ['#a9adb0', '#e4e4e0', '#2b2e33', '#7d2a2a', '#2f4a6b', '#5d6f63'
 /** Seen from its left side: from the nose (less than 0) to the tail, and up. \`belt\` is where the windows begin. */
 const FORMS = {
   sedan: { wide: 1.8, wheels: [-1.4, 1.38], body: [[-2.26, 0.3], [2.24, 0.32], [2.3, 0.58], [2.24, 0.96], [1.5, 0.99], [-0.9, 0.95], [-2.02, 0.8], [-2.28, 0.64]], cabin: [[-0.95, 1.72], [-0.22, 1.02]], belt: 0.95, top: 1.42 },
+  hatchback: { wide: 1.66, wheels: [-1.32, 1.29], body: [[-2.04, 0.3], [-1.72, 0.21], [1.73, 0.21], [2.04, 0.31], [2.08, 0.66], [1.96, 0.89], [0.05, 0.92], [-0.88, 0.9], [-1.83, 0.76], [-2.08, 0.62]], cabin: [[-0.92, 1.78], [-0.21, 1.17]], belt: 0.9, top: 1.45 },
   family: { wide: 1.88, wheels: [-1.42, 1.4], body: [[-2.24, 0.36], [2.2, 0.38], [2.28, 0.62], [2.24, 1.08], [-0.95, 1.06], [-2.06, 0.96], [-2.28, 0.74]], cabin: [[-1.02, 2.18], [-0.32, 1.92]], belt: 1.06, top: 1.72 },
   van: { wide: 1.96, wheels: [-1.62, 1.6], body: [[-2.5, 0.34], [2.5, 0.36], [2.54, 0.6], [2.52, 2.3], [2.4, 2.42], [-1.0, 2.42], [-1.24, 2.34], [-1.98, 1.22], [-2.42, 1.02], [-2.56, 0.72]], cabin: undefined, belt: 1.3, top: 2.1 },
   pickup: { wide: 1.96, wheels: [-1.68, 1.62], body: [[-2.6, 0.4], [2.58, 0.42], [2.62, 0.7], [2.6, 1.08], [-1.2, 1.08], [-2.4, 1], [-2.64, 0.78]], cabin: [[-1.2, 0.72], [-0.56, 0.52]], belt: 1.08, top: 1.78 },
@@ -91,7 +92,7 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
   const lamp = { glow: set.lit || undefined }
 
   return {
-    name: { sedan: 'Car', taxi: 'Taxi', family: 'Family car', van: 'Van', pickup: 'Pickup', truck: 'Truck' }[set.kind],
+    name: { sedan: 'Car', hatchback: 'Hatchback', taxi: 'Taxi', family: 'Family car', van: 'Van', pickup: 'Pickup', truck: 'Truck' }[set.kind],
     parts: [
       side('body', body, wide, paint, 0.05),
       wheels.map((y, i) => {
