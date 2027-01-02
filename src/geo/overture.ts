@@ -2,6 +2,7 @@
 import { pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2, Roof, Surface } from '../house/schema.js'
 import type { WaterSaid, WaterWords } from '../scenery/water/words.js'
+import { shopFront } from './facade.js'
 import {
   bboxCenter,
   clamp,
@@ -1152,7 +1153,7 @@ function tenantKind(props: OvertureProperties): string | undefined {
     if (category === 'coffee_shop') return 'cafe'
     if (category === 'fast_food_restaurant') return 'fast_food'
     if (category === 'grocery_store') return 'supermarket'
-    if (amenities.includes(category) || ['supermarket', 'bakery', 'kiosk', 'retail', 'shop'].includes(category))
+    if (shopFront(category) || amenities.includes(category) || ['bakery', 'kiosk', 'retail', 'shop'].includes(category))
       return category
   }
   return undefined

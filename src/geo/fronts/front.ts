@@ -15,7 +15,9 @@ export interface Stretch {
 
 export interface Front {
   is: readonly string[]
+  /** Also matches shop tags and tenants with this kind. */
   shop?: boolean
+  /** Only when the building has neither storeys nor a height. */
   defaultStoreys?: number
   make(at: Stretch): { openings: Opening[]; parts?: Part[] }
 }

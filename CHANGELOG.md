@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [`formhouse/geo`](docs/geo.md#shops-and-schools) now reads shops inside buildings from Overpass and Overture points, keeps them as `GeoBuilding.tenants` and gives them named street fronts. Supermarkets and schools have fronts of their own.
+
 ## [0.41.0] - 2027-01-02
 
 - Programs now run through madmanscript. In `formhouse/program`, replace `generatorOf(text, { globals: names, … })` with

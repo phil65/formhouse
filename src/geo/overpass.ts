@@ -2,6 +2,7 @@
 import { middleIn, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect, Surface } from '../house/schema.js'
 import type { Side, WaterSaid, WaterWords } from '../scenery/water/words.js'
+import { shopFront } from './facade.js'
 import {
   bboxCenter,
   clamp,
@@ -643,7 +644,7 @@ function tenantKind(tags: Record<string, string>): string | undefined {
 
 function extractBuildingUse(tags: Record<string, string>): string | undefined {
   const shop = tags.shop?.trim().toLowerCase()
-  if (shop && shop !== 'no') return 'retail'
+  if (shop && shop !== 'no') return shopFront(shop) ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
   if (amenity && amenity !== 'no') return amenity
   const office = tags.office?.trim().toLowerCase()

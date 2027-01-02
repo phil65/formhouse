@@ -12,6 +12,7 @@ import {
   type OverpassResponse,
 } from '../src/geo/overpass.js'
 import { localToWgs84 } from '../src/geo/project.js'
+import { guessRoofs } from '../src/geo/roofs.js'
 import type { GeoBbox, GeoOrigin } from '../src/geo/types.js'
 import type { P2 } from '../src/house/schema.js'
 import { validateHouse } from '../src/house/validate.js'
@@ -1521,4 +1522,15 @@ test('building queries include tenants, and only the smallest enclosing building
   ])
   expect(scene.buildings.find((b) => !b.use)?.tenants).toEqual([{ at: [15, 15], kind: 'cafe' }])
   expect(parseOverpass({ elements }).origin).toEqual(parseOverpass({ elements: buildings }).origin)
+})
+
+test('a supermarket on the building keeps its OSM kind and the same roof guess as retail', () => {
+  const elements: OverpassElement[] = [
+    { type: 'way', id: 1, tags: { building: 'yes', shop: 'supermarket' }, geometry: rectGeom(0, 0, 15, 20) },
+    { type: 'way', id: 2, tags: { building: 'retail' }, geometry: rectGeom(30, 0, 45, 20) },
+  ]
+  const scene = parseOverpass({ elements }, { origin: ORIGIN })
+  expect(scene.buildings.map((b) => b.use)).toEqual(['supermarket', 'retail'])
+  expect(guessRoofs(scene).buildings.map((b) => b.roof?.type)).toEqual(['flat', 'flat'])
+  expect(guessRoofs(scene, 'gable').buildings.map((b) => b.roof?.type)).toEqual([undefined, undefined])
 })

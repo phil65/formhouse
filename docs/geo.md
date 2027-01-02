@@ -86,6 +86,22 @@ const result = importOverpass(overpassJson, {
 })
 ```
 
+## Shops and schools
+
+With buildings, `overpassQuery` also asks for shop nodes and for cafés, restaurants, bars, pubs, fast food,
+pharmacies and banks. Each point inside a building goes into `GeoBuilding.tenants` with its `at` in scene metres,
+its OSM `kind` and its `name` where given. A courtyard is outside. Where outlines overlap, the smallest one wins.
+Overture place points with matching categories can supply tenants too. `mergeGeoScenes` keeps tenants from both
+sources and moves their points with the outlines.
+
+On the ground floor each tenant gets the nearest exposed street wall. The door to the flats stays where it was.
+The shops stand in the order of their points along the wall. Each needs 2.4 m, so the ones farthest from the wall
+may go without a front. Their points stay in the data. A sign shows the name as plain text, fitted to the shop.
+
+A supermarket can occupy one such stretch or a whole building. A building tagged `shop=supermarket` now has
+`use: 'supermarket'` and defaults to one storey when the map gives neither height nor storeys. Schools get rows
+of classroom windows and a sheltered entrance. `openings: false` leaves out the fronts. Shells keep their own windows.
+
 ## Where the buildings stand
 
 `buildGeoScenery` puts a finished house on a [free plot](layouts.md#free-plots) at its surveyed
