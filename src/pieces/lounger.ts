@@ -57,7 +57,7 @@ const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/pie
 
 export const meta = {
   about: 'A slatted sun lounger with a propped back, two long pads and a neck roll',
-  roles: ['seat'],
+  roles: ['chair'],
   tags: ['garden', 'coast', 'wood'],
 } as const
 

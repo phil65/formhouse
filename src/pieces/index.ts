@@ -265,7 +265,7 @@ export const STANDARD: Record<string, Standard> = {
   cordchair: {
     meta: {
       about: 'A garden chair strung with a fan of cords between two steel hoops',
-      roles: ['armchair'],
+      roles: ['chair'],
       tags: ['garden', 'midcentury', 'metal'],
     },
     load: () => import('./cordchair.js'),
@@ -556,7 +556,7 @@ export const STANDARD: Record<string, Standard> = {
   lounger: {
     meta: {
       about: 'A slatted sun lounger with a propped back, two long pads and a neck roll',
-      roles: ['seat'],
+      roles: ['chair'],
       tags: ['garden', 'coast', 'wood'],
     },
     load: () => import('./lounger.js'),
@@ -697,7 +697,7 @@ export const STANDARD: Record<string, Standard> = {
     meta: {
       about: 'A lounge chair with curved plywood shells and a matching footstool on star bases',
       roles: ['armchair'],
-      tags: ['midcentury', 'wood', 'cosy'],
+      tags: ['elegant', 'wood', 'cosy'],
     },
     load: () => import('./recliner.js'),
   },

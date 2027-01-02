@@ -42,7 +42,7 @@ const text: string = `import type { Dice, OptionsOf, P3, Where } from 'formhouse
 
 export const meta = {
   about: 'A garden chair strung with a fan of cords between two steel hoops',
-  roles: ['armchair'],
+  roles: ['chair'],
   tags: ['garden', 'midcentury', 'metal'],
 } as const
 

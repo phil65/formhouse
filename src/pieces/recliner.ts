@@ -53,7 +53,7 @@ const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/pie
 export const meta = {
   about: 'A lounge chair with curved plywood shells and a matching footstool on star bases',
   roles: ['armchair'],
-  tags: ['midcentury', 'wood', 'cosy'],
+  tags: ['elegant', 'wood', 'cosy'],
 } as const
 
 export const options = {
