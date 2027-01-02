@@ -190,6 +190,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./chair.js'),
   },
+  chest: {
+    meta: {
+      about: 'A lined storage chest with handles and a hinged flat or domed lid',
+      roles: ['storage'],
+      tags: ['wood', 'rustic'],
+    },
+    load: () => import('./chest.js'),
+  },
   climbingframe: {
     meta: {
       about: 'Monkey bars with a rung ladder at one end and a rope net at the other',
@@ -373,6 +381,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['cloth', 'wood'],
     },
     load: () => import('./fittingbooth.js'),
+  },
+  floorclock: {
+    meta: {
+      about: 'A grandfather clock with a Roman dial, twin weights and a pendulum behind a glazed door',
+      roles: ['clock'],
+      tags: ['wood', 'glass', 'victorian'],
+    },
+    load: () => import('./floorclock.js'),
   },
   floorlamp: {
     meta: {
@@ -953,6 +969,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'contemporary'],
     },
     load: () => import('./tvbench.js'),
+  },
+  vanity: {
+    meta: {
+      about: 'A dressing table with an oval mirror, perfume bottles and optional globe lights',
+      roles: ['desk', 'mirror'],
+      tags: ['wood', 'glass', 'elegant'],
+    },
+    load: () => import('./vanity.js'),
   },
   vase: {
     meta: {

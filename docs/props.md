@@ -250,6 +250,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `car` | A car with its nose at the front and separate tyres | `kind` (sedan, hatchback, taxi, family, van, pickup or truck), `paint`, `trim`, `lit` |
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `chest` | A lined storage chest with handles and a hinged flat or domed lid | `width`, `depth`, `lid`, `wood`, `metal`, `soft` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
@@ -273,6 +274,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `easel` | A studio easel with a picture between an adjustable shelf and a sliding clamp | `canvasWidth`, `ledgeHeight`, `wood`, `metal`, `subject`, `night` |
 | `firewood` | A stack of split logs under a plank cover | `columns`, `rows`, `wood` |
 | `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
+| `floorclock` | A grandfather clock with a Roman dial, twin weights and a pendulum behind a glazed door | `height`, `hour`, `minute`, `wood`, `metal`, `arch` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
@@ -344,6 +346,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `trolley` | A serving trolley with lipped trays, a bent handle and four castors | `trays`, `width`, `wood`, `metal`, `accent` |
 | `trough` | A wooden horse trough on two sleepers, full or dry | `full`, `wood`, `metal` |
 | `tvbench` | A low cabinet with a television on twin feet, drop fronts and an open cable bay | `bays`, `screen`, `doors`, `wood`, `soft`, `metal` |
+| `vanity` | A dressing table with an oval mirror, perfume bottles and optional globe lights | `width`, `drawers`, `lights`, `wood`, `metal`, `accent` |
 | `vase` | A small vase, to stand on something | `bodyHeight`, `twigs`, `accent` |
 | `wagon` | A freight wagon on spoked wheels with an optional canvas cover | `covered`, `wood`, `metal`, `accent`, `canvas` |
 | `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `full`, `plant`, `wood`, `metal`, `accent` |

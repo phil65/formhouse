@@ -36,6 +36,7 @@ export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly stri
     plumbing: ['bathtub', 'shower', 'toilet', 'basin', 'sinkunit'],
     television: [],
     coatrack: [],
+    clock: [],
     mirror: [],
     laundry: [],
     bakery: [],
