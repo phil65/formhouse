@@ -47,7 +47,14 @@ const side = test({ anyOf: [{ const: 'fronts' }, metres.schema] }, (v) =>
   v === 'fronts' || !metres(v) ? undefined : 'metres from 0 to 250 or "fronts"',
 )
 const pair = list(side, 2, 2)
-const walk = test({ anyOf: [side.schema, pair.schema] }, (v) => (Array.isArray(v) ? pair(v) : side(v)))
+const walk = test({ anyOf: [side.schema, pair.schema] }, (v) =>
+  (Array.isArray(v) ? pair(v) : side(v))
+    ? 'metres from 0 to 250, "fronts" or [left, right] with either value on each side'
+    : undefined,
+)
+const streetSurface = test(surface.schema, (v) =>
+  surface(v) ? 'asphalt, concrete, sett, paving, gravel, sand, earth or a material such as "stone:#888"' : undefined,
+)
 const houses = field(integer(0, 200), 'How many plots get a house, in the order the streets fill.')
 const point = list(number(-250, 250), 2, 2)
 const outline = field(list(point, 3, 100), 'Around the edge, in metres east and north.')
@@ -95,7 +102,7 @@ export const PARTS: Record<string, Shape> = {
         'Height of the pavement in metres, 0.12 by default. Zero continues the road surface.',
       ),
       surface: field(
-        surface,
+        streetSurface,
         'Road surface, one of asphalt, concrete, sett, paving, gravel, sand, earth or a material of the road.',
       ),
       wide: field(number(1, 20), 'In metres, by default four.'),

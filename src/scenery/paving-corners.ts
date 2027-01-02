@@ -1,8 +1,10 @@
 /** The strip between the intersection of two kerbs and their common tangent arc. */
 import { clipAll, counterClockwise } from '../house/clipping.js'
+import { cross2 } from '../house/convex.js'
 import { bounds } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { angleOf, reach, towards } from './dice.js'
+import { nearestOn } from './ground.js'
 import { nearby, type Paved, type Paving } from './paved.js'
 import type { Cuts } from './paving-cuts.js'
 import type { Grown, Way } from './schema.js'
@@ -34,7 +36,11 @@ function armsAt(grown: Grown, roads: Way[]) {
           length = reach(x, y)
         if (!length) continue
         const direction: P2 = [x / length, y / length]
-        node.arms.push({ way, rank, direction, angle: angleOf(direction), length, sign })
+        const angle = (angleOf(direction) + 360) % 360
+        const same = node.arms.findIndex((arm) => arm.angle === angle)
+        const arm = { way, rank, direction, angle, length, sign }
+        if (same < 0) node.arms.push(arm)
+        else if (node.arms[same]!.way.wide < way.wide) node.arms[same] = arm
       }
     }
   }
@@ -99,12 +105,16 @@ export function roundCorners(grown: Grown, roads: Way[], paving: Paving, cuts: C
         least = Infinity
       for (const piece of nearby(paving, [x - 0.01, y - 0.01, x + 0.01, y + 0.01])) {
         if (piece.way !== first.way.id) continue
-        for (const p of piece.outline) {
-          const distance = reach(p[0] - x, p[1] - y)
-          if (distance < least) {
-            least = distance
-            owner = piece
-          }
+        const ring = piece.outline
+        if (ring.every((p, i) => cross2(p, ring[(i + 1) % ring.length]!, arc.from) >= -1e-8)) {
+          owner = piece
+          break
+        }
+        // A mitre can pull the end of the strip away from the intersection.
+        const distance = nearestOn([...ring, ring[0]!], arc.from).far
+        if (distance < least) {
+          least = distance
+          owner = piece
         }
       }
       if (owner) for (const outline of fan) lay({ ...owner, outline })

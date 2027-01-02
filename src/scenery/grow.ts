@@ -257,6 +257,18 @@ function* grownFrom(
     ...(foliage && { foliage }),
   }
   yield
+  const edge = outskirtsOf(layout, bare, scenery.city?.outskirts)
+  if (edge) {
+    const { outskirts, raised, groves, isTaken } = edge
+    const { isPaved } = layout
+    if (raised.length) {
+      // The pavement follows the last change of height, including the houses on the outskirts.
+      const heights = yield* levelled({ ...layout, ...(footprints && { footprints }), plots: [...plots, ...raised] })
+      bare.ground = { ...land, ...heights }
+    }
+    bare.city = { ...city!, outskirts }
+    layout = { ...layout, isPaved: (p) => isPaved(p) || isTaken(p), groves: [...layout.groves, ...groves] }
+  }
   if (ways.some((way) => way.walk !== undefined || way.surface !== undefined || way.kerb !== undefined)) {
     if (water?.jetties.length)
       water.jetties = water.jetties.filter(
@@ -265,24 +277,8 @@ function* grownFrom(
     bare.paving = pavingOf(bare)
     yield
   }
-  const edge = outskirtsOf(layout, bare, scenery.city?.outskirts)
-  if (!edge)
-    return {
-      ...bare,
-      trees: treesOf(layout, land.kind, said, scenery.climate, bare.paving),
-    }
-  const { outskirts, raised, groves, isTaken } = edge
-  const isPaved = (p: P2) => layout.isPaved(p) || isTaken(p)
-  // Once more on hills: also for the houses beyond the last ways.
-  const raise = raised.length
-    ? yield* levelled({ ...layout, ...(footprints && { footprints }), plots: [...plots, ...raised] })
-    : ground
-  return {
-    ...bare,
-    ground: { ...land, ...raise },
-    city: { ...city!, outskirts },
-    trees: treesOf({ ...layout, isPaved, groves: [...layout.groves, ...groves] }, land.kind, said, scenery.climate),
-  }
+  bare.trees = treesOf(layout, land.kind, said, scenery.climate, bare.paving)
+  return bare
 }
 
 /** A style by its name in the scenery; without a program it is the one that is built in. */

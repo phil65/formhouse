@@ -6,6 +6,7 @@ import { PLINTH, SLAB } from '../house/schema.js'
 import { buildCanopy, isCanopy } from './canopy.js'
 import { faceWall, frontOf } from './facade.js'
 import type { Front } from './fronts/front.js'
+import { kioskHut } from './fronts/kiosk.js'
 import { byWall } from './fronts/tenants.js'
 import {
   classifyBuildingUse,
@@ -1237,6 +1238,7 @@ function dominantPartRoofSurface(accepted: readonly ResolvedPart[]): Surface | u
 /** Convert a single normalized GeoBuilding into an ImportedHouse. Returns undefined if the footprint is degenerate. */
 export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): ImportedHouse | undefined {
   if (isCanopy(building)) return buildCanopy(building, ctx)
+  building = kioskHut(building)
   if (shouldBeShell(building, ctx.options)) {
     const shell = buildGeoShell(building, { index: ctx.index, ways: ctx.ways, options: ctx.options })
     if (shell) return shell
@@ -1277,7 +1279,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   if (cleanedLocal.length < 3) return skip('fewer than three corners after rounding')
   const mainRect = pointsBounds(cleanedLocal)
 
-  const { front, tenants: occupants } = frontOf(building)
+  const { front, kind, tenants: occupants } = frontOf(building)
   const initialStoreys = resolveStoreys(building, storeyDefault, front)
   const resolvedParts = resolveParts(
     building,
@@ -1353,7 +1355,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   const addOpenings = options.openings !== false
   const tenants = byWall(occupants, edgeWorld, streetFacing)
   const objects: HouseObject[] = []
-  const facade = { building, front, objects }
+  const facade = { building, front, kind, objects }
   const floors: Floor[] = []
   for (let f = 0; f < baseFloorCount; f++) {
     const height = f === 0 ? roundCm(storeyHeight + extraHeight) : storeyHeight

@@ -4,6 +4,7 @@ import { reach } from '../scenery/dice.js'
 import type { Pavement, Way } from '../scenery/schema.js'
 import { isCanopy } from './canopy.js'
 import { interiorSample } from './geom.js'
+import { pointsBounds } from './project.js'
 import type { GeoBuilding, GeoScene, GeoWay, GeoWalk } from './types.js'
 
 const materials: Record<string, Surface> = {
@@ -96,8 +97,12 @@ function median(values: number[]) {
   return (values[i]! + values[values.length - 1 - i]!) / 2
 }
 
+export function frontsOf(footprints: readonly (readonly P2[])[]) {
+  return footprints.map((ring) => ({ ring, box: pointsBounds(ring) }))
+}
+
 /** Cast in both directions together. A long stretch weighs more than a short one. */
-function fronts(way: GeoWay, footprints: readonly (readonly P2[])[]) {
+function fronts(way: GeoWay, footprints: ReturnType<typeof frontsOf>) {
   const distances: [number[], number[]] = [[], []]
   const spans: number[] = []
   let near = false
@@ -112,7 +117,16 @@ function fronts(way: GeoWay, footprints: readonly (readonly P2[])[]) {
       step = length / n
     const left = Array<number>(n).fill(Infinity),
       right = Array<number>(n).fill(Infinity)
-    for (const ring of footprints) {
+    for (const {
+      ring,
+      box: [w, s, e, north],
+    } of footprints) {
+      // A distant wall can still count towards the median. Reject only boxes outside
+      // the sweep and the 30 m neighbourhood of the ends, allowing for rounded boxes.
+      const first = ((dx < 0 ? e : w) - x) * dx + ((dy < 0 ? north : s) - y) * dy
+      const last = ((dx < 0 ? w : e) - x) * dx + ((dy < 0 ? s : north) - y) * dy
+      const extra = near ? 0.001 : 30.001
+      if (last < -extra || first > length + extra) continue
       let a = ring.at(-1)
       if (!a) continue
       for (const b of ring) {
@@ -161,7 +175,12 @@ function shopping({ line }: GeoWay, shops: readonly P2[]): [boolean, boolean] {
     const length = reach(u - x, v - y)
     if (!length) continue
     all += length
+    const west = Math.min(x, u) - 20,
+      east = Math.max(x, u) + 20,
+      south = Math.min(y, v) - 20,
+      north = Math.max(y, v) + 20
     for (const shop of shops) {
+      if (shop[0] < west || shop[0] > east || shop[1] < south || shop[1] > north) continue
       const along = ((shop[0] - x) * (u - x) + (shop[1] - y) * (v - y)) / length
       const off = ((shop[1] - y) * (u - x) - (shop[0] - x) * (v - y)) / length
       if (along >= 0 && along <= length && Math.abs(off) <= 20) found[off > 0 ? 0 : 1].add(shop)
@@ -173,7 +192,7 @@ function shopping({ line }: GeoWay, shops: readonly P2[]): [boolean, boolean] {
 
 export function streetFrom(
   raw: GeoWay,
-  footprints: readonly (readonly P2[])[],
+  footprints: ReturnType<typeof frontsOf>,
   shops: readonly P2[] = [],
 ): GeoWay & Pick<Way, 'walk'> {
   const { walk, ...way } = raw
@@ -187,23 +206,29 @@ export function streetFrom(
   const flush = kind !== 'street' && span < 9
   const given = sides(raw)
   const within = (i: number, metres: number) => {
-    const hits = distances[i]!
-    return hits.length > 0 && hits.filter((d) => d <= wide / 2 + metres).length * 2 >= hits.length
+    // Without a house on either side the map says nothing: a long street goes on where the loaded houses end.
+    const built = distances[i]!.filter((d, k) => Math.min(d, distances[1 - i]![k]!) <= 30)
+    return built.length > 0 && built.filter((d) => d <= wide / 2 + metres).length * 2 >= built.length
   }
   const visited = shopping(raw, shops)
   let raised = false
   const side = (i: number): Pavement => {
-    if (flush) return 'fronts'
     const said = given[i]
-    // No pavement beside a wall this close means that the road itself goes up to it, not that there is a lawn.
-    if ((said === 0 || (said == null && kind === 'alley')) && within(i, 3)) return 'fronts'
-    raised ||= said !== 0 && said != null
-    if (said != null && said !== true) return said
-    if (kind === 'alley') return 0
-    raised = true
+    if (typeof said === 'number' && said > 0) {
+      raised = true
+      return said
+    }
+    // A close wall without a separate pavement takes the road surface.
+    if (flush || ((said === 0 || (said == null && kind === 'alley')) && within(i, 3))) return 'fronts'
+    if (said === 0 || (kind === 'alley' && said !== 'fronts')) return 0
     // A pavement looks 16 m from the middle of the road for its houses.
-    if (within(i, visited[i] ? 16 - wide / 2 : 8)) return 'fronts'
-    return said === true || (kind === 'street' && near) ? 2 : 0
+    if (said === 'fronts' || within(i, visited[i] ? 16 - wide / 2 : 8)) {
+      raised = true
+      return 'fronts'
+    }
+    if (said !== true && !(kind === 'street' && near)) return 0
+    raised = true
+    return 2
   }
   const result: GeoWay & Pick<Way, 'walk'> = { ...way, wide }
   const left = side(0),
@@ -223,7 +248,7 @@ export function streetFrom(
 
 /** Use the whole line of each street. Building footprints and the source scene stay as they are. */
 export function guessStreets(scene: GeoScene): GeoScene {
-  const houses = scene.buildings.filter((b) => !isCanopy(b)).map((b) => b.footprint)
+  const houses = frontsOf(scene.buildings.filter((b) => !isCanopy(b)).map((b) => b.footprint))
   const shops = shopsOf(scene.buildings)
   return { ...scene, ways: scene.ways.map((w) => streetFrom(w, houses, shops)) }
 }

@@ -1,5 +1,6 @@
 /** What a place lies on: a meadow, a beach, a heath … One word sets surfaces, ways and what grows there; no house or way moves with it. */
 import type { P2, Surface } from '../house/schema.js'
+import { splitSurface } from '../house/surface.js'
 import { got, joined } from '../sandbox/words.js'
 import { bumps, reach, smooth } from './dice.js'
 import type { Ground, Grown, Tree, Way } from './schema.js'
@@ -75,9 +76,17 @@ export function roadSurface(grown: Grown, way: Way): Surface {
   const asphalt = KINDS[kind].city.way
   const made = groundSurfaces(ground, city)
   if (surface) {
-    if (surface === 'asphalt') return asphalt
-    if (surface === 'paving') return made.square
-    return Object.hasOwn(roads, surface) ? (kind === 'snow' ? snowy : roads)[surface]! : surface
+    const { name, tint } = splitSurface(surface)
+    const material =
+      name === 'asphalt'
+        ? asphalt
+        : name === 'paving'
+          ? made.square
+          : Object.hasOwn(roads, name)
+            ? (kind === 'snow' ? snowy : roads)[name]!
+            : undefined
+    if (!material) return surface
+    return tint ? splitSurface(material).name + ':' + tint : material
   }
   if (way.levels) return made.square
   if (!way.is || way.is === 'footpath' || paths?.includes(way.id)) return made.way

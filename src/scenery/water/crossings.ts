@@ -117,7 +117,8 @@ export function toShore(given: Way, sea: Body, to: P2, drawn = false): { way: Wa
       jetties: [jettyAt(way, own, sea, to, jetty(way))],
     }
   }
-  return { way: away(way, sea), jetties: [] }
+  // A turn made to search from the dry end belongs only to a cut that was actually made.
+  return { way: isFromIt ? given : away(way, sea), jetties: [] }
 }
 
 /** What there is of the ways with a river: they go straight over its bridges. */

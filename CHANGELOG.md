@@ -6,11 +6,16 @@ All notable changes to **formhouse** are documented in this file.
 
 - [Geographic imports](docs/geo.md) estimate missing storey counts from street houses in the scene and keep courtyard
   buildings low. Use `usualStoreys` to set the local count or `guessStoreys` to run the step on its own.
+- Pavements stop at obstacles even on a returning street. Hairpins keep their width, recessed fronts follow
+  the hill and kerbstones stay on raised walks. Street imports keep measured pavement widths on narrow lanes.
+  A street that goes on beyond the loaded houses gets its pavement up to the walls, too.
 - [Streets](docs/streets.md) take `walk`, `kerb` and `surface`. Pavements can reach the house fronts, follow
   rounded corners and fill small gaps. `Grown.paving` and `pavingAt` give the same surfaces to drawing and walking.
   [Geographic imports](docs/geo.md) read OSM pavement and surface tags and use the houses to fill in missing
   widths and pavements. `guessStreets` runs that step on its own.
 - [`formhouse/geo`](docs/geo.md#shops-and-schools) now reads shops inside buildings from Overpass and Overture points, keeps them as `GeoBuilding.tenants` and gives them named street fronts. Supermarkets and schools have fronts of their own.
+- Hotels, hostels and guest houses are read from the map (`tourism`), and they, kiosks and banks have fronts of their own. A kiosk inside a house no longer stands in front of it a second time.
+- Shops from the map hang out signs with solid icons for 26 kinds, such as scissors, glasses and a lit green cross.
 - Restaurants, cafés, pubs, bars and fast food have fronts one can tell apart, as shops in a building and as buildings of their own.
 - Fire stations have red gates for their engines. Grounds of schools, kindergartens, fire stations, hospitals, colleges and universities say what the plain buildings on them are for, and the main one carries the name.
 - Roofs without walls (`building=roof`, carports) stand on posts and one can walk under them: they were houses with walls and windows. Over a petrol station they have a band with the name, islands and pumps.

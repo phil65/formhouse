@@ -37,7 +37,12 @@ ways:
 `walk` and `kerb` on a `footpath` or `stairs` are faults, and so is `kerb` without `walk`. A written `walk: 0` counts, so it may have a `kerb`. `surface` is allowed on all but `stairs`.
 
 The words for surfaces are turned into materials by the kind of ground, in `kinds.ts` beside `city`: `asphalt` is its `city.way`, `paving` its
-`square`, and in snow all of them are as half covered as those. Pavements have `square`, kerbstones a light concrete of the same table.
+`square`, and in snow all of them are as half covered as those. A tint on a word such as `sett:#888` goes on the material it names.
+Raised pavements have `square`, kerbstones a light concrete of the same table.
+
+A width in metres ends at the first wall, road, open place, site, water, quay or railway in its way.
+A narrow obstacle between stations also takes away the strip behind it. A returning arm of the same way
+can stop a pavement just as another road can.
 
 ### `fronts`
 
@@ -50,7 +55,8 @@ At stations every 2.5 m along `line`, to each side, a ray goes from the centre l
    `QUAY.wide`), a track at the height of the land (half its gauge and 1 m; not viaducts, 4 m and more above it).
 
 A short or recessed wall can fall between stations. For `fronts` the visible stretches of wall are also projected
-back to the kerb. Only the ground the first pass missed can take that paving.
+back to the kerb. Where two edges cross, the nearer one can change there too. The heights follow the same
+stations as the road. Only the ground the first pass missed can take that paving.
 
 ## The areas
 
@@ -60,6 +66,7 @@ back to the kerb. Only the ground the first pass missed can take that paving.
 interface Paved {
   way: string
   is: 'road' | 'walk'
+  flush?: true
   surface: Surface
   /** Convex, counter-clockwise, disjoint from all others. */
   outline: P2[]
@@ -80,10 +87,11 @@ interface Paving {
 
 - **Every** street, lane and alley is in it once one way has a field, also those without one: else two ways of drawing meet at junctions.
   Footpaths, stairs and what `pathsOf` narrows to a path keep their strips. The strips end where paving begins and
-  resume on the other side. On level ground, where two path surfaces meet, the first one keeps the crossing.
+  resume on the other side. A lane with `walk` or `kerb` stays a road. On level ground, where two path surfaces meet, the first one keeps the crossing.
 - A station is level across, at the height of the way there. Between two stations each strip is **two triangles with the heights of their
   corners**: in a bend on a slope the strips then meet without a tear. Each triangle has its plane, and what is cut from it keeps it.
-  Where one plane fits, the two halves can stay together.
+  Where one plane fits, the two halves can stay together. At a turn over 120° each arm ends at right angles to
+  its own line. A fan closes the outside of the bend.
 - Order: roads, `wide` only (streets, lanes, alleys; wider before narrower; then by id), then pavements in the same order, also those with
   `kerb: 0`: these have the surface and the height of their road, but never go across the pavement or the road of another way. Each new piece loses what
   earlier ones cover (`subtractEach`, by cells of 8 m as in the trial's `Taken`; slivers under 0.001 m² go).
@@ -95,10 +103,11 @@ interface Paving {
   side, the road gets the piece between the corner and an arc that touches both kerbs. Radius 4 m between streets, 1.5 m when one arm is a lane or an alley;
   less, until it fits, when the arc would begin more than 6 m from the corner, beyond the next junction or bend, or in a house. From the
   corner it is a fan of triangles in the plane and the surface of the arm that is laid first, laid as road before the pavements.
+  Where two arms leave in the same direction the wider one decides the corner.
 - **Islands**: land under 60 m² that is enclosed by paving, squares and houses, with more than half of its edge at paving or a square, is paved
   as pavement, in the plane and with the surface of the pavement that borders on it longest. With no such pavement, a square gives its paving,
   or a road gives its slope and kerb height. Courts with at least half their edge at houses stay, as do named greens.
-- **Kerbs** are the edges where road and pavement touch and differ in height. At a square only the difference
+- **Kerbs** run where a raised pavement meets a lower road or flush pavement. At a square only the difference
   in height is closed along its outline, without a kerbstone.
 - It is worked out, never written: `freezeLayout` keeps `walk`, `surface` and `kerb` of the ways. `sceneryDigest`, `sceneryTopology` and
   `describeScenery` say them for the ways that have them, and nothing new for other files. Same numbers in every runtime (`reach`, no `Math.hypot`).
@@ -106,7 +115,7 @@ interface Paving {
 ## Drawing
 
 In `landSteps`: with `paving` the strips of roads, lanes and alleys are left out (`rowsOf`, `raisedWay`), and the pieces are drawn with one mesh per
-surface, textures by world coordinates so that no seam shows. Kerbs get a face and a stone 16 cm wide, raised 3 mm.
+surface, textures by world coordinates so that no seam shows. Kerbs get a face and a stone up to 16 cm wide, raised 3 mm, on the raised pavement only.
 
 **What lies on the ground is cut out below the paving**, with the same cutter as below houses (`cutSurfaces`): the land, its patches, the `fronts` of
 houses (in `gardensAndFields` and `terraces`) and creeping edges. A pavement ten metres wide is level across and the land is not, so it would show
@@ -140,13 +149,13 @@ side's metres in, by one function (`plotsBeside`, `toCorner`, `clearOf`, `clearF
   leaves a short link to a way of the same kind and name, it can be as short as 1 m.
 - **The guess comes after chaining and after footpaths of car-free towns became alleys**, on the joined lines
   inside the place, before simplifying them, with the houses at hand.
-  `guessStreets(scene)` in `src/geo/streets.ts` is the same as a step of its own. It fills each side that is open or `true`:
+  `guessStreets(scene)` in `src/geo/streets.ts` is the same as a step of its own. A measured pavement keeps its width even on a narrow lane. The guess fills each side that is open or `true`:
   1. front to front less than 9 m in the median and not a `street`: `fronts` on both sides with `kerb: 0`, also where the source says `no`:
      there is no pavement because all of it is one;
   2. the source says `no`, or it is an open side of an alley, and houses stand within 3 m of the kerb along at least half of that side: `fronts`, with
      `kerb: 0` where the other side has no pavement either. At the 16 places a side with `no` had its walls either that close (old towns, 0.3 to 2.7 m) or
      more than 5 m away (suburbs, avenues), and only there it is a lawn;
-  3. houses within 8 m of the kerb along at least half of that side: `fronts`. Where that side has a shop for each 50 m, houses up to 16 m from the middle of
+  3. houses within 8 m of the kerb along at least half of that side: `fronts`. Stretches without a house on either side don't count: there the loaded map ends. Where that side has a shop for each 50 m, houses up to 16 m from the middle of
      the road count, as far as `fronts` looks: nobody walks over a lawn to 22 shops (Merowingerstraße in Cologne, 8.1 m);
   4. `true`: 2 m. Open: 2 m for a street with houses within 30 m, else none. An alley only gets the first two rules.
 - **Width**, in the same step: lanes count only what drives. Without `measured` widen a narrow road towards 5.5 m for a street, 4.5 m for a lane
