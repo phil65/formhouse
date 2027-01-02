@@ -85,7 +85,7 @@
     "lint": "bun lint --no-script --max-warnings=0 src test scripts demo",
     "fmt": "bun fmt --no-script src test scripts demo",
     "fmt:check": "bun fmt --no-script --check src test scripts demo",
-    "demo": "rm -rf demo/dist && bun build demo/index.html demo/geo.html demo/geo-eval.html --outdir demo/dist --target browser --minify --splitting --min-chunk-size 16384",
+    "demo": "rm -rf demo/dist && bun build demo/index.html demo/geo.html demo/geo-eval.html --outdir demo/dist --target browser --minify --splitting --min-chunk-size 16384 && bun build demo/gallery.html --outdir demo/dist --target browser --minify",
     "demo:serve": "bun run demo && bun demo/serve.ts",
     "test": "bun test",
     "test:node": "node --test test/node-smoke.mjs",

@@ -49,11 +49,11 @@ export function matches(item: Item, { query, role, tag }: Filter) {
     .every((word) => text.includes(word))
 }
 
-const measure = (value: number, [minimum, maximum]: readonly number[], multipleOf = 0.1): Option => ({
+const measure = (value: number, [minimum, maximum]: readonly [number, number], multipleOf = 0.1): Option => ({
   type: 'number',
   default: value,
-  minimum: minimum!,
-  maximum: maximum!,
+  minimum,
+  maximum,
   multipleOf,
 })
 
@@ -109,11 +109,19 @@ export function fieldsOf({ options, space }: Exhibit, values: OptionValues) {
   return controlsOf(all, values).map((control) => {
     const option = all[control.name]!
     const share = ['full', 'tidy', 'open', 'broad', 'mats'].includes(control.name)
+    const unit =
+      control.name === 'pitch'
+        ? '°'
+        : control.name === 'area'
+          ? ' m²'
+          : control.kind === 'number' && !control.whole && !share
+            ? ' m'
+            : ''
     return {
       ...control,
       description: option.description,
       color: 'anyOf' in option,
-      unit: control.kind === 'number' && !control.whole && !share ? ' m' : '',
+      unit,
     }
   })
 }
