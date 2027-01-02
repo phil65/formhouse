@@ -1,5 +1,6 @@
 import { type OptionValues, taken } from 'madmanscript/options'
 import { CATALOG } from '../src/house/catalog'
+import { canMirror, turnOf } from '../src/house/stairs'
 import type { Meta } from '../src/meta'
 import { controlsOf } from '../src/props/controls'
 import { standardPiece, standardRoom, standardSuite } from '../src/props/standard'
@@ -10,6 +11,7 @@ import { STOCK } from '../src/scenery/stock'
 import { DEEP, WIDE } from '../src/scenery/style'
 
 export const kinds = { piece: 'Pieces', suite: 'Suites', room: 'Rooms', style: 'Houses', older: 'Older types' }
+export const names = { piece: 'Piece', suite: 'Suite', room: 'Room', style: 'House', older: 'Older type' }
 export type Kind = keyof typeof kinds
 export interface Item extends Meta {
   level: Kind
@@ -71,6 +73,8 @@ function olderOptions(name: string): Options {
     height: dimension(size[2]),
     surface: finish(surface),
     ...(accent && { accent: finish(accent) }),
+    ...(canMirror(name) && { mirror: { type: 'boolean', default: false } }),
+    ...(name === 'spiralstairs' && { turn: measure(turnOf({ type: name }), [90, 360], 1) }),
   }
 }
 
@@ -110,7 +114,7 @@ export function fieldsOf({ options, space }: Exhibit, values: OptionValues) {
     const option = all[control.name]!
     const share = ['full', 'tidy', 'open', 'broad', 'mats'].includes(control.name)
     const unit =
-      control.name === 'pitch'
+      control.name === 'pitch' || control.name === 'turn'
         ? '°'
         : control.name === 'area'
           ? ' m²'

@@ -163,16 +163,12 @@ pre {
   .workspace { display: block; }
   .preview { top: 0; z-index: 1; padding-block: 4px; }
   .stage { height: min(38dvh,410px); }
-  .tools { margin: 6px 0; gap: 6px; font-size: 13px; }
+  .tools { justify-content: flex-end; margin: 6px 0; gap: 6px; font-size: 13px; }
   .tools button, .bar button, #back { font-size: 13px; padding-inline: 8px; }
-  #size { font-size: 12px; }
+  #size { flex: 1 1 130px; font-size: 12px; }
   #size:has(span + span) { flex-basis: 100%; }
   #about { margin-top: 10px; }
   .field { scroll-margin-top: calc(38dvh + 100px); }
-}
-@media (max-width: 820px) {
-  .tools { justify-content: flex-end; }
-  #size { flex: 1 1 130px; }
   .field input, .field select, .actions input { scroll-margin-top: calc(38dvh + 100px); }
   .field select { max-width: 125px; }
 }

@@ -9,13 +9,12 @@ import {
   exhibit,
   type Exhibit,
   type Item,
-  items,
   type Kind,
-  kinds,
-  matches,
+  names,
   type Settings,
   settingsOf,
 } from './gallery-stock'
+import { catalogue } from './gallery-list'
 import { Studio } from './gallery-view'
 
 type Job = { item: Item; settings: Settings }
@@ -37,13 +36,12 @@ if (typeof document === 'undefined') {
 } else gallery()
 
 function gallery() {
-  const names = { piece: 'Piece', suite: 'Suite', room: 'Room', style: 'House', older: 'Older type' }
-  const worker = new Worker(import.meta.url, { type: 'module' })
   const get = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+
+  const worker = new Worker(import.meta.url, { type: 'module' })
   const overview = get('#overview')
   const detail = get('#detail')
   const canvas = get<HTMLCanvasElement>('canvas')
-  const tiles = get('#tiles')
   const loading = get('#loading')
   const reason = get('#reason')
   const size = get('#size')
@@ -51,9 +49,6 @@ function gallery() {
   const compare = get<HTMLButtonElement>('#compare')
   const seed = get<HTMLInputElement>('#seed')
   const copy = get<HTMLButtonElement>('#copy')
-  const search = get<HTMLInputElement>('#search')
-  const role = get<HTMLSelectElement>('#role')
-  const tag = get<HTMLSelectElement>('#tag')
   const back = get<HTMLAnchorElement>('#back')
   let studio: Studio | undefined
   let current: Exhibit | undefined
@@ -61,35 +56,55 @@ function gallery() {
   let version = 0
   let working = false
   let pending = false
-  let kind: Kind | undefined
+  const list = catalogue(schedule)
   let scroll = 0
-  const pictures = new Map<Item, string>()
-  const visible = new Map<Element, Item>()
-  const entries = new WeakMap<Element, Item>()
-  const observer = new IntersectionObserver((changes) => {
-    for (const entry of changes) {
-      const item = entries.get(entry.target)!
-      if (entry.isIntersecting && !pictures.has(item)) visible.set(entry.target, item)
-      else visible.delete(entry.target)
-    }
-    schedule()
-  })
+  let lastHash = location.hash
 
   function schedule() {
-    if (!working && (pending || visible.size)) {
+    if (!working && (pending || list.waiting)) {
       working = true
       requestAnimationFrame(run)
     }
   }
 
+  function present(view: Studio, level: Kind, house: House, other?: House) {
+    const labels = view.show(house, level, other)
+    const titles = level === 'older' ? ['Older type', 'Piece'] : ['Piece', 'Older type']
+    size.replaceChildren(
+      ...labels.map((text, index) => {
+        const line = document.createElement('span')
+        line.textContent = (other ? titles[index] + ' · ' : '') + text
+        return line
+      }),
+    )
+    captions.hidden = !other
+    captions.replaceChildren(
+      ...titles.map((title) => {
+        const label = document.createElement('span')
+        label.textContent = title
+        return label
+      }),
+    )
+    view.setGrid(get<HTMLInputElement>('#grid').checked)
+  }
+
   async function run() {
     const revision = version
-    const tile = visible.entries().next().value
+    const tile = list.next()
     const item = current?.item ?? tile?.[1]
     pending = false
-    if (tile) visible.delete(tile[0])
     try {
       if (!item) return
+      if (current) {
+        // A link may have changed the address before its hashchange event reaches this page.
+        if (lastHash !== location.hash) return
+        const hash = address(item, settings)
+        if (hash !== location.hash) {
+          history.replaceState(null, '', hash)
+          lastHash = location.hash
+        }
+      }
+      // The first piece can be ready before the worker has loaded.
       const firstTile = !studio && !current && item.level === 'piece'
       const result: Answer = firstTile
         ? { house: await make(await exhibit(item), defaults()) }
@@ -98,32 +113,14 @@ function gallery() {
             worker.onerror = (event) => reject(new Error(event.message))
             worker.postMessage({ item, settings: current ? settings : defaults() })
           })
-      if (version !== revision) return
+      if (version !== revision || (tile && !tile[0].isConnected)) return
       if ('reason' in result) throw new Error(result.reason)
       studio ??= new Studio(canvas)
       if (current) {
-        const labels = studio.show(result.house, item.level, result.other)
-        const titles = item.level === 'older' ? ['Older type', 'Piece'] : ['Piece', 'Older type']
-        size.replaceChildren(
-          ...labels.map((text, index) => {
-            const line = document.createElement('span')
-            line.textContent = (result.other ? titles[index] + ' · ' : '') + text
-            return line
-          }),
-        )
-        captions.hidden = !result.other
-        captions.replaceChildren(
-          ...titles.map((title) => {
-            const label = document.createElement('span')
-            label.textContent = title
-            return label
-          }),
-        )
-        studio.setGrid(get<HTMLInputElement>('#grid').checked)
+        present(studio, item.level, result.house, result.other)
       } else if (tile?.[0].isConnected) {
         const url = studio.picture(result.house, item.level)
-        pictures.set(item, url)
-        picture(tile[0], url)
+        list.picture(tile[0], item, url)
       }
     } catch (error) {
       if (version === revision) {
@@ -133,7 +130,7 @@ function gallery() {
         } else if (tile) tile[0].textContent = reasonOf(error)
       }
     } finally {
-      if (version === revision) {
+      if (current && version === revision) {
         loading.hidden = true
         detail.setAttribute('aria-busy', 'false')
       }
@@ -142,81 +139,10 @@ function gallery() {
     }
   }
 
-  function picture(box: Element, url: string) {
-    observer.unobserve(box)
-    const image = new Image()
-    image.alt = ''
-    image.src = url
-    box.replaceChildren(image)
-  }
-
-  function tileOf(item: Item) {
-    const link = document.createElement('a')
-    link.className = 'tile'
-    link.href = address(item)
-    const box = document.createElement('div')
-    box.className = 'picture'
-    const url = pictures.get(item)
-    if (url) picture(box, url)
-    else {
-      entries.set(box, item)
-      observer.observe(box)
-    }
-    const title = document.createElement('div')
-    title.className = 'title'
-    const name = document.createElement('strong')
-    name.textContent = item.name
-    const level = document.createElement('small')
-    level.textContent = names[item.level]
-    title.append(name, level)
-    const about = document.createElement('p')
-    about.textContent = item.about
-    link.append(box, title, about)
-    return link
-  }
-
-  function filter() {
-    version++
-    observer.disconnect()
-    visible.clear()
-    const found = items.filter((one) => matches(one, { query: search.value, role: role.value, tag: tag.value }))
-    const shown = kind ? found.filter((one) => one.level === kind) : found
-    const links = [undefined, ...(Object.keys(kinds) as Kind[])].map((level) => {
-      const link = document.createElement('a')
-      link.href = '#' + (level ?? 'all')
-      link.textContent = level ? kinds[level] : 'All'
-      if (level === kind) link.setAttribute('aria-current', 'page')
-      const count = document.createElement('span')
-      count.textContent = String(level ? found.filter((one) => one.level === level).length : found.length)
-      link.append(count)
-      return link
-    })
-    get('#kinds').replaceChildren(...links)
-    tiles.replaceChildren(...shown.map(tileOf))
-    get('#empty').hidden = !!shown.length
-  }
-
-  for (const [select, key] of [
-    [role, 'roles'],
-    [tag, 'tags'],
-  ] as const) {
-    const options = new Set(items.flatMap((item) => item[key]))
-    for (const name of [...options].sort()) select.add(new Option(name, name))
-    select.onchange = filter
-  }
-  search.oninput = filter
-  get('#reset').onclick = () => {
-    role.value = tag.value = search.value = ''
-    filter()
-    search.focus()
-  }
-
   function update() {
     if (!current) return
     version++
     const { item } = current
-    const hash = address(item, settings)
-    if (hash !== location.hash) history.replaceState(null, '', hash)
     compare.setAttribute('aria-pressed', String(settings.compare))
     get('#snippet').textContent = JSON.stringify(snippet(current, settings), null, 2)
     get('#note').textContent = settings.values.slope
@@ -275,12 +201,12 @@ function gallery() {
   }
 
   async function navigate() {
-    const target = destination(location.hash)
+    lastHash = location.hash
+    const target = destination(lastHash)
     const item = target.item
     const revision = ++version
     pending = false
-    observer.disconnect()
-    visible.clear()
+    list.stop()
     studio?.clear()
     const last = current?.item
     current = undefined
@@ -289,14 +215,13 @@ function gallery() {
     detail.hidden = !item
     document.title = item ? item.name + ' · Gallery · formhouse' : 'Gallery · formhouse'
     if (!item) {
-      kind = target.kind
-      filter()
+      list.open(target.kind)
       window.scrollTo(0, last ? scroll : 0)
       if (last) get<HTMLAnchorElement>('#tiles a[href="' + address(last) + '"]')?.focus({ preventScroll: true })
       return
     }
     window.scrollTo(0, 0)
-    back.href = '#' + (kind ?? 'all')
+    back.href = '#' + (list.kind ?? 'all')
     size.replaceChildren()
     captions.hidden = reason.hidden = true
     loading.hidden = false

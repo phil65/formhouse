@@ -1,5 +1,7 @@
 import { taken, valuesOf } from 'madmanscript/options'
 import type { House, P2, P3 } from '../src/house/schema'
+import { turnOf } from '../src/house/stairs'
+import type { Piece } from '../src/house/furniture'
 import { bench } from '../src/house/workshop'
 import { checkProp, checkRoom, checkSuite, fillProps } from '../src/props/fill'
 import { growHouse } from '../src/scenery/house'
@@ -46,11 +48,18 @@ function room(width: number, depth: number) {
   return house
 }
 
-function older({ item, options }: Exhibit, { values }: Settings) {
+function older({ item, options }: Exhibit, { values }: Settings): Piece {
   const { width, depth, height } = valuesOf(options, values)
   const size: P3 = [Number(width), Number(depth), Number(height)]
+  const type = item.name
+  if (type === 'custom') {
+    const surface = String(values.surface ?? options.surface!.default)
+    return { type, parts: [{ shape: 'box', size, surface }] }
+  }
+  const turn = Number(values.turn ?? turnOf({ type }))
   return {
-    type: item.name,
+    type,
+    ...((values.turn || values.mirror) && { turn: values.mirror ? -turn : turn }),
     ...((values.width || values.depth || values.height) && { size }),
     ...(values.surface && { surface: String(values.surface) }),
     ...(values.accent && { accent: String(values.accent) }),
@@ -68,7 +77,8 @@ export function snippet(show: Exhibit, settings: Settings) {
   const given = request(show, settings)
   if (level !== 'style') return given
   const { plotWidth: wide, plotDepth: deep } = settings.values
-  return { ...given, inside: false, ...((wide || deep) && { plot: { wide, deep } }) }
+  const plot = { ...(wide && { wide }), ...(deep && { deep }) }
+  return { ...given, inside: false, ...((wide || deep) && { plot }) }
 }
 
 // A slope belongs to a street plot. A single house file can only give the width and depth.
@@ -126,6 +136,9 @@ export async function make(show: Exhibit, settings: Settings): Promise<House> {
       ? await checkSuite(text!, { house, options, seed, place: { room: 'room' } })
       : await checkRoom(text!, { house, options, seed, room: 'room' })
   if (!result.house.objects.length || ('ok' in result && !result.ok))
-    throw new Error(result.problems.map((one) => one.message).join(' ') || 'No furniture fits. Try a larger room.')
+    throw new Error(
+      result.problems.map((one) => one.message.replace('check.suite.ts', show.item.name)).join(' ') ||
+        'No furniture fits. Try a larger room.',
+    )
   return result.house
 }

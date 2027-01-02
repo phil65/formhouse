@@ -63,7 +63,7 @@ function model(house: House, kind: Kind, small = false) {
     const size = box.getSize(new THREE.Vector3())
     group.position.copy(box.getCenter(new THREE.Vector3())).negate()
     const metres = [size.x, size.z, size.y].map((value) => Number(value.toFixed(3))).join(' × ')
-    const label = `${metres} m · ${parts} ${parts === 1 ? 'part' : 'parts'}`
+    const label = `${metres} m · ${parts}\u00a0${parts === 1 ? 'part' : 'parts'}`
     const ground = inside ? floorElevation(house, house.floors[0]!.id) : kind === 'style' ? 0 : box.min.y
     return { group, clear, size, label, inside, walls, ground: ground + group.position.y }
   } catch (error) {

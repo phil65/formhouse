@@ -48,3 +48,23 @@ test('Every declaration has a control, including colors alongside choices and ro
   )
   expect((await exhibit(find('style/tents'))).space.slope).toBeDefined()
 })
+
+test('Copied settings keep the plot apart from options and omit preview dimensions', async () => {
+  const { snippet } = await import('../demo/gallery-model')
+  const house = await exhibit(find('style/timber'))
+  const room = await exhibit(find('room/living'))
+  const changed = (show: typeof room, values: URLSearchParams) => snippet(show, settingsOf(show, values))
+  expect(changed(house, new URLSearchParams('plotWidth=12&pitch=48'))).toEqual({
+    from: 'timber',
+    seed: 1,
+    inside: false,
+    plot: { wide: 12 },
+    options: { pitch: 48 },
+  })
+  expect(changed(room, new URLSearchParams('roomWidth=6.5&seed=2'))).toEqual({ from: 'living', seed: 2 })
+  expect(changed(await exhibit(find('older/spiralstairs')), new URLSearchParams('mirror=true&turn=120'))).toEqual({
+    type: 'spiralstairs',
+    turn: -120,
+  })
+  expect(changed(await exhibit(find('older/custom')), new URLSearchParams())).toHaveProperty('parts.0.shape', 'box')
+})
