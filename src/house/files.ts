@@ -19,6 +19,8 @@ import {
 import { isModel, readModel } from './model.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
 import type { Fault, ModelError, ModelProblem } from './problem.js'
+import { closest } from '../sandbox/values.js'
+import { isStandardPattern, STANDARD_PATTERN } from '../patterns/index.js'
 import { isStandard } from '../pieces/index.js'
 import { isStandardRoom } from '../rooms/index.js'
 import { pointInPolygon } from './plan.js'
@@ -27,10 +29,10 @@ import { SURFACE_FIELDS } from './surface.js'
 import { refuseBroken } from './validate.js'
 
 /**
- * What a file is used as: a picture on a surface, the program of a piece (`from`) or of a room, which `fillProps` runs, a
+ * What a file is used as: a picture on a surface, the program of a pattern, piece or room, which `fillProps` runs, a
  * `look`, or the finished shape of a thing (`from: "sofa.glb"`), of which the bytes are needed.
  */
-export type FileKind = 'picture' | 'prop' | 'room' | 'look' | 'model'
+export type FileKind = 'picture' | 'pattern' | 'prop' | 'room' | 'look' | 'model'
 
 export interface FileUse {
   /** As in the findings: `material "logo"`, `object "chair-1"`. */
@@ -69,7 +71,16 @@ export function filesOf(house: House): NamedFile[] {
     files.set(`${kind} ${name}`, file)
   }
   const shown = usersOf(house)
-  for (const [material, { image }] of Object.entries(house.materials)) {
+  for (const [material, source] of Object.entries(house.materials)) {
+    if ('from' in source) {
+      note(source.from, 'pattern', {
+        where: `material "${material}"`,
+        path: ['materials', material, 'from'],
+        ids: shown.get(material) ?? [],
+      })
+      continue
+    }
+    const { image } = source
     if (isAddress(image)) continue
     const path = ['materials', material, 'image']
     note(image, 'picture', { where: `material "${material}"`, path, ids: shown.get(material) ?? [] })
@@ -152,11 +163,20 @@ export function fileFaults(house: House, files: Files): Fault[] {
     const { problem, model }: { problem?: string; model?: ModelProblem } =
       kind === 'picture' ? pictureIn(files, name) : textIn(files, name)
     // Without a file of the host it is the one that comes along.
-    const comesAlong = kind === 'prop' ? isStandard(name) : kind === 'room' && isStandardRoom(name)
+    const comesAlong =
+      kind === 'pattern'
+        ? isStandardPattern(name)
+        : kind === 'prop'
+          ? isStandard(name)
+          : kind === 'room' && isStandardRoom(name)
     if (!problem || (comesAlong && isNone(problem))) return []
     return uses.map(({ where, path }) => {
       const why =
-        kind === 'picture' || kind === 'model' ? problem : withKind(name, problem, kind, itemAt(house, path) as string)
+        kind === 'pattern'
+          ? patternFileProblem(name, problem, files)
+          : kind === 'picture' || kind === 'model'
+            ? problem
+            : withKind(name, problem, kind, itemAt(house, path) as string)
       return {
         message: `${where}: the file "${name}" ${why}`,
         item: itemAt(house, path.slice(0, -1)),
@@ -167,6 +187,17 @@ export function fileFaults(house: House, files: Files): Fault[] {
     })
   })
   return [...others, ...lookFaults(house, (name) => textIn(files, name))]
+}
+
+/** A pattern can be a standard one or a file the host supplies. */
+export function patternFileProblem(name: string, problem: string, files: Files): string {
+  if (!isNone(problem)) return problem
+  const names = Object.keys(STANDARD_PATTERN)
+  const supplied = Object.keys(files).filter(
+    (key) => key.endsWith('.pattern.ts') && key !== name && typeof files[key] === 'string',
+  )
+  const near = closest(name.slice(0, 120), [...names, ...supplied])
+  return `${problem}. Try ${(near.length ? near : names).join(', ')} or the name of a pattern file`
 }
 
 const itemAt = (house: House, path: string[]): unknown =>

@@ -66,7 +66,7 @@ function model(house: House, kind: Kind, small = false) {
     const metres = [size.x, size.z, size.y].map((value) => Number(value.toFixed(3))).join(' × ')
     const label = `${metres} m · ${parts}\u00a0${parts === 1 ? 'part' : 'parts'}`
     const ground = inside ? floorElevation(house, house.floors[0]!.id) : kind === 'style' ? 0 : box.min.y
-    return { group, clear, size, label, inside, walls, ground: ground + group.position.y }
+    return { group, materials, clear, size, label, inside, walls, ground: ground + group.position.y }
   } catch (error) {
     clear()
     throw error
@@ -202,12 +202,14 @@ export class Studio {
     if (reset) this.fit()
     else this.draw()
     for (const one of before) one.clear()
+    for (const one of next) one.materials.onLoad = () => this.draw()
     return next.map((one) => one.label)
   }
 
-  picture(house: House, kind: Kind) {
+  async picture(house: House, kind: Kind) {
     const one = model(house, kind, true)
     try {
+      await one.materials.loaded()
       this.size(400, 260)
       this.span.copy(one.size)
       this.angle(one)

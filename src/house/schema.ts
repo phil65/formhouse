@@ -12,7 +12,7 @@ export type P2 = [number, number]
 
 /**
  * A surface: a CSS color ("#a33", "tomato"), a material name ("brick"), a tinted material
- * ("brick:#c8a27a"), or a name from the house's own `materials` (photo textures).
+ * ("brick:#c8a27a"), or a name from the house's own `materials` (pictures or patterns).
  */
 export type Surface = string
 
@@ -32,8 +32,8 @@ export interface House {
   version: 1
   name: string
   scene: Scene
-  /** Photo textures of this house, by name. */
-  materials: Record<string, PhotoMaterial>
+  /** Pictures and pattern programs of this house, by name. */
+  materials: Record<string, PhotoMaterial | PatternMaterial>
   /** From the bottom up. */
   floors: Floor[]
   roofs: Roof[]
@@ -239,12 +239,26 @@ export interface Zone {
   note?: string
 }
 
+export interface PatternMaterial {
+  /** A standard pattern such as "wood" or the name of a file such as "linen.pattern.ts". */
+  from: string
+  options?: Record<string, number | string | boolean>
+  /** Without one the name of the material is its seed. */
+  seed?: number | string
+  image?: never
+  size?: never
+  roughness?: never
+  relief?: never
+}
+
 export interface PhotoMaterial {
   /** A data URL, or the name of a file ("../brand/logo.svg"): the host hands in what is in it (`files.ts`), or it is a URL. */
   image: string
   /** What the picture covers in reality, metres [width, height]; it repeats beyond that. */
   size: P2
   roughness?: number
+  /** Its heights as a second drawing, inline SVG: black is low, white is `depth` metres higher. */
+  relief?: { image: string; depth: number }
 }
 
 export interface Floor {

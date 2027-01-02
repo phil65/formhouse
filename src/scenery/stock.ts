@@ -1,5 +1,6 @@
 /** All that comes along, from a chair to the plan of a town, in one list to choose from. */
 import type { Meta, StockItem } from '../meta.js'
+import { STANDARD_PATTERN } from '../patterns/index.js'
 import { STANDARD } from '../pieces/index.js'
 import { STANDARD_ROOM } from '../rooms/index.js'
 import { STANDARD_SUITE } from '../suites/index.js'
@@ -22,4 +23,5 @@ export const STOCK: readonly StockItem[] = [
   ...listed('room', STANDARD_ROOM),
   ...listed('style', { fachwerk: { meta: FACHWERK }, ...SHIPPED }),
   ...listed('layout', LAYOUTS),
+  ...listed('pattern', STANDARD_PATTERN),
 ]

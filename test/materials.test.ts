@@ -6,6 +6,7 @@ import { GLOSS, MaterialLibrary, PAINT, parseColor, surfaceColor } from '../src/
 import { buildObject } from '../src/build/objects'
 import { Kit } from '../src/build/objects/kit'
 import { paint, RECIPES } from '../src/build/textures'
+import { patternImage } from '../src/house/pattern'
 import type { House, PhotoMaterial } from '../src/house/schema'
 import { CSS_COLORS, cssColor, FINISHES, MATERIAL_NAMES, TEXTURES } from '../src/house/surface'
 
@@ -268,6 +269,36 @@ describe('photo materials', () => {
       lib.setHouse(other)
       expect(lib.loading).toBe(true)
     } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+
+  test('a prepared pattern has its relief at once and takes slopes across the join', async () => {
+    const image = patternImage('<svg viewBox="0 0 1 1"><rect width="1" height="1" fill="white"/></svg>')
+    const relief = { image: patternImage('<svg viewBox="0 0 1 1"></svg>'), depth: 0.01 }
+    const material = { ...beach, image, relief }
+    const house = withPhotos({ sample: material })
+    const load = spyOn(THREE.ImageLoader.prototype, 'loadAsync').mockResolvedValue({} as HTMLImageElement)
+    const pixels = new Uint8ClampedArray(512 * 512 * 4)
+    // A ridge in the last column changes the normal in the first column.
+    for (let row = 0; row < 512; row++) pixels.fill(255, (row * 512 + 511) * 4, (row + 1) * 512 * 4)
+    const context = { translate() {}, scale() {}, drawImage() {}, getImageData: () => ({ data: pixels }) }
+    const lib = new MaterialLibrary()
+    Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => context }) } })
+    try {
+      await lib.prepare(house)
+      lib.setHouse(house)
+      const sample = standard(lib.get('sample'))
+      const normal = sample.normalMap as THREE.DataTexture
+      expect(lib.loading).toBe(false)
+      expect(normal.repeat).toEqual(sample.map!.repeat)
+      expect(normal.image.data![0]).toBeGreaterThan(127)
+      expect(normal.image.data![4]).toBe(127)
+      lib.setHouse(withPhotos({ sample: { ...beach, image } }))
+      expect(standard(lib.get('sample')).normalMap).toBeNull()
+    } finally {
+      lib.dispose()
+      load.mockRestore()
       Reflect.deleteProperty(globalThis, 'document')
     }
   })
