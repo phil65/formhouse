@@ -4,9 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [Geographic imports](docs/geo.md) estimate missing storey counts from street houses in the scene and keep courtyard
+  buildings low. Use `usualStoreys` to set the local count or `guessStoreys` to run the step on its own.
 - Pavements stop at obstacles even on a returning street. Hairpins keep their width, recessed fronts follow
   the hill and kerbstones stay on raised walks. Street imports keep measured pavement widths on narrow lanes.
-
 - [Streets](docs/streets.md) take `walk`, `kerb` and `surface`. Pavements can reach the house fronts, follow
   rounded corners and fill small gaps. `Grown.paving` and `pavingAt` give the same surfaces to drawing and walking.
   [Geographic imports](docs/geo.md) read OSM pavement and surface tags and use the houses to fill in missing

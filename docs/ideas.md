@@ -313,6 +313,41 @@ What to mind:
 
 Not decided: whether it is worth it, and whether the workshop's `build` should take the same `furniture()`.
 
+## Names a model already knows (2027-01-02)
+
+A name that a model knows by heart is a tiny key to something large: nobody explains the catalogue in a prompt, and the thing never passes through the model. CSS colors work like that already. **Not built**:
+
+```js
+pattern("cross", {icon: "maki:pharmacy", color: "#0a7d3c", size: [0.6, 0.6]})
+pattern("seat", {photo: "polyhaven:brown_leather"}) // the catalogue knows the real size
+```
+
+Asked by heart, without tools (Claude Opus 5.6, GPT 6.3 Astra, Gemini 4 Neon; everyday things, one round):
+
+| Catalogue | Names that exist | What for |
+| --- | --- | --- |
+| Iconify: Maki, Lucide, Material Design Icons | 60 of 60, all three models | signs; Maki is made for places on maps, CC0, and fits the fronts of [imported buildings](geo.md) |
+| Poly Haven textures | 20, 17 and 20 of 20, nearly all fit | photo materials, CC0 |
+| Google Fonts | 12 of 12, all three | lettering over shops |
+| ambientCG | 20, 20 and 18 of 20, but often the wrong thing (`Leather026` is black) | no: numbers say nothing |
+| RAL colors | all right, and so is their hex, within a few steps of 255 | not needed: `#383e42` is as short |
+
+Ready-made 3D models are left out on purpose: large, and an agent can't change them. Rare things and small models are not tested.
+
+How it would work:
+
+- **The name is looked up once, while building.** `src` asks no network: as for maps it makes the request and reads the answer, the host fetches. A host without network can bring a set along (all of Maki is 200 KB).
+- **What was fetched stays on disk**, in a cache all houses share, under catalogue, version and name. The same icon is never fetched twice, and works offline from then on.
+- **The house keeps what it uses.** An SVG goes into the file as today (an icon is about 200 characters), so a house opens without cache or network and doesn't change when a set does. A photo is 0.5 to 0.7 MB: a file beside
+  the house, which `image` can name already.
+- **The name stays beside it** (`from: "maki:pharmacy"`), with the license where one asks for credit. An agent that reads the house then gets the name instead of the drawing.
+- **A wrong name gets the nearest real ones back**, so a miss costs one short round.
+
+What speaks against more of it: icons are drawn for buttons. On signs they are right, as wallpaper they look like an app. Logos of real brands are not put on houses by themselves.
+
+Order: a few Maki icons with the next fronts (pharmacy, bank, hotel, kiosk), brought along, without any lookup. If they look good: the lookup with its cache, then photos. After that icons as solid shapes, like a cross that stands out
+from the wall; filled sets such as Maki suit that, line icons need more work.
+
 ## What an agent gets to see (2026-12-30)
 
 A program can return a lot in one call, and pictures are the most expensive part of it. How many, how large and how arranged was decided by feel and never tried out:

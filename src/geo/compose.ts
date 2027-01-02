@@ -5,6 +5,7 @@ import { buildGeoHouse } from './house.js'
 import { cleanPolygon, dist, localToWgs84, pointsBounds, polygonArea, roundCm, wgs84ToLocal } from './project.js'
 import { isCanopy } from './canopy.js'
 import { guessRoofs } from './roofs.js'
+import { canGuessStoreys, guessStoreys } from './storeys.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import { mergedTenants, signNameOf } from './tenants.js'
 import type {
@@ -277,7 +278,8 @@ function mergeRoof(primary?: GeoRoofSpec, secondary?: GeoRoofSpec): GeoRoofSpec 
   if (!secondary) return primary
   const surface = primary.surface ?? secondary.surface
   // What a source says comes before the guess of another, whichever has the better footprints.
-  if (primary.guessed && !secondary.guessed) return { ...secondary, top: secondary.top ?? primary.top, surface }
+  if (primary.guessed && !secondary.guessed)
+    return { ...secondary, eaves: secondary.eaves ?? primary.eaves, top: secondary.top ?? primary.top, surface }
   const { guessed: _, ...rest } = secondary
   return { ...rest, ...primary, surface }
 }
@@ -295,14 +297,15 @@ function mergeBuildingPair(base: GeoBuilding, overlay: GeoBuilding, prefer: 'bas
   const tenants = mergedTenants(base, overlay)
   const name = primary.name ?? secondary.name
   const signName = signNameOf(primary) ?? signNameOf(secondary)
-  return {
-    ...primary,
+  const { floorsGuessed, ...geometry } = primary
+  const merged: GeoBuilding = {
+    ...geometry,
     name,
     signName: signName === name ? undefined : (signName ?? false),
     ground: primary.ground ?? secondary.ground,
     height: primary.height ?? secondary.height,
     eaves: primary.eaves ?? secondary.eaves,
-    floors: primary.floors ?? secondary.floors,
+    floors: (floorsGuessed ? undefined : primary.floors) ?? (secondary.floorsGuessed ? undefined : secondary.floors),
     parts: primary.parts?.length ? primary.parts.map((p) => partUnder(p, roof)) : secondary.parts,
     ...(roof ? { roof } : {}),
     wallSurface: primary.wallSurface ?? secondary.wallSurface,
@@ -313,12 +316,18 @@ function mergeBuildingPair(base: GeoBuilding, overlay: GeoBuilding, prefer: 'bas
     ...(tenants.length ? { tenants } : {}),
     frontAngle: primary.frontAngle ?? secondary.frontAngle,
   }
+  if ((floorsGuessed || secondary.floorsGuessed) && canGuessStoreys(merged)) {
+    merged.floors = primary.floors ?? secondary.floors
+    merged.floorsGuessed = true
+  }
+  return merged
 }
 
 function totalHeightOf(b: GeoBuilding): { value: number; measured: boolean } | undefined {
   const total = b.height ?? b.roof?.top
   if (total !== undefined) return { value: total, measured: true }
-  if (b.floors !== undefined && b.floors >= 1) return { value: roundCm(b.floors * 3.0), measured: false }
+  if (!b.floorsGuessed && b.floors !== undefined && b.floors >= 1)
+    return { value: roundCm(b.floors * 3.0), measured: false }
   return undefined
 }
 
@@ -766,7 +775,7 @@ export function importSingleHouse(
   buildingIdOrIndex: string | number,
   options: SingleHouseImportOptions = {},
 ): ImportedHouse | undefined {
-  const scene = guessRoofs(source, options.usualRoof)
+  const scene = guessRoofs(guessStoreys(source, options.usualStoreys), options.usualRoof)
   const idx =
     typeof buildingIdOrIndex === 'number'
       ? buildingIdOrIndex
