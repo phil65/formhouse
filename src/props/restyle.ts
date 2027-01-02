@@ -7,7 +7,9 @@ import { isPlainColor, MATERIAL_NAMES, splitSurface } from '../house/surface.js'
 import { MEANINGS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
 import { adjusting } from './adjust.js'
-import type { PropsOptions } from './fill.js'
+import { WOODS } from './colors.js'
+import { standardPattern } from './standard.js'
+import { checkPattern, type PropsOptions } from './fill.js'
 
 type Style = Partial<Record<(typeof MEANINGS)[number], string>>
 
@@ -26,7 +28,25 @@ function surfaceOf(house: WrittenHouse, object: HouseObject, { color, material, 
   return next
 }
 
-function settings(id: string, controls: Control[], wanted: Style): Record<string, string> {
+function settings(
+  house: WrittenHouse,
+  { id, recipe }: HouseObject,
+  controls: Control[],
+  wanted: Style,
+): Record<string, string> {
+  const { material } = wanted
+  const paint = controls.find((one) => one.means === 'color')
+  if (
+    material &&
+    paint &&
+    (!recipe || recipe.file) &&
+    (Object.hasOwn(house.materials, material) || (paint.name === 'wood' && WOODS.includes(material)))
+  ) {
+    if (wanted.color) throw new EditError([`${id}: ${paint.name} takes either a color or "${material}". Give only one`])
+    const finish = controls.find((one) => one.means === 'material')
+    const wood = paint.name === 'wood' && finish?.options?.includes('wood')
+    wanted = { ...wanted, color: material, material: wood ? 'wood' : undefined }
+  }
   const values: [string, string][] = []
   for (const means of MEANINGS) {
     const value = wanted[means]
@@ -77,7 +97,7 @@ export async function restyleObject(
       `${id}: these parts are written by hand. Set their surfaces or use a piece with marked options`,
     ])
   }
-  const changes = settings(id, controls, wanted)
+  const changes = settings(house, object, controls, wanted)
   const { item } = await make(changes)
   const result = await edit(item)
   const next = withRooms(result.house, result.of).objects.find((one) => one.id === id)
@@ -86,5 +106,13 @@ export async function restyleObject(
     throw new EditError([
       `${id}: ${Object.keys(changes).join(', ')} changed no parts. Check its settings and changes by hand`,
     ])
+  // A frozen piece has no file left to ask for this drawing on the next fill.
+  const wood = changes.wood
+  if (recipe?.file && wood && WOODS.includes(wood) && !Object.hasOwn(house.materials, wood)) {
+    const { text } = (await standardPattern('wood'))!
+    const { material, problems } = await checkPattern(text, { ...options, options: { kind: wood }, seed: wood })
+    if (!material) throw new EditError(problems.map(({ message }) => message))
+    result.house.materials[wood] = material
+  }
   return result
 }

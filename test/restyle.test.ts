@@ -114,3 +114,39 @@ test('the agent sees each change in the same program and a failed request commit
   store.undo()
   expect(store.house).toEqual(sofa())
 })
+
+test('restyle uses the main color for house materials and wood kinds, including through the agent', async () => {
+  const house = bench({ type: 'custom', from: 'table', options: { top: 'marble' } })
+  house.materials['my-oak'] = { from: 'wood', options: { kind: 'oak' } }
+  const result = await restyleObject(house, PIECE, { material: 'my-oak' })
+  const table = onBench(result.house)!
+  expect(result.of(table)!.parts!.every((p) => p.surface === 'my-oak')).toBe(true)
+  expect(table.options).toEqual({ wood: 'my-oak' })
+  const store = new HouseStore({ original: result.house })
+  const tool = runTool(store, NO_VIEW, { props: () => undefined })
+  const report = await tool.handler({ code: 'restyle("piece",{material:"walnut"})', label: 'walnut' })
+  expect(JSON.stringify(report)).not.toContain('no material')
+  expect(onBench(store.house)!.options).toEqual({ wood: 'walnut' })
+  expect((await fillProps(store.house, {})).house.materials.walnut!.image).toBeDefined()
+  await expect(restyleObject(house, PIECE, { color, material: 'walnut' })).rejects.toThrow('only one')
+  const covered = sofa()
+  covered.materials['red-wool'] = { image: 'wool.png', size: [1, 1] }
+  const upholstered = await restyleObject(covered, PIECE, { material: 'red-wool' })
+  expect(onBench(upholstered.house)!.options!.fabric).toBe('red-wool')
+  await expect(restyleObject(covered, PIECE, { material: 'walnut' })).rejects.toThrow('cloth')
+})
+
+test('restyling a frozen file keeps the new material when the piece is built again', async () => {
+  const house = bench({ type: 'custom', from: 'table' })
+  house.materials['my-oak'] = { from: 'wood' }
+  const frozen = await freezeHouse(house, {})
+  for (const material of ['walnut', 'my-oak']) {
+    const next = await restyleObject(frozen.house, PIECE, { material })
+    const table = onBench(next.house)!
+    expect(table.parts![0]!.surface).toBe(material)
+    expect(next.house.materials[material]!.image).toBeDefined()
+    expect(checkHouse(next.house)).toEqual([])
+    expect((await rebuild(table.recipe!, undefined)).draft.parts).toEqual(table.parts!)
+    expect(frozen.house.materials.walnut).toBeUndefined()
+  }
+})
