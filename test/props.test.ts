@@ -1526,3 +1526,69 @@ describe('helpers that came later', () => {
     expect(unused.problems[0]!.message).toContain('part "a" is made but not given back')
   })
 })
+
+describe('what the function of a room or a suite changes after thing()', () => {
+  const ROOM = { name: 'r', high: 2.6, area: 12, zones: [], doors: [], windows: [], things: [] }
+  const SUITE = { size: [3, 3] as [number, number], high: 2.6, walls: [], corners: [] }
+  const runs = {
+    room: async (body: string) => {
+      const program = await roomProgramOf(`export default () => {\n${body}\n}`)
+      if (Array.isArray(program)) throw new Error(program[0]!.message)
+      return program.run(ROOM, () => 0.5, {}, {})
+    },
+    suite: async (body: string) => {
+      const program = await suiteProgramOf(
+        `export default () => {\n${body.replace('{ things', '{ minSize: [1, 1], things')}\n}`,
+      )
+      if (Array.isArray(program)) throw new Error(program[0]!.message)
+      return program.run(SUITE, () => 0.5, {}, {})
+    },
+  }
+  const chair = `const t = thing('t', { type: 'chair', place: { center: true } })\n`
+
+  test.each(['room', 'suite'] as const)('counts in a %s', async (kind) => {
+    const { arrangements, faults } = await runs[kind](
+      `${chair}t.surface = 'oak'; t.place.turn = 90; t.extra = undefined
+      return { things: [t, { ...t, id: 'other', type: 'sofa' }] }`,
+    )
+    expect(faults).toEqual([])
+    const place = { center: true, turn: 90 }
+    expect(arrangements).toEqual([
+      [
+        { type: 'chair', place, surface: 'oak', id: 't', line: 2 },
+        { type: 'sofa', place, surface: 'oak', id: 'other', line: 2 },
+      ],
+    ] as never)
+  })
+
+  test.each(['room', 'suite'] as const)('is an error with its line in a %s when it is wrong', async (kind) => {
+    for (const [change, message] of [
+      ['delete t.place', 'needs a place'],
+      ["t.colour = 'red'", 'has no field "colour"'],
+      ['t.size = [1, 1]', 'size must be'],
+      ['delete t.id', 'its name must be'],
+      ["t.suite = 'seating'", 'has no field "suite"'],
+    ] as const) {
+      const { arrangements, faults } = await runs[kind](`${chair}${change}\nreturn { things: [t] }`)
+      expect(arrangements).toEqual([])
+      expect(faults[0]).toMatchObject({ line: 2, severity: 'error' })
+      expect(faults[0]!.message).toContain('changed after the call')
+      expect(faults[0]!.message).toContain(message)
+    }
+    const { faults } = await runs[kind](`${chair}delete t.call\nreturn { things: [t] }`)
+    expect(faults[0]!.message).toContain('no thing(…) made')
+  })
+
+  test('goes for a suite in a room, too', async () => {
+    const call = `const s = suite('seating', { place: { against: 'north' } })\n`
+    const { arrangements } = await runs.room(`${call}s.suite = 'desk'; s.prefix = 'work'\nreturn { things: [s] }`)
+    expect(arrangements).toEqual([[{ place: { against: 'north' }, prefix: 'work', suite: 'desk', line: 2 }]] as never)
+    for (const [change, message] of [
+      ["s.prefix = 'a b'", 'prefix must be'],
+      ['s.suite = null', 'the name of a suite is missing'],
+    ] as const) {
+      const { faults } = await runs.room(`${call}${change}\nreturn { things: [s] }`)
+      expect(faults[0]).toMatchObject({ line: 2, message: expect.stringContaining(message) })
+    }
+  })
+})

@@ -9,7 +9,7 @@ import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 import { rounded } from '../house/text-utils.js'
 import { type About, error, faultOf, readProp } from './read.js'
-import { type Listed, type ThingFields, wrongThing, type ZoneWall } from './room.js'
+import { type Call, type Listed, thingBack, wrongThing, type ZoneWall } from './room.js'
 
 /** The functions there are in the file of a suite. */
 export const HELPERS = ['thing'] as const
@@ -77,14 +77,14 @@ async function runOnce(
   set: OptionValues,
   limits: RunOptions,
 ): Promise<SuiteRun> {
-  const made: Listed[] = []
+  const made: Call[] = []
   const help: Help = (_helper, name, fields, line) => {
     if (typeof name !== 'string' || !name.trim()) throw fail(`the name of a thing is missing: ${LIKE}`)
     if (!isRecord(fields)) throw fail(`thing("${name}", { … }): the fields are missing`)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
     const wrong = wrongThing(name, plain)
     if (wrong) throw fail(wrong)
-    const call = made.push({ ...(rounded(plain) as ThingFields), id: name, line })
+    const call = made.push({ helper: 'thing', line })
     return { ...plain, id: name, call }
   }
   let value: unknown
@@ -99,7 +99,7 @@ async function runOnce(
 const isFootprint = (v: unknown): v is P2 =>
   Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 100)
 
-function sorted(value: unknown, made: Listed[]): SuiteRun {
+function sorted(value: unknown, made: Call[]): SuiteRun {
   const like = `give back { minSize: [w, d], things: [${LIKE}, …] }`
   if (!isRecord(value)) return broken(error(`gives back ${got(value)}: ${like}`))
   const { minSize, idealSize, drop = [], things = [], arrangements = [], ...more } = value
@@ -137,12 +137,14 @@ function sorted(value: unknown, made: Listed[]): SuiteRun {
       throw problem
     }
     for (const item of items) {
-      const thing = isRecord(item) ? made[Number(item.call) - 1] : undefined
-      if (!thing) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))
+      const call = isRecord(item) ? made[Number(item.call) - 1] : undefined
+      if (!isRecord(item) || !call) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))
+      const thing = thingBack(item, call.line)
+      if (typeof thing === 'string') return broken(error(thing, call.line))
       const { id, line } = thing
       if (own.some((existing) => existing.id === id))
         return broken(error(`there is more than one "${id}" in an arrangement: each has a name of its own`, line))
-      own.push({ ...thing })
+      own.push(thing)
     }
     if (own.length > MOST_THINGS) return broken(error(`has ${own.length} things, at most ${MOST_THINGS}`))
     if (own.length) listed.push(own)

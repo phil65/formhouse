@@ -64,7 +64,7 @@ export default function nook(where: Where, dice: Dice, set: OptionsOf<typeof opt
   Each has a `rect`, a `size`, its `corners` as places, and its `walls`, the one with most room first. A wall has `side`, `length`, `place` (with the back to it),
   `free` (the longest stretch without a door or a window), `low` (the same, but below a window counts as free) and the ids of its `doors` and `windows`.
 
-**`thing(name, { … })`** names something and says where it stands. Give back what it returns.
+**`thing(name, { … })`** names something and says where it stands. Give back what it returns. What is changed about it before counts as well, and is checked.
 
 - `from` with `options` and `seed`, or a `type` of the catalog with `size`, `surface`, `accent`.
 - `place`: [words](#places), or a list of them: the first place where nothing is in the way; with an empty one (a zone may have no corners) it is left out. `next_to: 'sofa'` means the one of this room; other names

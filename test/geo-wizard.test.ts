@@ -2,16 +2,24 @@ import { describe, expect, test } from 'bun:test'
 import { validateHouse } from '../src/index.js'
 import { checkScenery, growScenery } from '../src/scenery/index.js'
 import {
+  bboxCenter,
   bboxFromCenter,
   buildGeoScenery,
   cropGeoScene,
   decodeTerrariumPixel,
   diffGeoScenes,
   importSingleHouse,
+  localToWgs84,
   mergeGeoScenes,
+  overpassQuery,
+  overtureCliCommands,
+  overtureDuckDbSql,
+  parseOverpass,
+  parseOverture,
   reprojectGeoScene,
   terrariumSampler,
   terrariumTilesFor,
+  wgs84ToLocal,
   type DecodedTerrariumTile,
   type GeoScene,
 } from '../src/geo/index.js'
@@ -1021,5 +1029,75 @@ describe('second-round review regressions', () => {
       ],
     }
     expect(diffGeoScenes(splitNoiseBase, splitNoiseOv).filter((c) => c.kind === 'footprint-split')).toEqual([])
+  })
+})
+
+describe('across the date line', () => {
+  const EAST = { lon: 179.9995, lat: -16.8 }
+  const WEST = { lon: -179.9995, lat: -16.8 }
+  const box = bboxFromCenter([EAST.lon, EAST.lat], 400)
+
+  test('longitudes go the short way round', () => {
+    const [step] = wgs84ToLocal([180, EAST.lat], EAST)
+    expect(step).toBeGreaterThan(50)
+    expect(wgs84ToLocal([WEST.lon, WEST.lat], EAST)[0]).toBeCloseTo(2 * step, 2)
+    expect(wgs84ToLocal([EAST.lon, EAST.lat], WEST)[0]).toBeCloseTo(-2 * step, 2)
+    expect(wgs84ToLocal(localToWgs84([300, 20], EAST), EAST)).toEqual([300, 20])
+    expect(bboxCenter([179.998, -17, -179.999, -16])[0]).toBeCloseTo(179.9995, 9)
+    expect(bboxCenter([179.999, -17, -179.998, -16])[0]).toBeCloseTo(-179.9995, 9)
+    expect(bboxCenter([10, 49, 11, 50])).toEqual([10.5, 49.5])
+  })
+
+  test('a request asks for both halves, and any other box for itself', () => {
+    const [, south, , north] = box.map((one) => String(Math.round(one * 1e7) / 1e7))
+    const query = overpassQuery(box, { roads: true, buildings: false })
+    const highways = query.split('\n').filter((line) => line.includes('way["highway"]('))
+    expect(highways).toHaveLength(2)
+    expect(highways[0]).toMatch(new RegExp(`\\(${south},179\\.99\\d+,${north},180\\);`))
+    expect(highways[1]).toMatch(new RegExp(`\\(${south},-180,${north},-179\\.99\\d+\\);`))
+    const sql = overtureDuckDbSql(box, { types: ['building'] })
+    expect(sql).toMatch(
+      /WHERE \(bbox\.xmin <= 180 AND bbox\.xmax >= 179\.99\d+ OR bbox\.xmin <= -179\.99\d+ AND bbox\.xmax >= -180\)\n/,
+    )
+    const commands = overtureCliCommands(box, { types: ['building', 'place'] })
+    expect(Object.keys(commands)).toEqual(['building', 'building-2', 'place', 'place-2'])
+    expect(commands['building-2']).toContain('--bbox=-180,')
+    expect(commands['building-2']).toContain('-o building-2.geojson')
+
+    // The same box with its edges written the other way, and one wholly beyond the line.
+    const query2 = overpassQuery([box[0], box[1], box[2] - 360, box[3]], { roads: true, buildings: false })
+    expect(query2).toBe(query)
+    expect(overpassQuery([180.001, 1, 180.002, 2])).toBe(overpassQuery([-179.999, 1, -179.998, 2]))
+    expect(Object.keys(overtureCliCommands([10, 49, 11, 50], { types: ['building'] }))).toEqual(['building'])
+  })
+
+  test('houses on both sides stand beside each other, wherever the origin comes from', () => {
+    const ring = (lon: number) => {
+      const [w, e] = [lon - 0.00005, lon + 0.00005]
+      const [s, n] = [EAST.lat - 0.00005, EAST.lat + 0.00005]
+      return [[w, s], [e, s], [e, n], [w, n], [w, s]] as [number, number][] // prettier-ignore
+    }
+    const sides = [EAST.lon, WEST.lon]
+    const osm = {
+      elements: sides.map((lon, i) => ({
+        type: 'way' as const,
+        id: i + 1,
+        tags: { building: 'house' },
+        geometry: ring(lon).map(([x, y]) => ({ lon: x, lat: y })),
+      })),
+    }
+    const overture = sides.map((lon, i) => ({
+      type: 'Feature' as const,
+      id: `b${i}`,
+      geometry: { type: 'Polygon' as const, coordinates: [ring(lon)] },
+      properties: { theme: 'buildings', type: 'building', height: 6 },
+    }))
+    for (const options of [{}, { bbox: box }, { origin: EAST }, { origin: WEST }])
+      for (const { buildings, origin } of [parseOverpass(osm, options), parseOverture(overture, options)]) {
+        expect(Math.abs(origin.lon)).toBeGreaterThan(179.9)
+        expect(Math.abs(origin.lon)).toBeLessThanOrEqual(180)
+        const [a, b] = buildings.map(({ footprint }) => footprint.reduce((sum, [x]) => sum + x / footprint.length, 0))
+        expect(b! - a!).toBeCloseTo(106.6, 0)
+      }
   })
 })
