@@ -146,6 +146,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./books.js'),
   },
+  bouquet: {
+    meta: {
+      about: 'A vase of cut roses or daisies with staggered stems and paired leaves',
+      roles: ['vase'],
+      tags: [],
+    },
+    load: () => import('./bouquet.js'),
+  },
   bridge: {
     meta: {
       about: 'A bridge for a way, from left to right: of boards on posts, or of stone with an arch below',
@@ -924,6 +932,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['garden', 'wood', 'playful'],
     },
     load: () => import('./sandpit.js'),
+  },
+  sapling: {
+    meta: {
+      about: 'A branching young tree in a ceramic pot or in the ground, with optional hanging lanterns',
+      roles: ['plant'],
+      tags: ['garden', 'fairy-tale'],
+    },
+    load: () => import('./sapling.js'),
   },
   scales: {
     meta: {

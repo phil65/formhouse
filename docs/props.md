@@ -269,6 +269,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `bollard` | A low path light with an overhanging cap and optional louvres | `height`, `diameter`, `louvres`, `metal`, `light` |
 | `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent` |
+| `bouquet` | A vase of cut roses or daisies with staggered stems and paired leaves | `bodyHeight`, `count`, `roses`, `petals`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
 | `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `shelterWidth`, `shelterDepth`, `shelter`, `mode`, `seat`, `wood`, `metal`, `accent` |
@@ -365,6 +366,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug with a plain field, border, bands or diamond medallion | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
 | `sandpit` | A sandpit with broad timber seats, a bucket and a little sandcastle | `width`, `wood`, `accent`, `castle` |
+| `sapling` | A branching young tree in a ceramic pot or in the ground, with optional hanging lanterns | `height`, `potted`, `lanterns`, `green`, `accent` |
 | `scales` | Counter scales with a graduated dial and a metal pan | `accent`, `metal`, `fruit` |
 | `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |
 | `sconce` | A wall lamp with a curved arm and a globe, candle, stepped fan or star | `shade`, `reach`, `metal`, `light`, `accent` |

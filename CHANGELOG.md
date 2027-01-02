@@ -7,6 +7,7 @@ All notable changes to **formhouse** are documented in this file.
 - Plant a bank of `grass` with four kinds of seed heads or a patch of `flowers` with wild flowers, lavender, stars or herbs.
 - A `planter` takes grasses, herbs or flowers. Raised beds of `vegetables` grow five crops or a mix and can lie under snow.
 - Water `lilies` float on notched pads. Clusters of `mushrooms` can have spots and glowing caps.
+- Hang lanterns on a potted `sapling` or put a `bouquet` of roses or daisies in a vase.
 - New seats include `cordchair`, `recliner` with a footstool, `bistro`, `barstool`, `lounger` with an adjustable back and `cinema` with seats that tip up individually.
 - Gardens gain a `pergola` with lights and climbing flowers up to a whole roof of wisteria, a `hottub` and a `firepit` with three rims.
 - The `chair` back can be curved around the seat or padded. The `firewood` rack can stand bare, capped or roofed, with optional snow. Both keep their previous defaults.
