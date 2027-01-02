@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- New lights include `chandelier`, `candlehoop`, `sputnik`, `starmobile`, `garland`, `sconce`, `picturelight`, `walllantern`, `lantern` and `bollard`. A `pendant` can have a wire cage.
+- A `winerack` holds bottles in square or diagonal bins. A `barrel` can lie on its side or in a cradle. A `pantry` puts rows of `jars` on its shelves.
 - Piece options and workshop controls can say which one sets the color, material or era with `means`.
 - New pieces: `wingchair`, `cornershower`, `baseunit` (kitchen cupboards with drawers), `letterbox` on a post, and a `hatchback` as a `kind` of `car`.
 - More options, with the defaults as before: shelves with any amount of books and a plant (`full`, `plant`), a lower shelf with magazines under the

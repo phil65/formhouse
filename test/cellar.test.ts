@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { checkProp, type OptionValues, standardPiece } from '../src/index'
+import { bench, checkProp, type OptionValues, standardPiece, switched } from '../src/index'
 
 async function made(name: string, options: OptionValues) {
   const { text } = (await standardPiece(name))!
@@ -22,5 +22,26 @@ test('only an upright cask offers its head as a shelf', async () => {
     expect(parts.some((p) => p.rest)).toBe(support === 'upright')
     expect(parts.some((p) => p.name === 'saddle')).toBe(support === 'cradle')
     expect(size[2]).toBeCloseTo(0.7, 1)
+  }
+})
+
+test('pantry bins slide as a unit and a short case leaves space for tall bottles', async () => {
+  const { parts } = await made('pantry', { width: 0.6, height: 0.9, boards: 5, goods: 'bottles', full: 1 })
+  const bin = parts.filter((p) => p.joint)
+  expect(bin.map((p) => p.joint!.name)).toEqual(Array(4).fill('bay 1 board 1 bin'))
+  const bottles = parts.filter((p) => p.name?.includes('.glass '))
+  expect(bottles.length).toBeGreaterThan(0)
+  for (const p of bottles) expect(p.at![2] + p.size![2] + 0.023).toBeLessThan(0.9 - 0.038)
+})
+
+test('the lantern light switches independently of its glazed door', async () => {
+  const { parts } = await made('lantern', {})
+  const house = bench({ type: 'custom', parts })
+  const lantern = house.objects[0]!
+  expect(parts.filter((p) => p.joint?.name === 'door').map((p) => p.name)).toEqual(['stile', 'rail', 'window', 'catch'])
+  lantern.open = true
+  for (const on of [false, true]) {
+    lantern.on = on
+    expect(switched(house, lantern.id)).toEqual({ kind: 'lamp', on })
   }
 })

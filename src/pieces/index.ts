@@ -481,6 +481,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./island.js'),
   },
+  jars: {
+    meta: {
+      about: 'Rows of preserves under checked lids, luminous potion flasks or corked bottles',
+      roles: ['ornament', 'storage'],
+      tags: ['glass', 'rustic', 'fairy-tale'],
+    },
+    load: () => import('./jars.js'),
+  },
   jetty: {
     meta: {
       about: 'A jetty of boards on posts, from the shore on the left out into the water on the right',
@@ -611,6 +619,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood'],
     },
     load: () => import('./nightstand.js'),
+  },
+  pantry: {
+    meta: {
+      about: 'Open pantry shelving with rows of jars, flasks or bottles and optional slatted bins',
+      roles: ['shelf'],
+      tags: ['wood', 'rustic', 'glass'],
+    },
+    load: () => import('./pantry.js'),
   },
   parade: {
     meta: {

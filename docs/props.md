@@ -213,13 +213,14 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `artwall` | A freestanding gallery wall with a print on either side | `width`, `paint`, `wood` |
 | `barberchair` | A hydraulic chair with a headrest, padded arms and a ribbed footplate | `fabric`, `metal`, `accent`, `headrest` |
 | `barge` | A canal boat with a low cabin, brass portholes, a painted gunwale and a tiller at the stern | `hull`, `accent`, `cabin` |
-| `barrel` | A wooden cask with iron hoops and a bung | `height`, `wood`, `metal` |
+| `barrel` | A hooped wooden cask standing upright, lying on its side or resting in a timber cradle | `height`, `support`, `wood`, `metal` |
 | `baseunit` | Kitchen cupboards with a drawer over each door and a wooden worktop | `width`, `depth`, `wood`, `fronts`, `metal` |
 | `basin` | One or two washbasins above drawers, a pedestal or a washstand with towels | `basins`, `round`, `era`, `wood`, `metal`, `soft` |
 | `bathtub` | A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround | `length`, `era`, `filled`, `bubbles`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
+| `bollard` | A low path light with an overhanging cap and optional louvres | `height`, `diameter`, `louvres`, `metal`, `light` |
 | `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
@@ -227,9 +228,11 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `cakecase` | A glass bakery case with brass mullions, iced cakes and fruit tarts | `width`, `wood`, `accent` |
 | `campchair` | A folding chair for a camp: cloth between crossed rods | `width`, `height`, `cup`, `fabric`, `accent`, `metal` |
 | `campervan` | An old camper van in two colors, with its nose at the front | `roof`, `paint`, `top`, `accent` |
+| `candlehoop` | One or two hoops of candles hung from a common stem on three stays apiece | `candles`, `tiers`, `diameter`, `drop`, `metal`, `soft`, `light` |
 | `car` | A car with its nose at the front and separate tyres | `kind` (sedan, hatchback, taxi, family, van, pickup or truck), `paint`, `trim`, `lit` |
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `chandelier` | A chandelier with sweeping arms, candle sockets and optional crystal drops | `arms`, `tiers`, `diameter`, `drop`, `crystals`, `metal`, `soft`, `light` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
@@ -255,6 +258,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `notes`, `right` |
+| `garland` | A string of lights in hanging bays, with optional stars and posts | `bays`, `span`, `sag`, `lights`, `posts`, `stars`, `multi`, `light` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `eavesHeight`, `walls`, `lights`, `fabric`, `accent`, `metal` |
 | `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `clearWidth` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
@@ -262,10 +266,12 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `rimHeight` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
+| `jars` | Rows of preserves under checked lids, luminous potion flasks or corked bottles | `goods`, `count`, `rows`, `spacing`, `labels`, `accent` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
 | `jug` | An earthenware jug with a pair of pewter cups | `cups`, `accent`, `metal` |
 | `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal` |
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
+| `lantern` | A candle lantern with a glazed door, a vented cap and a carrying ring | `height`, `candle`, `metal`, `soft`, `light` |
 | `letterbox` | A letterbox on a wooden post with a hinged front | `height`, `paint`, `wood`, `metal`, `letter` |
 | `linen` | A stack of folded towels with contrasting woven bands | `count`, `soft`, `accent` |
 | `logspring` | A hollowed log fed by a spout on a post | `running`, `wood`, `metal` |
@@ -277,9 +283,11 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `netrack` | A fishing net drying on a rack, with cork floats | `wide`, `wood`, `net`, `accent` |
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
+| `pantry` | Open pantry shelving with rows of jars, flasks or bottles and optional slatted bins | `width`, `height`, `boards`, `goods`, `full`, `bins`, `wood`, `accent` |
 | `parade` | Three neighbourhood shops under striped awnings, with flats over the shop windows | `trim`, `roof`, `brick` |
-| `pendant` | A row of pendant lamps on one ceiling plate with spun shades and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
+| `pendant` | A row of pendant lamps on one ceiling plate with spun shades or wire cages and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
+| `picturelight` | A picture light on twin bent arms with a rolled metal hood open below | `width`, `reach`, `metal`, `light` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
@@ -291,6 +299,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `sandpit` | A sandpit with broad timber seats, a bucket and a little sandcastle | `width`, `wood`, `accent`, `castle` |
 | `scales` | Counter scales with a graduated dial and a metal pan | `accent`, `metal`, `fruit` |
 | `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |
+| `sconce` | A wall lamp with a curved arm and a globe, candle, stepped fan or star | `shade`, `reach`, `metal`, `light`, `accent` |
 | `seesaw` | A timber seesaw on steel cheeks with hand grips and rubber stops | `wood`, `metal`, `accent` |
 | `sewingmachine` | A cast sewing machine with a hand wheel, thread, needle and cloth under the foot | `metal`, `accent`, `fabric` |
 | `shed` | A timber garden shed with a felt roof, a little window and a braced door | `trim`, `felt`, `wood` |
@@ -303,7 +312,9 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `slide` | A playground slide with a ladder, a guarded platform and a low runout | `wood`, `metal`, `accent`, `era` |
 | `sofa` | A sofa with seats to fit its width. `era` gives it low, rolled or square arms | `width`, `arms`, `era`, `wood`, `fabric`, `cloth`, `pillows`, `accent` |
 | `springrider` | A painted duck on a coil spring, with a foot bar and handles | `metal`, `accent`, `paint` |
+| `sputnik` | A Sputnik ceiling lamp with opal globes in flared sockets radiating from a ball | `arms`, `radius`, `spread`, `stem`, `globe`, `metal`, `light` |
 | `stall` | A market stall with a striped awning and two tiers of goods | `width`, `goods`, `wood`, `accent`, `snow` |
+| `starmobile` | A star mobile with a moon lamp inside a ring of dangling stars | `stars`, `diameter`, `drop`, `metal`, `accent`, `light` |
 | `stepstool` | A two-step stool with notched cheeks, a hand slot and inset grip strips | `width`, `slot`, `wood`, `accent` |
 | `stool` | A round stool on splayed legs with a footrest | `height`, `wood`, `metal` |
 | `stove` | An oven with induction, hotplates, gas burners or a wood fire | `era`, `hotplates`, `enamel`, `metal`, `accent` |
@@ -324,6 +335,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `tvbench` | A low cabinet with a television on twin feet, drop fronts and an open cable bay | `bays`, `screen`, `doors`, `wood`, `soft`, `metal` |
 | `vase` | A small vase, to stand on something | `bodyHeight`, `twigs`, `accent` |
 | `wagon` | A freight wagon on spoked wheels with an optional canvas cover | `covered`, `wood`, `metal`, `accent`, `canvas` |
+| `walllantern` | A porch lantern with a swept wall bracket, tapered glass and a hipped cap | `lantern`, `bars`, `metal`, `light` |
 | `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `full`, `plant`, `wood`, `metal`, `accent` |
 | `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
 | `wardrobe` | A wardrobe with wooden or painted doors sized to fit its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `fronts`, `metal` |
@@ -332,6 +344,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `weights` | Two tiers of dumbbells with a full height mirror behind them | `pairs`, `metal`, `mirror` |
 | `well` | A stone well with an open rim and optional roof and winch | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |
 | `whiteboard` | A whiteboard with a marker tray and a geometry lesson | `width`, `metal`, `lesson` |
+| `winerack` | A wooden wine rack with square bins or a diagonal lattice and bottles laid on their sides | `width`, `height`, `diagonal`, `back`, `full`, `wood`, `accent` |
 | `wingchair` | A deep armchair with upholstered wings and a loose pillow | `width`, `height`, `wood`, `fabric`, `cloth`, `pillow`, `accent` |
 | `workbench` | A workbench with work in progress and a drill, anvil, throwing wheel or wheel truing stand | `width`, `trade`, `machine`, `wood`, `metal`, `accent` |
 
@@ -352,6 +365,18 @@ Add `plant: true` with any of these settings, even on an otherwise empty shelf. 
 starts empty. On the wall shelf, `use` chooses the board and its lip. The board gets deeper when its contents need room.
 
 On either shape of `coffeetable`, `shelf: true` adds a shelf with magazines. Set `laid: false` to leave the tabletop clear.
+
+### Lighting and cellar shelves
+
+On a `chandelier`, `arms` counts the lower candles. A second tier carries half as many, rounded up, with at least three.
+The `candlehoop` carries six above for every ten below. Both take `drop` from the ceiling to the lowest part.
+For a row of caged lamps use `pendant` with `shade: "cage"`. A `garland` repeats its `span` and `lights` in each bay.
+With `posts: true` it stands on the ground. Without posts it hangs just below the ceiling.
+
+Set `support` on a `barrel` to `lying` or `cradle` to face the head towards the front. Its height includes the cradle.
+A `winerack` holds bottles on their sides. Set `diagonal: true` for diamond openings or `full: 0` to leave the rack bare.
+A `pantry` puts rows of `jars` on its boards. Set `bins: false` to use the bottom board for jars too.
+On either piece choose `preserves`, `potions` or `bottles` for `goods`.
 
 ### Fitted furniture
 
