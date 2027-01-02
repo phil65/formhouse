@@ -70,6 +70,7 @@ test('the width of a lane gives way to the houses, a measured width stays', () =
   expect(result.ways[1]).toEqual(input.ways[1]!)
   expect(guessStreets(result)).toEqual(result)
   expect(guessStreets(scene([street], 3.4)).ways[0]?.wide).toBe(4.8)
+  expect(guessStreets(scene([{ ...street, wide: undefined }], 3.4)).ways[0]?.wide).toBe(4.8)
 })
 
 test('a narrow lane is one surface, a street keeps its kerbs, a wide alley keeps its grass', () => {

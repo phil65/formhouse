@@ -147,9 +147,9 @@ export function streetFrom(raw: GeoWay, footprints: readonly (readonly P2[])[]):
   if (kind === 'footpath' || kind === 'stairs') return way
   const { distances, near, span } = fronts(raw, footprints)
   const usual = kind === 'street' ? 5.5 : kind === 'lane' ? 4.5 : 3
-  const before = way.wide ?? usual
   const room = Math.min(...distances.map((side) => median(side.filter(Number.isFinite)))) - 1
-  const wide = way.measured ? before : Math.max(before, Math.min(usual, Math.floor(room * 200) / 100))
+  const target = Math.min(usual, Math.floor(room * 200) / 100)
+  const wide = way.measured && way.wide !== undefined ? way.wide : Math.max(way.wide ?? 1.2, target)
   const flush = kind !== 'street' && span < 9
   const given = sides(raw)
   const side = (i: number): Pavement => {
