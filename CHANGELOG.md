@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [Piece colors](docs/props.md#one-material-for-many-pieces) in options and looks can name house materials. Wood also takes kinds such as `walnut`. Change one piece with `restyle(id, { material: "walnut" })`.
 - Parts that an edit writes into a house are kept to a tenth of a millimetre, as those from files are. A large house gets up to 15 % smaller.
 - House materials can name a [pattern program](docs/programs.md#patterns) with options and a seed. Wood, gravel, tiles and wallpaper come along. The first three include relief. `freezeHouse` draws them into the house, and a picture of your own can have `relief` too.
 - New pieces: `wingchair`, `cornershower`, `baseunit` (kitchen cupboards with drawers), `letterbox` on a post, and a `hatchback` as a `kind` of `car`.

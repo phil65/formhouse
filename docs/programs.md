@@ -93,6 +93,11 @@ Give a material a name and use it as a surface, for example `"surface": "drive"`
 `wood`, `gravel`, `tiles` and `wallpaper` use the [standard drawings](../patterns). The material name supplies the
 seed when it is left out. Save the original house and draw the filled one. The existing `{ image, size }` form still works.
 
+Use `"surface": "doors"` on a door and `"look": { "values": { "wood": "doors" } }` on the house to give
+its furniture the same oak. Any [piece color](props.md#one-material-for-many-pieces) in a look or in `options`
+can name a house material. Wood also takes a kind such as `walnut`, drawn once for the house unless it already has
+a material of that name. A pattern can return `grain: true` to run its drawing along the long edge of each face.
+
 A file such as `dots.pattern.ts` can be this small.
 
 ```ts

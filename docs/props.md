@@ -84,9 +84,33 @@ A few details that save work:
   Use `means: 'material'` or `means: 'era'` on a list of texts. An option called `era` with the choices `modern`, `classic` and `rustic` already means that.
   Leave the mark off when the choice is unclear. A plant has leaves and a pot. A fridge takes its color from different options as its era changes.
 
-The [look](programs.md#looks) of the house still sets options by name. It can give all the wood one color.
 To turn one piece red, the gallery marks `fabric` on a sofa, `wood` on a table and `paint` on a car.
 The same marks appear on `Control` and can be given to `param()` in the workshop.
+
+### One material for many pieces
+
+Every color option takes a house material name as well as `#rrggbb`. Here the table, chairs and door share one drawing.
+Change `oak` to `cherry` in the [pattern](programs.md#patterns) and all three change together.
+
+```json
+{
+  "materials": { "my-oak": { "from": "wood", "options": { "kind": "oak", "knots": 0.3 } } },
+  "look": { "values": { "wood": "my-oak" } }
+}
+```
+
+Give the door `"surface": "my-oak"`. The [look](programs.md#looks) reaches pieces through rooms and suites.
+For one different shelf, give it `"options": { "wood": "walnut" }`. A wood option takes any `kind` from the
+[wood pattern](../patterns/wood.pattern.ts). A house material called `walnut` wins. To change one table through
+its main color, use `restyleObject(house, 'table-1', { material: 'walnut' })`.
+
+Keep writing `surface: 'wood:' + set.wood`. A named material supplies the whole surface after any prefix.
+`planks:` keeps its board joints over the drawing. For arithmetic use `baseColor(set.wood)`. It returns a hex color
+unchanged and uses the option's default for a name. Pass a second argument such as `'#987654'` to choose the fallback.
+
+Pass `{ materials: house.materials }` to `propOptions` or `checkProp` and the material table itself to
+`standardPiece('table', house.materials)`. A preview returns its drawings in `materials`. Without a material table,
+it draws known woods and warns about a missing name while showing a plain color.
 
 ### Doors, drawers, lids
 
