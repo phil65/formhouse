@@ -485,7 +485,7 @@ async function runFile(
     return (await runProps([piece], { ...files, '': text }, { timeout, around }))(piece)!
   }
   let prop = await run(draft.values)
-  const wrong = new Set(prop.faults.map(({ option }) => option))
+  const wrong = new Set(errorsIn(prop.faults).map(({ option }) => option))
   if (Object.keys(draft.values).some((name) => wrong.has(name)))
     prop = await run(Object.fromEntries(Object.entries(draft.values).filter(([name]) => !wrong.has(name))))
   const { parts = [], controls, name, lift, faults } = prop

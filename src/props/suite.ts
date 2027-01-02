@@ -1,10 +1,9 @@
 /** Runs the file of a furniture suite: options, and a function that gives back things, minimum floor footprint and drop order. */
 import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
-import type { OptionValues } from 'madmanscript/options'
 import type { Place } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { boundedFlat, FlatLimitError, isRecord } from '../house/shapes.js'
-import type { P2, Rect } from '../house/schema.js'
+import type { OptionValue, P2, Rect } from '../house/schema.js'
 import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 import { rounded } from '../house/text-utils.js'
@@ -57,7 +56,12 @@ export interface SuiteRun {
 
 export interface SuiteProgram extends About {
   options: Options
-  run(where: SuiteWhere, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<SuiteRun>
+  run(
+    where: SuiteWhere,
+    roll: (name: string) => number,
+    set: Record<string, OptionValue>,
+    limits: RunOptions,
+  ): Promise<SuiteRun>
 }
 
 const broken = (...faults: PropFault[]): SuiteRun => ({ minSize: [0, 0], drop: [], arrangements: [], faults })
@@ -74,7 +78,7 @@ async function runOnce(
   generator: Generator,
   where: SuiteWhere,
   roll: (name: string) => number,
-  set: OptionValues,
+  set: Record<string, OptionValue>,
   limits: RunOptions,
 ): Promise<SuiteRun> {
   const made: Call[] = []

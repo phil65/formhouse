@@ -61,7 +61,11 @@ export interface PutFields {
 export type Put = PutFields & { id: string }
 /** With where the file says so. */
 export type Placed = Required<Pick<Put, 'id' | 'from' | 'at' | 'turn'>> &
-  Pick<Put, 'options' | 'seed' | 'within'> & { line: number | undefined }
+  Pick<Put, 'options' | 'seed' | 'within'> & {
+    line: number | undefined
+    /** Degrees `within` was turned by enclosing `group()` calls, so fitting compares in the spot's own frame. */
+    withinTurn?: number
+  }
 
 /** Edges and size of one or more parts, rounded to a tenth of a millimetre. */
 export interface BoxBounds {
@@ -111,6 +115,8 @@ interface MadeEntry {
   line: number | undefined
   /** Consumed by `group(…)` or `cutAll(…)`: its name may be used again, and `lost()` won't warn on it. */
   grouped: boolean
+  /** Degrees an enclosing `group()` turned a `put`'s `within` frame. */
+  withinTurn?: number
 }
 
 const isSpot = (v: unknown): v is P3 =>
@@ -139,9 +145,9 @@ async function runOnce(
   const refuseTwice = (name: string) => {
     if (made.get(name)?.grouped === false) throw fail(`there is a "${name}" already: each has a name of its own`)
   }
-  const reserve = (name: string, helper: 'part' | 'put', line: number | undefined) => {
+  const reserve = (name: string, helper: 'part' | 'put', line: number | undefined, withinTurn?: number) => {
     refuseTwice(name)
-    made.set(name, { helper, line, grouped: false })
+    made.set(name, { helper, line, grouped: false, ...(withinTurn ? { withinTurn } : {}) })
   }
   const flat = (given: unknown, where: string): unknown[] => {
     try {
@@ -247,7 +253,7 @@ async function runOnce(
     }
     const out: (Part | Put)[] = []
     const consumed = new Set<MadeEntry>()
-    const added: { name: string; helper: 'part' | 'put' }[] = []
+    const added: { name: string; helper: 'part' | 'put'; withinTurn?: number }[] = []
     for (const one of items) {
       const { name: partName, id } = isRecord(one) ? one : {}
       const key = String(id ?? partName)
@@ -285,7 +291,7 @@ async function runOnce(
         if (out.length + 1 > MOST_AT_ONCE) throw fail(`${own}: more than ${MOST_AT_ONCE} parts come of it`)
         let pos: P3 = put.at ?? [0, 0, 0]
         let turn = put.turn ?? 0
-        let within = put.within
+        let withinTurn = call.withinTurn ?? 0
         if (rotate !== undefined || toward !== undefined) {
           const pose = turnPose(toward ? { about: pivot, toward } : { about: pivot, rotate: rotate! })
           if (Math.abs(pose.turn[2][2] - 1) > 1e-6)
@@ -293,7 +299,7 @@ async function runOnce(
           const dz = (Math.atan2(pose.turn[1][0], pose.turn[0][0]) * 180) / Math.PI
           pos = placed(pose, pos)
           turn += dz
-          if (within && Math.abs((Math.abs(dz) % 180) - 90) < 1e-3) within = [within[1], within[0], within[2]]
+          if (put.within) withinTurn += dz
         }
         if (at) pos = [pos[0] + at[0], pos[1] + at[1], pos[2] + at[2]]
         const full = `${name} ${put.id}`
@@ -302,11 +308,10 @@ async function runOnce(
           id: full,
           at: pos.map(round) as P3,
           turn: round(turn % 360),
-          ...(within && { within }),
         }
         const wrong = wrongPut(next as unknown as Record<string, unknown>)
         if (wrong) throw fail(`${own}: ${wrong}`)
-        added.push({ name: full, helper: 'put' })
+        added.push({ name: full, helper: 'put', ...(withinTurn ? { withinTurn: round(withinTurn % 360) } : {}) })
         out.push(next)
       }
     }
@@ -318,7 +323,7 @@ async function runOnce(
       seen.add(full)
     }
     for (const entry of consumed) entry.grouped = true
-    for (const { name: full, helper } of added) reserve(full, helper, line)
+    for (const { name: full, helper, withinTurn } of added) reserve(full, helper, line, withinTurn)
     return out
   }
   const help: Help = (helper, name, fields, line) => {
@@ -388,7 +393,13 @@ function sorted(value: unknown, made: Map<string, MadeEntry>): Made {
       // It may have been changed since.
       const wrong = wrongPut(one as Record<string, unknown>)
       if (wrong) return broken(error(wrong, call.line))
-      puts.push({ at: [0, 0, 0], turn: 0, ...(one as Put), line: call.line })
+      puts.push({
+        at: [0, 0, 0],
+        turn: 0,
+        ...(one as Put),
+        line: call.line,
+        ...(call.withinTurn && { withinTurn: call.withinTurn }),
+      })
     }
   }
   if (!back.size) return broken(error(`makes no parts: ${like}`))

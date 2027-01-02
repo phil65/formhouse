@@ -4,7 +4,7 @@
  */
 import type { RunOptions, Signal } from 'madmanscript'
 import { chance, type OptionValues, schemaOf, valuesOf } from 'madmanscript/options'
-import { partsSize } from '../house/catalog.js'
+import { partBoxes, partsSize } from '../house/catalog.js'
 import { changed, changedParts, gone, withoutGone } from '../house/changes.js'
 import {
   type FileContent,
@@ -28,6 +28,7 @@ import {
   overlaid,
   type PieceChoice,
   readLook,
+  type Rolled,
   rolled,
   rollPiece,
   withKind,
@@ -78,8 +79,9 @@ import type {
 import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
 import type { Meta } from '../meta.js'
-import type { Options, OptionsSchema } from '../sandbox/options.js'
-import { colorSettings, withColors, WOODS } from './colors.js'
+import { isStandard } from '../pieces/index.js'
+import type { Options, OptionSchema, OptionsSchema } from '../sandbox/options.js'
+import { colorSettings, optionSchema, WOODS } from './colors.js'
 import { controlsOf } from './controls.js'
 import { modelProp } from './model.js'
 import { onto } from './onto.js'
@@ -166,6 +168,8 @@ interface Entry {
   late?: true
   /** It is so only on what it stands on: nothing may stand on itself. */
   only?: boolean
+  /** Unrolled look values heard by `means: 'piece'` options here or on nested puts (for freezing). */
+  pieceLook?: Record<string, PieceChoice>
 }
 type Made = Map<string, Entry>
 const known = new WeakMap<FindProp, Made>()
@@ -367,57 +371,40 @@ export async function runProps(
         raw.values,
       )
       const controls = controlsOf(program.options, fine)
-      const pieceTexts = new Map<string, string>()
-      const piecePuts = new Set<string>()
-      const pieceFaults: PropFault[] = []
-      const pieceSources = new Map<string, string>()
-      for (const [key, opt] of Object.entries(program.options)) {
-        if (opt.means !== 'piece' || opt.type !== 'string' || !('enum' in opt)) continue
-        const value = fine[key]
-        if (value === undefined) continue
-        const fromSet = Object.hasOwn(options, key)
-        if (fromSet) pieceSources.set(JSON.stringify(value), key)
-        for (const name of allPieceNames(value as PieceChoice)) {
-          const resolved = fileOf(name, look)
-          const found = await programText(resolved)
-          if (found.text !== undefined) {
-            pieceTexts.set(resolved, contentIn(found))
-            piecePuts.add(resolved)
-            if (isModel(resolved))
-              pieceFaults.push(failed(`${key}: the file "${resolved}" ${NO_PIECE}`, fromSet ? { option: key } : {}))
-            continue
-          }
-          if (opt.enum.includes(name) && resolved === name) continue
-          pieceTexts.set(resolved, contentIn(found))
-          piecePuts.add(resolved)
-          pieceFaults.push(
-            failed(
-              `${key}: the file "${resolved}" ${withKind(resolved, found.problem, 'prop', name)}`,
-              fromSet ? { option: key } : {},
-            ),
-          )
-        }
-      }
       const propLook = Object.keys(pieceLook).length
         ? { ...look, values: { ...look.values, ...pieceLook } }
         : hasLook
           ? look
           : undefined
-      if (wrong.length || pieceFaults.length)
-        return entry(
-          {
-            controls,
-            ...(propLook && { look: propLook }),
-            ...(piecePuts.size && { puts: [...new Set([...(from !== one.from ? [from] : []), ...piecePuts])] }),
-            faults: [...wrong.map(({ key, message }) => failed(message, { option: key })), ...pieceFaults],
-          },
-          { texts: new Map([...looks, [from, contentIn(read)], ...pieceTexts]) },
-        )
+      if (wrong.length)
+        return entry({
+          controls,
+          ...(propLook && { look: propLook }),
+          faults: wrong.map(({ key, message }) => failed(message, { option: key })),
+        })
       const roll = (name: string) => ((rolled = true), chance(seed, name))
+      // Roll a piece option before running when its list/weights includes a word the program handles itself.
+      const selfTexts = new Map<string, string>()
+      const isSelfWord = async (name: string, choices: readonly string[]) => {
+        if (!choices.includes(name) || isStandard(name) || Object.hasOwn(look.kinds, name)) return false
+        const found = await textOf(name)
+        selfTexts.set(name, contentIn(found))
+        return found.text === undefined
+      }
+      const runFine = { ...fine }
+      for (const [key, opt] of Object.entries(program.options)) {
+        if (opt.means !== 'piece' || opt.type !== 'string' || !('enum' in opt)) continue
+        const value = fine[key]
+        if (value === undefined || typeof value === 'string') continue
+        const hasSelf = (
+          await Promise.all(allPieceNames(value as PieceChoice).map((n) => isSelfWord(n, opt.enum)))
+        ).some(Boolean)
+        if (hasSelf) runFine[key] = rollPiece(value as PieceChoice, roll(key))
+      }
       const { puts, ...own } = await program.run(
         { high },
         roll,
-        valuesOf(program.options, fine as OptionValues),
+        valuesOf(program.options, runFine as OptionValues),
         limits(),
         one.materials,
       )
@@ -432,16 +419,70 @@ export async function runProps(
         ...(product && { product: { ...product } }),
         ...(mass !== undefined && { mass }),
         ...(propLook && { look: propLook }),
-        ...(piecePuts.size && { puts: [...new Set([...(from !== one.from ? [from] : []), ...piecePuts])] }),
         controls,
         faults: [...own.faults, ...warnings, ...missing],
       }
       const whole = entry(said, {
         ...(rolled ? { rolled: true } : {}),
-        texts: new Map([...looks, [from, contentIn(read)], ...pieceTexts]),
+        ...(Object.keys(pieceLook).length && { pieceLook: { ...pieceLook } }),
       })
-      if (errorsIn(own.faults).length) delete whole.prop.parts
-      else await fit(whole, await changedBy(one.changes, whole, puts), one, [...below, from], pieceSources)
+      for (const [k, v] of selfTexts) whole.texts.set(k, v)
+      if (errorsIn(own.faults).length) {
+        delete whole.prop.parts
+        return whole
+      }
+      const changedPuts = await changedBy(one.changes, whole, puts)
+      // Resolve names from `means: 'piece'` options after changes so a spot's own look (`kinds`) counts.
+      const spotLooks: { put: ChangedPut; look: Rolled }[] = []
+      for (const put of changedPuts)
+        if (put.by?.look) {
+          const { look: spot, read: spotRead } = await lookOf({ ...one, looks: [...one.looks, put.by.look] })
+          for (const [k, v] of spotRead) whole.texts.set(k, v)
+          spotLooks.push({ put, look: spot })
+        }
+      const piecePuts = new Set<string>(whole.prop.puts)
+      const pieceFaults: PropFault[] = []
+      for (const [key, opt] of Object.entries(program.options)) {
+        if (opt.means !== 'piece' || opt.type !== 'string' || !('enum' in opt)) continue
+        const value = fine[key]
+        if (value === undefined) continue
+        const fromSet = Object.hasOwn(options, key)
+        for (const name of allPieceNames(value as PieceChoice)) {
+          if (await isSelfWord(name, opt.enum)) continue
+          const resolved = fileOf(name, look)
+          const found = await programText(resolved)
+          if (found.text !== undefined) {
+            whole.texts.set(resolved, contentIn(found))
+            piecePuts.add(resolved)
+            if (isModel(resolved))
+              pieceFaults.push(failed(`${key}: the file "${resolved}" ${NO_PIECE}`, fromSet ? { option: key } : {}))
+            continue
+          }
+          // Let a spot whose own `changes` look re-maps this kind resolve it when the spot is made.
+          if (
+            spotLooks.some(
+              ({ put, look: spot }) => allPieceNames(put.from).includes(name) && fileOf(name, spot) !== resolved,
+            )
+          )
+            continue
+          whole.texts.set(resolved, contentIn(found))
+          piecePuts.add(resolved)
+          pieceFaults.push(
+            failed(
+              `${key}: the file "${resolved}" ${withKind(resolved, found.problem, 'prop', name)}`,
+              fromSet ? { option: key } : {},
+            ),
+          )
+        }
+      }
+      for (const [k, v] of selfTexts) whole.texts.set(k, v)
+      if (piecePuts.size) whole.prop.puts = [...piecePuts]
+      if (pieceFaults.length) {
+        whole.prop.faults.push(...pieceFaults)
+        delete whole.prop.parts
+        return whole
+      }
+      await fit(whole, changedPuts, one, [...below, from], raw.values ?? {})
       return whole
     } catch (error) {
       if (!(error instanceof NoTime)) throw error
@@ -479,15 +520,39 @@ export async function runProps(
   }
 
   /** Puts the other pieces on it. One that fails is left out, and that is told; the rest is there. */
-  async function fit(entry: Entry, puts: ChangedPut[], one: Asked, chain: string[], pieceSources: Map<string, string>) {
+  async function fit(
+    entry: Entry,
+    puts: ChangedPut[],
+    one: Asked,
+    chain: string[],
+    parentRawLook: NonNullable<
+      House['look'] extends string | (infer L) ? (L extends { values?: infer V } ? V : never) : never
+    >,
+  ) {
     const { prop, texts } = entry
     const names = new Set<string>(prop.puts)
+    const noteMade = (m: Entry, bubbleLook: boolean) => {
+      if (m.late) entry.late = true
+      if (m.only) entry.only = true
+      if (m.rolled) entry.rolled = true
+      for (const [name, text] of m.texts) texts.set(name, text)
+      for (const name of m.prop.puts ?? []) names.add(name)
+      if (bubbleLook && m.pieceLook) {
+        const inherited = Object.entries(m.pieceLook).filter(([key]) => Object.hasOwn(parentRawLook, key))
+        if (inherited.length) {
+          entry.pieceLook = { ...entry.pieceLook, ...Object.fromEntries(inherited) }
+          prop.look = {
+            ...(prop.look ?? { values: {}, kinds: {} }),
+            values: { ...prop.look?.values, ...Object.fromEntries(inherited) },
+          }
+        }
+      }
+    }
     const left = [...puts]
     for (let put = left.shift(); put; put = left.shift()) {
-      const { id, from: given, line, options = {}, seed = `${one.seed}/${id}`, within, by, was } = put
+      const { id, from: given, line, options = {}, seed = `${one.seed}/${id}`, within, withinTurn = 0, by, was } = put
       const kind =
         typeof given === 'string' ? given : ((entry.rolled = true), rollPiece(given, chance(one.seed, 'put', id)))
-      const sourceOption = !by?.from ? pieceSources.get(JSON.stringify(given)) : undefined
       // Somebody may have taken them away by hand.
       const { at = [0, 0, 0], turn = 0 } = put as Partial<Placed>
       const say = (message: string, { endless, option }: Partial<PropFault> = {}) => {
@@ -498,6 +563,19 @@ export async function runProps(
         prop.faults.push(
           failed(isMine ? message : `put "${id}": ${message}`, { ...where, ...(endless && { endless }) }),
         )
+      }
+      const forwardFaults = (m: Entry, from: string) => {
+        for (const fault of m.prop.faults) {
+          if (fault.change) prop.faults.push({ ...fault, change: [id, ...fault.change] })
+          else if (fault.severity === 'error') say(behind(from, fault), fault)
+          else if (fault.fit)
+            prop.faults.push({
+              ...fault,
+              message: by?.from !== undefined ? fault.message : `${id}: ${fault.message}`,
+              ...(by?.from !== undefined ? { change: [id] } : { line }),
+            })
+          else if (preview && fault.option) prop.faults.push({ ...fault, message: behind(from, fault) })
+        }
       }
       const child: Asked = {
         ...one,
@@ -527,43 +605,46 @@ export async function runProps(
         if (was) left.unshift(was)
         continue
       }
+      const bubble = !by?.look
       let made = await make(child, chain)
+      noteMade(made, bubble)
       if (within && made.prop.parts) {
-        let size = turnedSize(made.prop, id, turn)
+        const fitTurn = turn - withinTurn
+        let size = turnedSize(made.prop, id, fitTurn)
         let extra: Record<string, number> = {}
         for (let tries = 0; tries < 2 && !fitsWithin(size, within); tries++) {
-          const adjust = fitOptions(made.prop.controls, child.options, partsSize(made.prop.parts!), size, within, turn)
+          const adjust = fitOptions(
+            made.prop.controls,
+            child.options,
+            measuredSize(made.prop.parts!),
+            size,
+            within,
+            fitTurn,
+          )
           if (!adjust) break
           extra = { ...extra, ...adjust }
           const next = await make({ ...child, options: { ...child.options, ...extra } }, chain)
+          noteMade(next, bubble)
           if (!next.prop.parts) break
           made = next
-          size = turnedSize(made.prop, id, turn)
+          size = turnedSize(made.prop, id, fitTurn)
         }
         if (!fitsWithin(size, within)) {
-          if (made.late) entry.late = true
-          if (made.only) entry.only = true
-          if (made.rolled) entry.rolled = true
-          for (const [name, text] of made.texts) texts.set(name, text)
-          const message = tooBigMessage(kind, size, within)
-          const where =
-            by?.from !== undefined ? { change: [id] } : sourceOption ? { option: sourceOption, line } : { line }
-          prop.faults.push({ severity: 'warning', message, fit: true, ...where })
+          forwardFaults(made, from)
+          const detail = tooBigMessage(kind, size, within)
+          const where = by?.from !== undefined ? { change: [id] } : { line }
+          prop.faults.push({
+            severity: 'warning',
+            message: by?.from !== undefined ? detail : `${id}: ${detail}`,
+            fit: true,
+            ...where,
+          })
           continue
         }
       }
       entry.count += 1 + made.count
       entry.deep = Math.max(entry.deep, 1 + made.deep)
-      if (made.late) entry.late = true
-      if (made.only) entry.only = true
-      if (made.rolled) entry.rolled = true
-      for (const [name, text] of made.texts) texts.set(name, text)
-      for (const name of made.prop.puts ?? []) names.add(name)
-      for (const fault of made.prop.faults) {
-        if (fault.change) prop.faults.push({ ...fault, change: [id, ...fault.change] })
-        else if (fault.severity === 'error') say(behind(from, fault), fault)
-        else if (preview && fault.option) prop.faults.push({ ...fault, message: behind(from, fault) })
-      }
+      forwardFaults(made, from)
       if (entry.count > MOST_PUTS) {
         say(`at most ${MOST_PUTS} things can stand on a piece, with those on them`)
         break
@@ -600,8 +681,21 @@ const standing = ({ parts = [], mass }: Prop): Part[] => (mass === undefined ? p
 const FIT_EPS = 1e-4
 const DIMS = ['wide', 'deep', 'high'] as const
 
+/** Outer [width, depth, height] around [0, 0, 0], counting parts below z = 0 in the height they take. */
+function measuredSize(parts: Part[]): P3 {
+  let [w, d, low, high] = [0.01, 0.01, 0, 0]
+  for (const part of parts)
+    for (const { min, max } of partBoxes(part)) {
+      w = Math.max(w, -2 * min[0], 2 * max[0])
+      d = Math.max(d, -2 * min[1], 2 * max[1])
+      low = Math.min(low, min[2])
+      high = Math.max(high, max[2])
+    }
+  return [w, d, Math.max(0.01, high - low)].map((n) => Math.round(n * 1000) / 1000) as P3
+}
+
 const turnedSize = (prop: Prop, id: string, turn: number): P3 =>
-  partsSize(onto(standing(prop), { id, at: [0, 0, 0], turn }))
+  measuredSize(onto(standing(prop), { id, at: [0, 0, 0], turn }))
 
 const fitsWithin = (size: P3, within: P3): boolean =>
   size[0] <= within[0] + FIT_EPS && size[1] <= within[1] + FIT_EPS && size[2] <= within[2] + FIT_EPS
@@ -747,7 +841,7 @@ export async function runHouse(
         return text
       }
       const looks = [house.look, room.look].filter((look) => look !== undefined)
-      const { look } = await lookFrom({ looks, roll: BY_ITSELF }, heardText)
+      const { look, raw } = await lookFrom({ looks, roll: BY_ITSELF }, heardText)
       const from = fileOf(room.from, look)
       const text = await programIn(heardText, standardRoom)(from)
       const made = await furnish(told, {
@@ -758,6 +852,7 @@ export async function runHouse(
         from,
         text,
         look,
+        rawLook: raw,
         limits: () => ({ timeout: end - performance.now(), signal }),
         // Each of them is only there once it is asked for. Another file of one may be larger: it belongs to those of the room.
         run: async (more) => (of = await run(more, of, heardText)),
@@ -1033,26 +1128,32 @@ export async function checkPattern(
 export async function propOptions(
   text: string,
   { materials = {}, ...work }: OptionsWork & Partial<Pick<House, 'materials'>> = {},
-): Promise<FileOptions> {
+): Promise<FileOptions<OptionSchema>> {
   const result = await declaredOptions(text, work)
-  if (result.schema) result.schema = schemaOf(withColors(result.schema.properties, Object.keys(materials)))
-  return result
+  return {
+    ...result,
+    ...(result.schema && { schema: optionSchema(result.schema.properties, Object.keys(materials)) }),
+  }
 }
 
 export const declaredOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
   optionsOf((await import('./program.js')).programOf, text, work)
 
 /** The same for the file of a room. */
-export const roomOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
-  optionsOf((await import('./room.js')).roomProgramOf, text, work)
+export const roomOptions = async (text: string, work?: OptionsWork): Promise<FileOptions<OptionSchema>> => {
+  const result = await optionsOf((await import('./room.js')).roomProgramOf, text, work)
+  return { ...result, ...(result.schema && { schema: optionSchema(result.schema.properties) }) }
+}
 
 /** The same for the file of a furniture suite. */
-export const suiteOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
-  optionsOf((await import('./suite.js')).suiteProgramOf, text, work)
+export const suiteOptions = async (text: string, work?: OptionsWork): Promise<FileOptions<OptionSchema>> => {
+  const result = await optionsOf((await import('./suite.js')).suiteProgramOf, text, work)
+  return { ...result, ...(result.schema && { schema: optionSchema(result.schema.properties) }) }
+}
 
 type OptionsWork = Pick<PropsOptions, 'timeout' | 'signal'>
-interface FileOptions {
-  schema?: OptionsSchema
+interface FileOptions<T = Options[string]> {
+  schema?: OptionsSchema<T>
   /** What it says about itself. */
   meta?: Meta
   /** Without a `schema` why it can't be used, else what is wrong with its `meta`. */
@@ -1074,7 +1175,7 @@ async function optionsOf(
 }
 
 /** What is wrong with what a file says about itself; why it can't be used is told by its run. */
-async function asideOf(read: Promise<FileOptions>): Promise<PropFault[]> {
+async function asideOf(read: Promise<FileOptions<OptionSchema>>): Promise<PropFault[]> {
   const { schema, problems } = await read
   return schema ? problems : []
 }
@@ -1247,7 +1348,7 @@ export async function suiteInfo(
   const { inspectSuite } = await import('./furnish.js')
   const { info, faults } = await inspectSuite(
     name,
-    options as OptionValues,
+    options as Values,
     {
       suites: textOf.suites!,
       suiteText: programIn(textOf, standardSuite),
@@ -1289,12 +1390,13 @@ export async function placeSuite(
   let of = await run(house.objects, before?.of)
   const view = filledHouse ?? filled(house, of)
   const looks = [house.look].filter((one) => one !== undefined)
-  const { look } = await lookFrom({ looks, roll: BY_ITSELF }, textOf)
+  const { look, raw } = await lookFrom({ looks, roll: BY_ITSELF }, textOf)
   const { furnishSuite } = await import('./furnish.js')
   const placed = await furnishSuite(house, view, name, request, {
     suites: textOf.suites!,
     suiteText: programIn(textOf, standardSuite),
     look,
+    rawLook: raw,
     limits: () => ({ timeout: end - performance.now(), signal }),
     run: async (more) => (of = await run(more, of)),
   })
@@ -1315,7 +1417,7 @@ export interface SuiteCheck {
 export interface SuiteCheckOptions extends Omit<PropsOptions, 'before'> {
   house?: WrittenHouse
   place?: Places
-  options?: OptionValues
+  options?: Values
   seed?: number | string
   prefix?: string
   files?: Files

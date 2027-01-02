@@ -1,11 +1,10 @@
 /** Runs the file of a room: options, and a function that gives back things with a place in words. */
 import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
-import type { OptionValues } from 'madmanscript/options'
 import { checkPlace, type Place, type Places, PlaceError } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { readLook } from '../house/look.js'
 import { boundedFlat, FlatLimitError, isRecord } from '../house/shapes.js'
-import type { HouseObject, Look, P2, P3, Rect, Side, Surface } from '../house/schema.js'
+import type { HouseObject, Look, OptionValue, P2, P3, Rect, Side, Surface } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Access } from '../house/ways.js'
 import type { Options } from '../sandbox/options.js'
@@ -84,7 +83,7 @@ export interface RoomWhere {
 export interface ThingFields {
   /** The name of a file, or a kind such as "sofa". */
   from?: string
-  options?: OptionValues
+  options?: Record<string, OptionValue>
   /** Without one it follows from that of the room and the name here. */
   seed?: number | string
   /** Something from the catalog instead: "tv", "kitchen". */
@@ -110,7 +109,7 @@ export interface SuiteFields {
   /** Where to put the suite: one place, or a list of places tried in order. */
   place?: Places
   /** Options for the suite file. */
-  options?: OptionValues
+  options?: Record<string, OptionValue>
   /** Seed for the suite and its pieces; without one it follows from that of the room. */
   seed?: number | string
   /** Prefix added before the names of its things: 'reading' -> 'reading-chair'. */
@@ -137,7 +136,12 @@ export interface RoomRun {
 }
 export interface RoomProgram extends About {
   options: Options
-  run(where: RoomWhere, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<RoomRun>
+  run(
+    where: RoomWhere,
+    roll: (name: string) => number,
+    set: Record<string, OptionValue>,
+    limits: RunOptions,
+  ): Promise<RoomRun>
 }
 
 const broken = (...faults: PropFault[]): RoomRun => ({ arrangements: [], faults })
@@ -154,7 +158,7 @@ async function runOnce(
   generator: Generator,
   where: RoomWhere,
   roll: (name: string) => number,
-  set: OptionValues,
+  set: Record<string, OptionValue>,
   limits: RunOptions,
 ): Promise<RoomRun> {
   /** By their calls: two arrangements may have a thing of the same name, each its own. */

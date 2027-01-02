@@ -55,6 +55,24 @@ test('A link keeps the seed, comparison and custom colors, and can only set decl
   expect(destination('#piece/constructor').item).toBeUndefined()
 })
 
+test('Piece options in the gallery accept any piece name, list or weights and are not color pickers', async () => {
+  const item = find('piece/shelf')
+  const show = await exhibit(item)
+  const things = fieldsOf(show, {}).find((one) => one.name === 'things')!
+  expect(things).toMatchObject({ kind: 'choice', means: 'piece', color: false, options: ['default', 'vase', 'books'] })
+  for (const value of ['lantern', ['vase', 'books'], { vase: 3, books: 1 }]) {
+    const settings = { seed: 2, compare: false, values: { full: 0, things: value } }
+    const { query } = destination(address(item, settings))
+    expect(settingsOf(show, query)).toEqual(settings)
+  }
+  const { snippet } = await import('../demo/gallery-model')
+  expect(snippet(show, { seed: 2, compare: false, values: { things: { vase: 3, books: 1 } } })).toEqual({
+    from: 'shelf',
+    seed: 2,
+    options: { things: { vase: 3, books: 1 } },
+  })
+})
+
 test('Every declaration has a control, including colors alongside choices and room and plot dimensions', async () => {
   for (const item of items) {
     const show = await exhibit(item)

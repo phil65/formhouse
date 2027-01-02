@@ -32,7 +32,7 @@ const LIKE = '{"values": {"wood": "#8a5f38"}, "kinds": {"armchair": "toadstool.p
 const MOST = 60
 /** In a copy the looks of the house, the room and the thing are one. */
 export const MOST_LAID = 3 * MOST
-const MOST_CHOICES = 24
+export const MOST_CHOICES = 24
 const LONGEST = 200
 
 const isText = (value: unknown): value is string =>

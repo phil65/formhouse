@@ -1,10 +1,10 @@
-import { heard, optionFaults, type OptionValues, taken, textsOf } from 'madmanscript/options'
-import { isPieceChoice, type PieceChoice, pieceChoiceFault } from '../house/look.js'
+import { heard, optionFaults, type OptionValues, schemaOf, taken, textsOf } from 'madmanscript/options'
+import { isPieceChoice, MOST_CHOICES, MOST_OFTEN, type PieceChoice, pieceChoiceFault } from '../house/look.js'
 import type { PropFault } from '../house/props.js'
 import type { Look, OptionValue } from '../house/schema.js'
 import { MATERIAL_NAME } from '../house/shapes.js'
 import { options as timber } from '../patterns/wood.js'
-import type { Options } from '../sandbox/options.js'
+import type { Option, Options, OptionSchema, OptionsSchema, PieceOptionSchema } from '../sandbox/options.js'
 import { closest } from '../sandbox/values.js'
 import { got, joined } from '../sandbox/words.js'
 
@@ -32,6 +32,51 @@ export function withColors(options: Options, names: string[] = []): Options {
     result[key] = { ...rest, anyOf: [{ enum: choices }, { format: 'color' }] }
   }
   return result
+}
+
+/** JSON Schema for a piece/room/suite's options, opening named materials and `means: 'piece'` choices. */
+export function optionSchema(options: Options, names: string[] = []): OptionsSchema<OptionSchema> {
+  const schema = schemaOf(withColors(options, names)) as unknown as OptionsSchema<OptionSchema>
+  for (const [key, option] of Object.entries(schema.properties)) {
+    if (option.means !== 'piece' || !('enum' in option)) continue
+    const { type: _, enum: choices, ...rest } = option
+    const open: PieceOptionSchema = {
+      ...rest,
+      means: 'piece',
+      anyOf: [
+        { type: 'string', enum: [...choices] },
+        { type: 'string', pattern: '\\S' },
+        { type: 'array', items: { type: 'string', pattern: '\\S' }, minItems: 1, maxItems: MOST_CHOICES },
+        {
+          type: 'object',
+          minProperties: 1,
+          maxProperties: MOST_CHOICES,
+          additionalProperties: { type: 'number', minimum: 0, maximum: MOST_OFTEN },
+        },
+      ],
+    }
+    schema.properties[key] = open
+  }
+  return schema
+}
+
+/** Like `madmanscript/options`'s `taken`, also accepting any piece name, list or weights for `means: 'piece'` options. */
+export function takenOptions(
+  options: Readonly<Record<string, OptionSchema>>,
+  values: Record<string, OptionValue>,
+): Record<string, OptionValue> {
+  const plainOptions: Record<string, Option> = {}
+  const plainValues: OptionValues = {}
+  const pieces: Record<string, OptionValue> = {}
+  for (const [key, option] of Object.entries(options)) {
+    if (option.means === 'piece') {
+      if (Object.hasOwn(values, key) && isPieceChoice(values[key])) pieces[key] = values[key]!
+    } else {
+      plainOptions[key] = option as Option
+      if (Object.hasOwn(values, key)) plainValues[key] = values[key] as OptionValues[string]
+    }
+  }
+  return { ...taken(plainOptions, plainValues), ...pieces }
 }
 
 export function colorSettings(

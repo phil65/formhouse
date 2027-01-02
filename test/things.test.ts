@@ -4,6 +4,8 @@ import {
   bench,
   checkHouse,
   checkProp,
+  checkRoom,
+  checkSuite,
   type Files,
   fillProps,
   freezeHouse,
@@ -319,9 +321,11 @@ describe('put() with within: [width, depth, height]', () => {
     expect(forced.problems).toEqual([
       expect.objectContaining({
         severity: 'warning',
-        message: 'tall.prop.ts is 0.45 m high, here are 0.30 m',
+        fit: true,
+        message: 'item: tall.prop.ts is 0.45 m high, here are 0.30 m',
       }),
     ])
+    expect(forced.problems[0]!.option).toBeUndefined()
   })
 
   test('omits pieces that still cannot fit with exact warning sizes, and counts turn', async () => {
@@ -331,7 +335,7 @@ describe('put() with within: [width, depth, height]', () => {
       { files: { 'tall.prop.ts': TALL } },
     )
     expect(tooSmall.parts!.some((p) => p.name === 'item.block')).toBe(false)
-    expect(tooSmall.problems[0]!.message).toBe('tall.prop.ts is 0.15 m wide, here are 0.10 m')
+    expect(tooSmall.problems[0]!.message).toBe('item: tall.prop.ts is 0.15 m wide, here are 0.10 m')
 
     // Turn counts: 0.4 x 0.14 fits [0.45, 0.2, 0.3] at turn 0, fails at turn 90.
     const straight = await checkProp(
@@ -346,7 +350,7 @@ describe('put() with within: [width, depth, height]', () => {
       { files: { 'rect.prop.ts': FIXED_RECT } },
     )
     expect(turned.parts!.some((p) => p.name === 'item.bar')).toBe(false)
-    expect(turned.problems[0]!.message).toBe('rect.prop.ts is 0.40 m deep, here are 0.20 m')
+    expect(turned.problems[0]!.message).toBe('item: rect.prop.ts is 0.40 m deep, here are 0.20 m')
 
     // With axis options, turn 90 shrinks width to fit room's depth.
     const turnedFit = await checkProp(
@@ -414,5 +418,250 @@ describe('shelf, wallshelf and plinth with piece options', () => {
     const sofa = await checkProp(text, { seed: 1, options: { case: true, form: 'sofa' } })
     expect(sofa.parts!.some((p) => p.name?.startsWith('exhibit.'))).toBe(false)
     expect(sofa.problems.some((p) => p.severity === 'warning' && p.message.includes('sofa is'))).toBe(true)
+  })
+})
+
+describe('review fixes: edge cases across looks, caching, freezing, groups, rooms and schema', () => {
+  test('fit warning has no option and frozen shelf keeps things across slider edits even with fit warnings', async () => {
+    const house = withThing({
+      id: 's',
+      from: 'shelf',
+      seed: 3,
+      options: { full: 0, width: 0.9, things: { vase: 2, globe: 1 } },
+    })
+    const { house: frozen, problems } = await freezeHouse(house, {})
+    expect(problems).toEqual([])
+    const obj = frozen.objects[0]!
+    expect(obj.recipe!.values.things).toEqual({ vase: 2, globe: 1 })
+    const wider = await adjusted(obj, { width: 1.2 }, undefined)
+    expect(wider).toBeDefined()
+    expect(wider!.recipe.values.things).toEqual({ vase: 2, globe: 1 })
+    expect(wider!.parts.some((p) => p.name?.endsWith('.vase'))).toBe(true)
+  })
+
+  test('self-handled enum words work in look lists and mixed lists with real pieces', async () => {
+    const lookList = await fillProps(
+      withThing({ id: 'p', from: 'plinth', seed: 1 }, { values: { form: ['loop', 'twist'] } }),
+      {},
+    )
+    expect(lookList.problems).toEqual([])
+    expect(lookList.house.objects[0]!.parts!.some((p) => p.name === 'loop' || p.name === 'plate 0')).toBe(true)
+
+    const seen = new Set<string>()
+    for (let seed = 1; seed <= 12; seed++) {
+      const mixed = await fillProps(
+        withThing({ id: 'p', from: 'plinth', seed, options: { case: true, form: ['loop', 'globe'] } }),
+        {},
+      )
+      expect(mixed.problems).toEqual([])
+      const names = mixed.house.objects[0]!.parts!.map((p) => p.name!)
+      seen.add(names.includes('loop') ? 'loop' : names.includes('exhibit.sea') ? 'globe' : 'other')
+    }
+    expect(seen).toEqual(new Set(['loop', 'globe']))
+  })
+
+  test('within retries keep earlier dependency texts so cache invalidates when first try changes', async () => {
+    const cap = (h: number) =>
+      `export default () => ({ parts: [part('cap', { shape: 'box', size: [0.1, 0.1, ${h}], surface: 'wood' })] })`
+    const boxWithCap = `export const options = {
+      height: { type: 'number', minimum: 0.2, maximum: 0.4, multipleOf: 0.05, default: 0.35 },
+    } as const
+    export default (_: unknown, _d: unknown, set: { height: number }) => ({
+      parts: [
+        part('body', { shape: 'box', size: [0.15, 0.15, set.height], surface: 'wood' }),
+        set.height > 0.3 && put('top', { from: 'cap.prop.ts', at: [0, 0, set.height] }),
+      ],
+    })`
+    const holder = `export default () => ({
+      parts: [
+        part('base', { shape: 'box', size: [0.4, 0.4, 0.04], surface: 'wood' }),
+        put('item', { from: 'box.prop.ts', at: [0, 0, 0.04], within: [0.3, 0.3, 0.38] }),
+      ],
+    })`
+    const house = withThing({ id: 'h', from: 'holder.prop.ts' })
+    const first = await fillProps(house, {
+      'holder.prop.ts': holder,
+      'box.prop.ts': boxWithCap,
+      'cap.prop.ts': cap(0.1),
+    })
+    expect(first.problems).toEqual([])
+    // With 0.10 m cap, 0.35 + 0.10 = 0.45 > 0.38 -> shrunk to height 0.25 (no cap).
+    expect(first.house.objects[0]!.parts!.some((p) => p.name === 'item.top.cap')).toBe(false)
+
+    // Now cap shrinks to 0.02 m -> 0.35 + 0.02 = 0.37 <= 0.38! Re-filling with `before` must invalidate cache.
+    const second = await fillProps(
+      house,
+      { 'holder.prop.ts': holder, 'box.prop.ts': boxWithCap, 'cap.prop.ts': cap(0.02) },
+      { before: first },
+    )
+    expect(second.problems).toEqual([])
+    expect(second.house.objects[0]!.parts!.some((p) => p.name === 'item.top.cap')).toBe(true)
+  })
+
+  test('freezing a parent piece preserves look weights heard by a nested piece', async () => {
+    const cabinet = `export const options = {
+      width: { type: 'number', minimum: 0.9, maximum: 1.4, multipleOf: 0.1, default: 1.0 },
+    } as const
+    export default (_: unknown, _d: unknown, set: { width: number }) => ({
+      parts: [
+        part('plinth', { shape: 'box', size: [set.width, 0.32, 0.05], surface: 'wood' }),
+        put('rack', { from: 'shelf', options: { full: 0 }, at: [0, 0, 0.05] }),
+      ],
+    })`
+    const house = withThing(
+      { id: 'c', from: 'cabinet.prop.ts', seed: 2 },
+      { values: { things: { vase: 3, books: 2 } } },
+    )
+    const { house: frozen, problems } = await freezeHouse(house, { 'cabinet.prop.ts': cabinet })
+    expect(problems).toEqual([])
+    const obj = frozen.objects[0]!
+    expect(obj.recipe!.file!.look!.values!.things).toEqual({ vase: 3, books: 2 })
+    const wider = await adjusted(obj, { width: 1.2 }, undefined)
+    expect(wider).toBeDefined()
+    const names = wider!.parts.map((p) => p.name!)
+    expect(names.some((n) => n.endsWith('.vase'))).toBe(true)
+    expect(names.some((n) => n.endsWith('.cover 1'))).toBe(true)
+  })
+
+  test('rooms and suites with means: "piece" hear unrolled look lists and accept weights in options', async () => {
+    const roomFile = `export const options = {
+      decor: { type: 'string', enum: ['vase', 'books'], default: 'vase', means: 'piece' },
+    } as const
+    export default (_: unknown, _d: unknown, set: { decor: unknown }) => ({
+      things: [
+        thing('rack', { from: 'shelf', options: { full: 0, things: set.decor as never }, place: { center: true } }),
+      ],
+    })`
+    const base = withThing({ id: 'keep', from: 'vase' })
+    base.objects = []
+    base.look = { values: { decor: { vase: 3, books: 2 } } }
+    const roomRes = await checkRoom(roomFile, { house: base, room: 'room' })
+    expect(roomRes.problems).toEqual([])
+    const rack = roomRes.house.objects.find((o) => o.id === 'room.rack')!
+    const rackNames = rack.parts!.map((p) => p.name!)
+    expect(rackNames.some((n) => n.endsWith('.vase'))).toBe(true)
+    expect(rackNames.some((n) => n.endsWith('.cover 1'))).toBe(true)
+
+    const suiteFile = `export const options = {
+      decor: { type: 'string', enum: ['vase', 'books'], default: 'vase', means: 'piece' },
+    } as const
+    export default (_: unknown, _d: unknown, set: { decor: unknown }) => ({
+      minSize: [1.0, 0.5],
+      things: [
+        thing('rack', { from: 'shelf', options: { full: 0, things: set.decor as never }, place: { center: true } }),
+      ],
+    })`
+    const suiteRes = await checkSuite(suiteFile, { house: base, place: { room: 'room' } })
+    expect(suiteRes.ok).toBe(true)
+    expect(suiteRes.problems).toEqual([])
+    const suiteRack = suiteRes.house.objects.find((o) => o.id === 'rack')!
+    const suiteNames = suiteRack.parts!.map((p) => p.name!)
+    expect(suiteNames.some((n) => n.endsWith('.vase'))).toBe(true)
+    expect(suiteNames.some((n) => n.endsWith('.cover 1'))).toBe(true)
+  })
+
+  test('within counts parts starting below z = 0 in the measured height', async () => {
+    const dipped = `export default () => ({
+      parts: [part('stem', { shape: 'box', size: [0.1, 0.1, 0.4], at: [0, 0, -0.2], surface: 'wood' })],
+    })`
+    const hanging = `export default () => ({
+      parts: [part('drop', { shape: 'box', size: [0.1, 0.1, 0.3], at: [0, 0, -0.35], surface: 'wood' })],
+    })`
+    const holder = (from: string) => `export default () => ({
+      parts: [
+        part('base', { shape: 'box', size: [0.4, 0.4, 0.04], surface: 'wood' }),
+        put('item', { from: '${from}', at: [0, 0, 0.04], within: [0.3, 0.3, 0.3] }),
+      ],
+    })`
+    const res1 = await checkProp(holder('dipped.prop.ts'), { files: { 'dipped.prop.ts': dipped } })
+    expect(res1.parts!.some((p) => p.name === 'item.stem')).toBe(false)
+    expect(res1.problems[0]!.message).toBe('item: dipped.prop.ts is 0.40 m high, here are 0.30 m')
+
+    const res2 = await checkProp(holder('hanging.prop.ts'), { files: { 'hanging.prop.ts': hanging } })
+    expect(res2.parts!.some((p) => p.name === 'item.drop')).toBe(false)
+    expect(res2.problems[0]!.message).toBe('item: hanging.prop.ts is 0.35 m high, here are 0.30 m')
+  })
+
+  test('group() rotates within with the group at any oblique angle', async () => {
+    const angled = (turn: number) => `export default () => ({
+      parts: [
+        group('wing', {
+          rotate: 30,
+          parts: [
+            part('board', { shape: 'box', size: [0.5, 0.2, 0.02], surface: 'wood' }),
+            put('item', { from: 'rect.prop.ts', at: [0, 0, 0.02], turn: ${turn}, within: [0.45, 0.2, 0.3] }),
+          ],
+        }),
+      ],
+    })`
+    const ok = await checkProp(angled(0), { files: { 'rect.prop.ts': FIXED_RECT } })
+    expect(ok.problems).toEqual([])
+    expect(ok.parts!.some((p) => p.name === 'wing item.bar')).toBe(true)
+
+    const bad = await checkProp(angled(90), { files: { 'rect.prop.ts': FIXED_RECT } })
+    expect(bad.parts!.some((p) => p.name === 'wing item.bar')).toBe(false)
+    expect(bad.problems[0]!.message).toBe('wing item: rect.prop.ts is 0.40 m deep, here are 0.20 m')
+  })
+
+  test('a spot change look with kinds resolves a piece option name where the spot is made', async () => {
+    const house = withThing({
+      id: 'p',
+      from: 'plinth',
+      options: { case: true, form: 'award' },
+      changes: { exhibit: { look: { kinds: { award: 'trophy.prop.ts' } } } },
+    })
+    const { house: full, problems } = await fillProps(house, { 'trophy.prop.ts': TROPHY })
+    expect(problems).toEqual([])
+    expect(full.objects[0]!.parts!.some((p) => p.name === 'exhibit.cup')).toBe(true)
+  })
+
+  test('nested fit warnings propagate outside and oversized children still report their own errors', async () => {
+    const cabinet = `export default () => ({
+      parts: [
+        part('base', { shape: 'box', size: [1, 0.35, 0.04], surface: 'wood' }),
+        put('rack', { from: 'shelf', options: { full: 0, things: 'globe' }, at: [0, 0, 0.04] }),
+      ],
+    })`
+    const nested = await fillProps(withThing({ id: 'c', from: 'cabinet.prop.ts' }), { 'cabinet.prop.ts': cabinet })
+    expect(nested.problems.some((p) => p.severity === 'warning' && p.message.includes('rack: thing'))).toBe(true)
+
+    const brokenTall = `export default () => ({
+      parts: [
+        part('big', { shape: 'box', size: [0.5, 0.5, 0.5], surface: 'wood' }),
+        put('missing', { from: 'does-not-exist.prop.ts', at: [0, 0, 0.5] }),
+      ],
+    })`
+    const holder = `export default () => ({
+      parts: [
+        part('base', { shape: 'box', size: [0.4, 0.4, 0.04], surface: 'wood' }),
+        put('item', { from: 'broken.prop.ts', at: [0, 0, 0.04], within: [0.3, 0.3, 0.3] }),
+      ],
+    })`
+    const res = await checkProp(holder, { files: { 'broken.prop.ts': brokenTall } })
+    expect(res.parts!.some((p) => p.name === 'item.big')).toBe(false)
+    expect(res.problems.some((p) => p.severity === 'error' && p.message.includes('does-not-exist.prop.ts'))).toBe(true)
+    expect(res.problems.some((p) => p.severity === 'warning' && p.message.includes('broken.prop.ts is'))).toBe(true)
+  })
+
+  test('propOptions schema opens means: "piece" to any name, list or weights while keeping suggestions', async () => {
+    const { schema, problems } = await propOptions(HOLDER)
+    expect(problems).toEqual([])
+    const things = schema!.properties.things!
+    expect('enum' in things).toBe(false)
+    expect(things).toMatchObject({
+      means: 'piece',
+      default: 'none',
+      anyOf: [
+        { type: 'string', enum: ['none', 'vase', 'books'] },
+        { type: 'string', pattern: '\\S' },
+        { type: 'array', items: { type: 'string', pattern: '\\S' }, minItems: 1, maxItems: 24 },
+        {
+          type: 'object',
+          minProperties: 1,
+          maxProperties: 24,
+          additionalProperties: { type: 'number', minimum: 0, maximum: 1_000_000 },
+        },
+      ],
+    })
   })
 })

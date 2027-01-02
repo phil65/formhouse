@@ -48,9 +48,34 @@ type Measured =
 export type Option = Measured & { means?: (typeof MEANINGS)[number] }
 export type Options = Readonly<Record<string, Option>>
 
+/** Open JSON Schema of a `means: 'piece'` option: suggestions plus any piece/file name, list or weights. */
+export interface PieceOptionSchema {
+  means: 'piece'
+  default: string
+  title?: string
+  description?: string
+  look?: string
+  anyOf: readonly [
+    { type: 'string'; enum: readonly string[] },
+    { type: 'string'; pattern: string },
+    { type: 'array'; items: { type: 'string'; pattern: string }; minItems: number; maxItems: number },
+    {
+      type: 'object'
+      minProperties: number
+      maxProperties: number
+      additionalProperties: { type: 'number'; minimum: number; maximum: number }
+    },
+  ]
+}
+export type OptionSchema = Option | PieceOptionSchema
+
+/** Suggested choices of a `means: 'piece'` option, whether declared (`enum`) or opened for JSON Schema (`anyOf`). */
+export const pieceSuggestions = (option: OptionSchema): readonly string[] =>
+  'enum' in option ? option.enum : 'anyOf' in option && 'enum' in option.anyOf[0] ? option.anyOf[0].enum : []
+
 /** The schema keeps outer measures and what the options mean. */
-export interface OptionsSchema extends Schema {
-  properties: Record<string, Option>
+export interface OptionsSchema<T = Option> extends Omit<Schema, 'properties'> {
+  properties: Record<string, T>
 }
 
 export function optionsIn(
