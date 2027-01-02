@@ -8,6 +8,8 @@ import { heightAt } from './ground.js'
 import { groundSurfaces, kerbstone, roadSurface } from './kinds.js'
 import { isRoad, type Paved, type Paving, visitCells } from './paved.js'
 import { type Cuts, cutsOfStreets } from './paving-cuts.js'
+import { roundCorners } from './paving-corners.js'
+import { toFronts } from './paving-fronts.js'
 import { finishEdges } from './paving-edges.js'
 import type { Grown, Way } from './schema.js'
 import { drawnLine, overBridge, WAY } from './stand.js'
@@ -117,6 +119,18 @@ export function pavingOf(grown: Grown): Paving {
     )
   const rows = roads.map((way) => ({ way, stations: stationsOf(grown, way), road: roadSurface(grown, way) }))
   const square = groundSurfaces(grown.ground).square
+  function put(piece: Paved, island = false) {
+    const walk = piece.is === 'walk'
+    const rest = cuts.free(piece.outline, walk)
+    for (const outline of rest) {
+      const index = paving.pieces.length
+      const made = { ...piece, outline }
+      paving.pieces.push(made)
+      if (island) cuts.add(outline, 'laid', piece.way, made)
+      visitCells(bounds(outline), (key) => (paving.cells[key] ??= []).push(index))
+    }
+    if (!island && rest.length) cuts.add(piece.outline, walk ? 'laid' : 'road', piece.way)
+  }
   function lay(row: (typeof rows)[number], side: number) {
     const { way, stations, road } = row
     const rise = side ? (way.kerb ?? 0.12) : 0
@@ -125,14 +139,7 @@ export function pavingOf(grown: Grown): Paving {
     const far = side ? widths(stations, way, side, cuts) : undefined
     const fronts = side !== 0 && walkOn(way, side) === 'fronts'
     const add = (part: ReturnType<typeof triangle>) => {
-      if (!part) return
-      const rest = cuts.free(part.outline, !!side)
-      for (const outline of rest) {
-        const index = paving.pieces.length
-        paving.pieces.push({ way: way.id, is: side ? 'walk' : 'road', surface, outline, plane: part.plane })
-        visitCells(bounds(outline), (key) => (paving.cells[key] ??= []).push(index))
-      }
-      if (rest.length) cuts.add(part.outline, side ? 'laid' : 'road', way.id)
+      if (part) put({ way: way.id, is: side ? 'walk' : 'road', surface, ...part })
     }
     for (let i = 1; i < stations.length; i++) {
       const start = stations[i - 1]!,
@@ -157,7 +164,10 @@ export function pavingOf(grown: Grown): Paving {
     }
   }
   for (const row of rows) lay(row, 0)
+  roundCorners(grown, roads, paving, cuts, put)
   for (const row of rows) for (const side of [1, -1]) if (walkOn(row.way, side)) lay(row, side)
-  finishEdges(paving, cuts, kerbstone(grown.ground))
+  toFronts(grown, roads, cuts, put)
+  cuts.index(paving.pieces)
+  finishEdges(grown, paving, cuts, kerbstone(grown.ground), (piece) => put(piece, true))
   return paving
 }

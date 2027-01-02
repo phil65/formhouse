@@ -177,7 +177,10 @@ test('a ray stops at an open place, site, train or other road even with a house 
       },
     ],
   })
-  for (const x of [-20, -12, -5, 4, 15]) expect(at(g, x, 10)).toBeUndefined()
+  // The yard stops the ray, but the small patch behind it is enclosed on three sides by paving.
+  expect(at(g, -20, 5)).toBeUndefined()
+  expect(at(g, -20, 10)?.is).toBe('walk')
+  for (const x of [-12, -5, 4, 15]) expect(at(g, x, 10)).toBeUndefined()
   expect(at(g, -20, 0)).toBeUndefined()
   expect(at(g, 4, 4.99)?.is).toBe('walk')
   expect(at(g, 4, 5.01)).toBeUndefined()
@@ -293,4 +296,197 @@ test('ordinary houses stop fronts, and a tree and hydrant stand on the pavement'
   expect(grown!.outside!.things.find((t) => t.id === 'tap')?.height).toBeCloseTo(0.18)
   expect(grown!.trees.some((t) => t.at[0] === 78)).toBe(true)
   expect(at(grown!, 78, 3)?.is).toBe('walk')
+})
+
+test('the carriageway continues through a green, without paving over it on either side', () => {
+  const g = place({
+    layout: { ways: [], houses: 0, open: [{ id: 'grass', is: 'green', outline: rect(-3, -8, 3, 8) }] },
+  })
+  expect(at(g, 0, 0)?.is).toBe('road')
+  expect(at(g, 0, 3)).toBeUndefined()
+  expect(at(g, 0, -3)).toBeUndefined()
+  expect(at(g, 4, 3)?.is).toBe('walk')
+})
+
+test('a recessed front between stations gets its own strip without going through a wall', () => {
+  const g = place({ ways: [{ ...road, walk: 'fronts' }], regions: [house(0.6, 1.3, 12), house(1.3, 1.9, 7)] })
+  expect(at(g, 1, 11.99)?.is).toBe('walk')
+  expect(at(g, 1.5, 6.99)?.is).toBe('walk')
+  expect(at(g, 1.5, 12.5)).toBeUndefined()
+  expect(at(g, 2, 11)).toBeUndefined()
+})
+
+const east: Way = {
+  ...road,
+  is: 'street',
+  surface: 'gravel',
+  line: [
+    [0, 0],
+    [20, 0],
+  ],
+  walk: [3, 0],
+}
+const north: Way = {
+  ...east,
+  id: 'north',
+  line: [
+    [0, 0],
+    [0, 20],
+  ],
+  walk: 0,
+  surface: 'asphalt',
+}
+test('the tangent arc belongs to the first arm, and needs a pavement on the inside', () => {
+  const g = place({ ways: [north, east] })
+  expect(at(g, 3, 3)).toMatchObject({ is: 'road', surface: 'gravel', way: 'mill' })
+  expect(at(g, 3.3, 3.3)?.is).toBe('walk')
+  expect(at(g, 6, 2.01)?.is).toBe('walk')
+  expect(g.paving!.kerbs.some((k) => k.a[0] > 2 && k.a[1] > 2 && k.b[0] > 2 && k.b[1] > 2)).toBe(true)
+  const small = place({ ways: [east, { ...north, is: 'alley' }] })
+  expect(at(small, 2.3, 2.3)?.is).toBe('road')
+  expect(at(small, 2.6, 2.6)?.is).toBe('walk')
+  const plain = place({ ways: [{ ...east, walk: [0, 3] }, north] })
+  expect(at(plain, 2.1, 2.1)).toBeUndefined()
+  const steep = place({ ways: [{ ...east, levels: [0, 2] }, north] })
+  expect(standAt(steep, [3, 3])).toBeCloseTo(0.3 + WAY, 6)
+})
+
+test('a short arm or a house reduces the radius, and an almost straight street has no arc', () => {
+  for (const g of [
+    place({
+      ways: [
+        east,
+        {
+          ...north,
+          line: [
+            [0, 0],
+            [0, 4],
+          ],
+        },
+      ],
+    }),
+    place({ ways: [east, north], regions: [house(2.9, 3.1, 2.9)] }),
+  ]) {
+    expect(at(g, 2.1, 2.1)?.is).toBe('road')
+    expect(at(g, 3.3, 2.7)?.is).toBe('walk')
+  }
+  const g = place({
+    ways: [
+      east,
+      {
+        ...north,
+        line: [
+          [0, 0],
+          [-20, 2],
+        ],
+      },
+    ],
+  })
+  expect(at(g, 0.3, 2.005)?.is).toBe('walk')
+})
+
+test('an island takes the plane and material of the longest adjoining walk', () => {
+  const top: Way = {
+    ...road,
+    id: 'top',
+    line: [
+      [-20, 12],
+      [20, 12],
+    ],
+    walk: [0, 1],
+    kerb: 0,
+    surface: 'gravel',
+    levels: [0, 4],
+  }
+  const bottom: Way = {
+    ...road,
+    line: [
+      [-20, 0],
+      [20, 0],
+    ],
+    walk: 2,
+  }
+  const box = (width: number, park = false) =>
+    place({
+      ways: [top, bottom],
+      layout: {
+        ways: [],
+        houses: 0,
+        open: [
+          { id: 'west', is: 'square', outline: rect(-20, 4, 0, 9) },
+          { id: 'east', is: 'square', outline: rect(width, 4, 20, 9) },
+          ...(park ? [{ id: 'park', is: 'green' as const, outline: rect(0, 4, width, 9) }] : []),
+        ],
+      },
+    })
+  expect(at(box(11), 5, 7)).toMatchObject({ is: 'walk', surface: 'paving', way: 'mill' })
+  expect(at(box(12), 5, 7)).toBeUndefined()
+  expect(at(box(11, true), 5, 7)).toBeUndefined()
+  // A square cuts 3 m from the lower walk. The upper one now has the longer common edge.
+  const taper = place({
+    ways: [top, bottom],
+    layout: {
+      ways: [],
+      houses: 0,
+      open: [
+        { id: 'west', is: 'square', outline: rect(-20, 4, 0, 9) },
+        {
+          id: 'east',
+          is: 'square',
+          outline: [
+            [7, 4],
+            [20, 4],
+            [20, 9],
+            [10, 9],
+          ],
+        },
+      ],
+    },
+  })
+  expect(at(taper, 5, 7)).toMatchObject({ is: 'walk', surface: 'gravel', way: 'top' })
+  expect(standAt(taper, [5, 7])).toBeCloseTo(2.5 + WAY)
+  const g = place({
+    ways: [
+      top,
+      {
+        ...bottom,
+        line: [
+          [-4, 0],
+          [4, 0],
+        ],
+      },
+    ],
+    regions: [house(-10, -4, 4), house(4, 10, 4)],
+  })
+  expect(at(g, 0, 7)?.is).toBe('walk')
+})
+
+test('a corner touching the middle of a walk closes a separate island on either side', () => {
+  const g = place({
+    layout: {
+      ways: [],
+      houses: 0,
+      open: [
+        { id: 'west', is: 'square', outline: rect(-20, 4, -8, 10) },
+        { id: 'east', is: 'square', outline: rect(8, 4, 20, 10) },
+        { id: 'north', is: 'square', outline: rect(-20, 10, 20, 12) },
+        {
+          id: 'tip',
+          is: 'square',
+          outline: [
+            [0.35, 4],
+            [2, 10],
+            [-2, 10],
+          ],
+        },
+      ],
+    },
+  })
+  for (const x of [-4, 4]) expect(at(g, x, 7)?.is).toBe('walk')
+  expect(at(g, 0, 7)).toBeUndefined()
+})
+
+test('a court with most of its rim at houses stays open', () => {
+  const g = place({ regions: [house(-8, -3, 4), house(3, 8, 4), house(-3, 3, 9)] })
+  expect(at(g, 0, 7)).toBeUndefined()
 })

@@ -26,7 +26,7 @@ export interface Paving {
   pieces: Paved[]
   kerbs: Kerb[]
   /** Exposed edges and steps between two roads or two pavements. */
-  edges: { a: P2; b: P2; left: P2; right?: P2 }[]
+  edges: { a: P2; b: P2; left: P2; right?: P2; square?: true }[]
   cells: Record<number, number[]>
 }
 

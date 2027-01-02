@@ -6,7 +6,7 @@ import type { P2, Rect } from '../house/schema.js'
 import { corners, onPlan } from './box.js'
 import { reach, towards } from './dice.js'
 import { heightAt } from './ground.js'
-import { visitCells } from './paved.js'
+import { type Paved, visitCells } from './paved.js'
 import { apart, groundOf } from './regions.js'
 import type { Grown, Region } from './schema.js'
 import { QUAY } from './water/body.js'
@@ -15,20 +15,33 @@ interface Cut {
   box: Rect
   planes: Half[]
   outline: P2[]
-  kind: 'house' | 'both' | 'walk' | 'road' | 'laid'
+  piece?: Paved
+  kind: 'house' | 'square' | 'both' | 'walk' | 'road' | 'laid'
   way?: string
 }
 
 export class Cuts {
+  readonly blocks: { a: P2; b: P2; square?: string }[] = []
   readonly #cells = new Map<number, Cut[]>()
 
-  add(outline: P2[], kind: Cut['kind'], way?: string) {
-    const cut = { outline, box: bounds(outline), planes: edges(outline), kind, way }
+  add(outline: P2[], kind: Cut['kind'], way?: string, piece?: Paved) {
+    const cut = { outline, box: bounds(outline), planes: edges(outline), kind, way, piece }
+
     visitCells(cut.box, (key) => {
       const there = this.#cells.get(key)
       if (there) there.push(cut)
       else this.#cells.set(key, [cut])
     })
+  }
+
+  /** Once the strips are cut the neighbours are the surviving pieces, down to the last edge. */
+  index(pieces: Paved[]) {
+    for (const [key, list] of this.#cells)
+      this.#cells.set(
+        key,
+        list.filter((c) => c.kind !== 'road' && c.kind !== 'laid'),
+      )
+    for (const piece of pieces) this.add(piece.outline, 'laid', piece.way, piece)
   }
 
   near(box: Rect) {
@@ -101,11 +114,18 @@ function band(a: P2, b: P2, r: number): P2[] {
 
 export function cutsOfStreets(grown: Grown) {
   const cuts = new Cuts()
-  for (const region of occupied(grown)) for (const piece of region.pieces) cuts.add(piece, 'house')
-  const polygon = (outline: P2[], kind: Cut['kind']) => {
-    for (const part of convexPieces(counterClockwise(outline))) cuts.add(part, kind)
+  for (const region of occupied(grown)) {
+    for (const piece of region.pieces) cuts.add(piece, 'house')
+    for (const [a, b] of region.edges) cuts.blocks.push({ a, b })
   }
-  for (const place of grown.layout?.open ?? []) polygon(place.outline, 'both')
+  const polygon = (outline: P2[], kind: Cut['kind'], square?: string) => {
+    const ring = counterClockwise(outline)
+    for (const part of convexPieces(ring)) cuts.add(part, kind)
+    if (kind === 'square')
+      for (const [i, a] of ring.entries()) cuts.blocks.push({ a, b: ring[(i + 1) % ring.length]!, square })
+  }
+  for (const place of grown.layout?.open ?? [])
+    polygon(place.outline, place.is === 'green' ? 'walk' : 'square', place.id)
   for (const box of [...(grown.layout?.sites ?? []), ...(grown.water?.bridges ?? []), ...(grown.water?.jetties ?? [])])
     cuts.add(corners(box), 'both')
   for (const water of grown.water?.waters ?? []) {
