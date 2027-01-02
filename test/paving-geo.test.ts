@@ -115,6 +115,28 @@ test('a narrow lane is one surface, a street keeps its kerbs, and without a pave
   expect(remote.ways[1]?.walk).toEqual([2, 0])
 })
 
+test('a pavement reaches shops that stand farther back, on their side only', () => {
+  const bare = scene([street], 12, 12)
+  expect(guessStreets(bare).ways[0]?.walk).toBe(2)
+  const [north, south] = bare.buildings
+  const at = (x: number) => ({ at: [x, 13] as [number, number], kind: 'bakery' })
+  const shops = { ...bare, buildings: [{ ...north!, tenants: [at(-10), at(10)] }, south!] }
+  expect(guessStreets(shops).ways[0]?.walk).toEqual(['fronts', 2])
+  expect(guessStreets({ ...bare, buildings: [north!, { ...south!, shop: 'supermarket' }] }).ways[0]?.walk).toEqual([
+    2,
+    'fronts',
+  ])
+  const long = {
+    ...street,
+    line: [
+      [-200, 0],
+      [200, 0],
+    ] as [number, number][],
+  }
+  expect(guessStreets({ ...shops, ways: [long] }).ways[0]?.walk).toBe(2)
+  expect(guessStreets({ ...shops, ways: [{ ...street, walk: 0 }] }).ways[0]?.walk).toBe(0)
+})
+
 test('an open roof beside the road is no wall', () => {
   const beside = scene([street])
   const open = { ...beside, buildings: beside.buildings.map((b) => ({ ...b, use: 'fuel' })) }
@@ -149,6 +171,12 @@ test('joining from the far end and turning at the edge both respect left and rig
   expect(layout([road(0, 70, [2, 0])])[0]?.walk).toEqual([0, 2])
   expect(layout([first, road(0, 70, [1, 3])])).toHaveLength(2)
   expect(layout([road(-70, 0, 1, 'gravel'), road(0, 70, 1, 'sett')])).toHaveLength(2)
+})
+
+test('a short stretch without a pavement does not take it from the long one, nor a long one without give way', () => {
+  expect(layout([road(-70, 50, true), road(50, 70, [0, true])])[0]?.walk).toBe(2)
+  expect(layout([road(-70, 50, [0, true]), road(50, 70, true)])[0]?.walk).toEqual([0, 2])
+  expect(layout([road(70, 50, [true, 0]), road(-70, 50, true)])[0]?.walk).toBe(2)
 })
 
 test('past the limit the longer stretch decides, even when it runs backwards', () => {

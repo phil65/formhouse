@@ -31,7 +31,7 @@ import {
   simplifyPolyline,
   slugId,
 } from './project.js'
-import { joinStreets, streetFrom } from './streets.js'
+import { joinStreets, shopsOf, streetFrom } from './streets.js'
 import { guessRoofs } from './roofs.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
@@ -618,6 +618,7 @@ function prepareWays(
   garden: boolean,
   elevationAt: ((east: number, north: number) => number) | undefined,
   footprints: readonly (readonly P2[])[],
+  shops: readonly P2[],
   warnings: string[],
 ) {
   const half = size / 2
@@ -749,7 +750,7 @@ function prepareWays(
       if (totalPoints + cleaned.line.length > MAX_WAY_POINTS - 10 || totalLength + len > MAX_WAY_LENGTH) continue
 
       const kind = raw.is ?? 'lane'
-      const street = streetFrom({ ...raw, line: run.line }, footprints)
+      const street = streetFrom({ ...raw, line: run.line }, footprints, shops)
       const wide = roundCm(clamp(street.wide ?? (kind === 'street' ? 6 : kind === 'footpath' ? 2 : 4), 1.2, 18))
       const { name, id } = makeUniqueWayName(raw.name, usedIds, garden, candidates.length)
       const way: Streets['ways'][number] = {
@@ -1940,7 +1941,18 @@ export function buildGeoScenery(source: GeoScene, options: ImportOptions = {}): 
     ways,
     flattened: waysFlattened,
     stillConnected,
-  } = prepareWays(shiftedWays, places, fallbackLine, size, usedIds, garden, shiftedElevationAt, walled, warnings)
+  } = prepareWays(
+    shiftedWays,
+    places,
+    fallbackLine,
+    size,
+    usedIds,
+    garden,
+    shiftedElevationAt,
+    walled,
+    shopsOf(rawActiveBuildings),
+    warnings,
+  )
   // Once the streets have lost their grades, only measured house grounds need a common datum.
   const houseOffset = waysFlattened
     ? commonOffset(active.map((index) => (touches[index] ? scene.buildings[index]!.ground : undefined)))

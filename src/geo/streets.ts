@@ -3,7 +3,8 @@ import type { P2, Surface } from '../house/schema.js'
 import { reach } from '../scenery/dice.js'
 import type { Pavement, Way } from '../scenery/schema.js'
 import { isCanopy } from './canopy.js'
-import type { GeoScene, GeoWay, GeoWalk } from './types.js'
+import { interiorSample } from './geom.js'
+import type { GeoBuilding, GeoScene, GeoWay, GeoWalk } from './types.js'
 
 const materials: Record<string, Surface> = {
   asphalt: 'asphalt',
@@ -64,7 +65,7 @@ export function streetTags(
 
 const sides = ({ walk }: GeoWay) => (Array.isArray(walk) ? walk : ([walk, walk] as const))
 
-/** A width or an explicit absence wins over an unmeasured pavement. */
+/** A width wins over a pavement nobody measured. Where one stretch has a pavement and the other none, the longer one decides for both. */
 export function joinStreets(a: GeoWay, b: GeoWay, loose: boolean, preferB: boolean): boolean {
   const [first, second] = preferB ? [b, a] : [a, b]
   const x = sides(first),
@@ -74,7 +75,7 @@ export function joinStreets(a: GeoWay, b: GeoWay, loose: boolean, preferB: boole
     if (a.kerb !== undefined && b.kerb !== undefined && a.kerb !== b.kerb) return false
     if (x.some((s, i) => s != null && s !== true && y[i] != null && y[i] !== true && s !== y[i])) return false
   }
-  const side = (i: number) => (x[i] === true ? (y[i] ?? true) : (x[i] ?? y[i]))
+  const side = (i: number) => (x[i] === true ? y[i] || true : (x[i] ?? y[i]))
   const walk = pair(side(0), side(1))
   if (walk !== undefined) a.walk = walk
   const surface = first.surface ?? second.surface
@@ -142,7 +143,39 @@ function fronts(way: GeoWay, footprints: readonly (readonly P2[])[]) {
   return { distances, near, span: median(spans) }
 }
 
-export function streetFrom(raw: GeoWay, footprints: readonly (readonly P2[])[]): GeoWay & Pick<Way, 'walk'> {
+/** Where the shops are that people walk to: those in a house, and houses that are one. */
+export function shopsOf(buildings: readonly GeoBuilding[]): P2[] {
+  return buildings.flatMap(({ tenants = [], shop, footprint }) => [
+    ...tenants.map(({ at }) => at),
+    ...(shop && footprint.length > 2 ? [interiorSample(footprint)] : []),
+  ])
+}
+
+/** At least one for each 50 m of that side, in the first 20 m from the middle of the road. */
+function shopping({ line }: GeoWay, shops: readonly P2[]): [boolean, boolean] {
+  const found: [Set<P2>, Set<P2>] = [new Set(), new Set()]
+  let all = 0
+  for (let i = 1; i < line.length; i++) {
+    const [x, y] = line[i - 1]!,
+      [u, v] = line[i]!
+    const length = reach(u - x, v - y)
+    if (!length) continue
+    all += length
+    for (const shop of shops) {
+      const along = ((shop[0] - x) * (u - x) + (shop[1] - y) * (v - y)) / length
+      const off = ((shop[1] - y) * (u - x) - (shop[0] - x) * (v - y)) / length
+      if (along >= 0 && along <= length && Math.abs(off) <= 20) found[off > 0 ? 0 : 1].add(shop)
+    }
+  }
+  const enough = ({ size }: Set<P2>) => size > 0 && size * 50 >= all
+  return [enough(found[0]), enough(found[1])]
+}
+
+export function streetFrom(
+  raw: GeoWay,
+  footprints: readonly (readonly P2[])[],
+  shops: readonly P2[] = [],
+): GeoWay & Pick<Way, 'walk'> {
   const { walk, ...way } = raw
   const kind = way.is ?? 'lane'
   if (kind === 'footpath' || kind === 'stairs') return way
@@ -157,6 +190,7 @@ export function streetFrom(raw: GeoWay, footprints: readonly (readonly P2[])[]):
     const hits = distances[i]!
     return hits.length > 0 && hits.filter((d) => d <= wide / 2 + metres).length * 2 >= hits.length
   }
+  const visited = shopping(raw, shops)
   let raised = false
   const side = (i: number): Pavement => {
     if (flush) return 'fronts'
@@ -167,7 +201,8 @@ export function streetFrom(raw: GeoWay, footprints: readonly (readonly P2[])[]):
     if (said != null && said !== true) return said
     if (kind === 'alley') return 0
     raised = true
-    if (within(i, 8)) return 'fronts'
+    // A pavement looks 16 m from the middle of the road for its houses.
+    if (within(i, visited[i] ? 16 - wide / 2 : 8)) return 'fronts'
     return said === true || (kind === 'street' && near) ? 2 : 0
   }
   const result: GeoWay & Pick<Way, 'walk'> = { ...way, wide }
@@ -189,5 +224,6 @@ export function streetFrom(raw: GeoWay, footprints: readonly (readonly P2[])[]):
 /** Use the whole line of each street. Building footprints and the source scene stay as they are. */
 export function guessStreets(scene: GeoScene): GeoScene {
   const houses = scene.buildings.filter((b) => !isCanopy(b)).map((b) => b.footprint)
-  return { ...scene, ways: scene.ways.map((w) => streetFrom(w, houses)) }
+  const shops = shopsOf(scene.buildings)
+  return { ...scene, ways: scene.ways.map((w) => streetFrom(w, houses, shops)) }
 }
