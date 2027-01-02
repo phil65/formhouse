@@ -31,7 +31,7 @@ import {
   simplifyPolyline,
   slugId,
 } from './project.js'
-import { joinStreets, shopsOf, streetFrom } from './streets.js'
+import { frontsOf, joinStreets, shopsOf, streetFrom } from './streets.js'
 import { guessRoofs } from './roofs.js'
 import { guessStoreys } from './storeys.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
@@ -622,6 +622,7 @@ function prepareWays(
   shops: readonly P2[],
   warnings: string[],
 ) {
+  const fronts = frontsOf(footprints)
   const half = size / 2
   const { open } = places
   // Extend slightly past size/2 (still within [-250, 250]) so through-ways cleanly cross the boundary.
@@ -751,7 +752,7 @@ function prepareWays(
       if (totalPoints + cleaned.line.length > MAX_WAY_POINTS - 10 || totalLength + len > MAX_WAY_LENGTH) continue
 
       const kind = raw.is ?? 'lane'
-      const street = streetFrom({ ...raw, line: run.line }, footprints, shops)
+      const street = streetFrom({ ...raw, line: run.line }, fronts, shops)
       const wide = roundCm(clamp(street.wide ?? (kind === 'street' ? 6 : kind === 'footpath' ? 2 : 4), 1.2, 18))
       const { name, id } = makeUniqueWayName(raw.name, usedIds, garden, candidates.length)
       const way: Streets['ways'][number] = {

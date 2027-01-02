@@ -292,7 +292,14 @@ export function pathsOf({ ways, used, square, streets, water, free }: Layout): s
   const built = new Set(used.map((plot) => plot.way))
   for (const bridge of water?.bridges ?? []) built.add(bridge.way)
   return ways
-    .filter((way) => way.is !== 'street' && !built.has(way.id) && way.line.every((p) => square.off(p) > 24))
+    .filter(
+      (way) =>
+        way.is !== 'street' &&
+        way.walk === undefined &&
+        way.kerb === undefined &&
+        !built.has(way.id) &&
+        way.line.every((p) => square.off(p) > 24),
+    )
     .map((way) => way.id)
 }
 

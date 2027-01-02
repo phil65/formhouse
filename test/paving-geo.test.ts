@@ -221,3 +221,62 @@ test('a way turned to the shore has its pavement on the same bank', () => {
   expect(cut.way.line[0]).toEqual([20, 0])
   expect(way.walk).toEqual([2, 0])
 })
+
+test('only an actual pavement calls for a raised kerb, and a measured side survives a narrow lane', () => {
+  const lane = { ...street, is: 'lane' as const }
+  expect(guessStreets(scene([{ ...lane, walk: [0, undefined] }], 4, 25)).ways[0]).toMatchObject({
+    walk: ['fronts', 0],
+    kerb: 0,
+  })
+  expect(guessStreets(scene([{ ...lane, walk: [1.25, 0] }], 4, 4)).ways[0]?.walk).toEqual([1.25, 'fronts'])
+  expect(guessStreets(scene([{ ...lane, walk: 1.75 }], 4, 4)).ways[0]?.walk).toBe(1.75)
+})
+
+test('the import measures a distant footprint once, including on a way of many segments', () => {
+  let visits = 0
+  const far = new Proxy(rect(90, 80, 100, 100), {
+    get(target, key, receiver) {
+      if (key === Symbol.iterator) visits++
+      return Reflect.get(target, key, receiver)
+    },
+  })
+  const input = scene([
+    {
+      ...street,
+      line: [
+        [-20, 0],
+        [0, 0],
+        [20, 0],
+      ],
+    },
+  ])
+  input.buildings.push({ id: 'far', footprint: far })
+  expect(guessStreets(input).ways[0]?.walk).toBe('fronts')
+  expect(visits).toBeLessThanOrEqual(1)
+})
+
+test('a through way just touching the shore margin keeps its direction and its inland end', () => {
+  const way: Way = {
+    name: street.name,
+    line: street.line,
+    is: 'lane',
+    wide: 4,
+    id: 'mill',
+    through: true,
+    until: 'market',
+    walk: [1, 3],
+    levels: [0, 2],
+  }
+  const sea: Body = {
+    water: { id: 'sea', kind: 'sea', outline: [] },
+    bank: 1,
+    clear: 1,
+    cut: () => 0,
+    into: ([x]) => -x - 28.5,
+  }
+  const { way: kept, jetties } = toShore(way, sea, [0, 0], true)
+  expect(jetties).toEqual([])
+  expect(kept).toMatchObject({ through: true, until: 'market', walk: [1, 3] })
+  expect(kept.line.at(-1)).toEqual([20, 0])
+  expect(kept.levels?.length).toBe(kept.line.length)
+})

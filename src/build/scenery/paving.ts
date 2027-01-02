@@ -29,14 +29,23 @@ function join(builder: Builder, material: THREE.Material, a: P2, b: P2, left: P2
   builder.strip(a, b, height(right), height(left), material, [side * (b[1] - a[1]), side * (a[0] - b[0])])
 }
 
+/** Index of the first grid line strictly beyond a coordinate. */
+export function after(grid: number[], value: number) {
+  let low = 0,
+    high = grid.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (grid[middle]! <= value) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
 function masonry(builder: Builder, paving: Paving, ground: Ground, mesh: THREE.Mesh, stone: THREE.Material) {
   const grid = cutsOf(ground)
   const position = mesh.geometry.getAttribute('position')
   const last = grid.length - 1
-  const cell = (value: number) => {
-    const at = grid.findIndex((v) => v > value)
-    return at < 0 ? last - 1 : Math.max(0, at - 1)
-  }
+  const cell = (value: number) => Math.max(0, Math.min(last - 1, after(grid, value) - 1))
   for (const { a, b, left, right, square } of paving.edges) {
     if (right) {
       join(builder, stone, a, b, left, right)
@@ -44,8 +53,8 @@ function masonry(builder: Builder, paving: Paving, ground: Ground, mesh: THREE.M
     }
     const cuts = [0, 1]
     for (const k of [0, 1] as const)
-      for (const v of grid) {
-        const t = (v - a[k]) / (b[k] - a[k])
+      for (let i = after(grid, Math.min(a[k], b[k])); i < grid.length && grid[i]! < Math.max(a[k], b[k]); i++) {
+        const t = (grid[i]! - a[k]) / (b[k] - a[k])
         if (t > 0 && t < 1) cuts.push(t)
       }
     cuts.sort((x, y) => x - y)
@@ -106,7 +115,7 @@ export function streetMeshes(paving: Paving, ground: Ground, mesh: THREE.Mesh, l
     const cap = [a, b, inside(b), inside(a)]
     const cut = edges(cap)
     for (const piece of nearby(paving, bounds(cap))) {
-      if (piece.is !== 'walk' || outside(piece.outline, cut)) continue
+      if (piece.is !== 'walk' || piece.flush || outside(piece.outline, cut)) continue
       const top = clipAll(piece.outline, cut)
       if (top.length) builder.level(top, (p) => levelOf(piece, p) + 0.003, stone)
     }
