@@ -53,6 +53,7 @@ function solids(body: string) {
   const shapes = paths
     .flatMap((path) => path.toShapes())
     .map((shape) => [shape, ...shape.holes].map((ring) => ring.getPoints(24).map(({ x, y }): P2 => [x, -y])))
+  if (!shapes.length) throw new Error('Expected a filled shape')
   const [left, bottom, right, top] = pointsBounds(shapes.flat(2))
   const scale = 1000 / Math.max(right - left, top - bottom)
   function corners(ring: P2[]) {
@@ -74,7 +75,8 @@ await Bun.write(
 import type { P2 } from '../../house/schema.js'
 
 // Each solid starts with its outline, followed by its holes. The longest side spans 1,000 units.
-export const shopIcons = new Map<string, P2[][][]>([
+export type Solid = [outline: P2[], ...holes: P2[][]]
+export const shopIcons = new Map<string, Solid[]>([
 ${lines.join('\n')}
 ]) // prettier-ignore
 `,
