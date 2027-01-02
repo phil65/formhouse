@@ -40,6 +40,7 @@ export async function standardFiles(folder: string): Promise<Record<string, stri
     if (!isRoom && !isSuite)
       for (const [key, option] of Object.entries(schema.properties))
         if ('axis' in option && option.axis === key) delete option.axis
+        else if (key === 'era' && option.means === 'era') delete option.means
     addTaste(taste, schema.properties, meta?.about)
     files[`${name}.ts`] = `${head}import type { Options } from '../sandbox/options.js'
 

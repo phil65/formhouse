@@ -10,23 +10,50 @@ export function axisFault(axis: unknown, numeric: boolean, other?: string): stri
   if (other !== undefined) return `"${other}" already has axis "${axis}". Give each measure only once`
 }
 
+export const MEANINGS = ['color', 'material', 'era'] as const
+
+export function meansFault(means: unknown, kind: string, other?: string): string | undefined {
+  if (means === undefined) return
+  if (!MEANINGS.some((one) => means === one)) return `means must be "color", "material" or "era", got ${got(means)}`
+  if (means === 'color' && kind !== 'color') return 'only a color can have means "color"'
+  if (means !== 'color' && kind !== 'choice') return `only a list of texts can have means "${means}"`
+  if (other !== undefined) return `"${other}" already means "${means}". Give each meaning only once`
+}
+
+export function usualEra(name: string, choices: unknown): boolean {
+  return (
+    name === 'era' &&
+    Array.isArray(choices) &&
+    choices.length === 3 &&
+    ['modern', 'classic', 'rustic'].every((one) => choices.includes(one))
+  )
+}
+
 type Numeric = Extract<BaseOption, { type: 'number' | 'integer' }>
-export type Option =
+type Measured =
   | Exclude<BaseOption, Numeric>
   | (Numeric & {
       /** The outer measure in metres. In piece files the same name implies it. */
       axis?: (typeof AXES)[number]
     })
+export type Option = Measured & { means?: (typeof MEANINGS)[number] }
 export type Options = Readonly<Record<string, Option>>
 
-/** The schema keeps the outer measures of numeric options. */
+/** The schema keeps outer measures and what the options mean. */
 export interface OptionsSchema extends Schema {
   properties: Record<string, Option>
 }
 
 export function optionsIn(value: unknown): { options: Options; wrong: { message: string; name?: string }[] } {
   const axes = new Map<unknown, string>()
+  const meanings = new Map<unknown, string>()
   return readOptions(value, {
+    means: (means, { name, option }) => {
+      const kind = option.type !== 'string' ? option.type : 'enum' in option ? 'choice' : 'color'
+      const problem = meansFault(means, kind, meanings.get(means))
+      if (!problem) meanings.set(means, name)
+      return problem
+    },
     axis: (axis, { name, option }) => {
       const problem = axisFault(axis, option.type === 'number' || option.type === 'integer', axes.get(axis))
       if (!problem) axes.set(axis, name)

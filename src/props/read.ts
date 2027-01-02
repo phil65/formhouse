@@ -2,7 +2,7 @@ import { type GeneratorOptions, NO_FUNCTION, type RunOptions } from 'madmanscrip
 import type { PropFault } from '../house/props.js'
 import { type Meta, metaIn } from '../meta.js'
 import { codeError, firstOf, readProgram } from '../sandbox/load.js'
-import { markAxes } from './controls.js'
+import { markPieceOptions } from './controls.js'
 
 /** Milliseconds for one run. */
 export const ONE = 3000
@@ -41,7 +41,7 @@ export async function readProp(
 ) {
   try {
     const { generator, found, readOptions } = await readProgram(text, { ...settings, timeout: ONE }, limits)
-    if (level === 'piece') markAxes(found.options)
+    if (level === 'piece') markPieceOptions(found.options)
     const { options, wrong } = readOptions()
     if (wrong.length) return wrong.map(({ message, line }) => error(`can't run: ${message}`, line))
     const about = metaIn(found.meta, level)

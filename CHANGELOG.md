@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Piece options and workshop controls can say which one sets the color, material or era with `means`.
 - New pieces: `wingchair`, `cornershower`, `baseunit` (kitchen cupboards with drawers), `letterbox` on a post, and a `hatchback` as a `kind` of `car`.
 - More options, with the defaults as before: shelves with any amount of books and a plant (`full`, `plant`), a lower shelf with magazines under the
   coffee table (`shelf`), painted `fronts` on the wardrobe, a medallion on the rug, an `oval` mirror, an `upright` plant, `notes` on the fridge,
