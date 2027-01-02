@@ -58,6 +58,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./barrel.js'),
   },
+  barstool: {
+    meta: {
+      about: 'A padded bar stool with a low curved back and a foot rail',
+      roles: ['stool'],
+      tags: ['metal', 'midcentury', 'elegant'],
+    },
+    load: () => import('./barstool.js'),
+  },
   baseunit: {
     meta: {
       about: 'Kitchen base cupboards with a drawer over each door, a wooden worktop and a finished back',
@@ -97,6 +105,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['garden', 'wood'],
     },
     load: () => import('./bench.js'),
+  },
+  bistro: {
+    meta: {
+      about: 'A tubular garden chair with a bowed panel or rows of cord across its back',
+      roles: ['chair'],
+      tags: ['garden', 'mediterranean', 'metal'],
+    },
+    load: () => import('./bistro.js'),
   },
   board: {
     meta: {
@@ -237,6 +253,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'industrial'],
     },
     load: () => import('./coinwasher.js'),
+  },
+  cordchair: {
+    meta: {
+      about: 'A garden chair strung with a fan of cords between two steel hoops',
+      roles: ['armchair'],
+      tags: ['garden', 'midcentury', 'metal'],
+    },
+    load: () => import('./cordchair.js'),
   },
   cornershower: {
     meta: {

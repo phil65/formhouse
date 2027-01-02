@@ -234,11 +234,13 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `barberchair` | A hydraulic chair with a headrest, padded arms and a ribbed footplate | `fabric`, `metal`, `accent`, `headrest` |
 | `barge` | A canal boat with a low cabin, brass portholes, a painted gunwale and a tiller at the stern | `hull`, `accent`, `cabin` |
 | `barrel` | A wooden cask with iron hoops and a bung | `height`, `wood`, `metal` |
+| `barstool` | A padded bar stool with a low curved back and a foot rail | `seatHeight`, `base`, `back`, `wood`, `metal`, `fabric`, `cloth` |
 | `baseunit` | Kitchen cupboards with a drawer over each door and a wooden worktop | `width`, `depth`, `wood`, `fronts`, `metal` |
 | `basin` | One or two washbasins above drawers, a pedestal or a washstand with towels | `basins`, `round`, `era`, `wood`, `metal`, `soft` |
 | `bathtub` | A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround | `length`, `era`, `filled`, `bubbles`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
+| `bistro` | A tubular garden chair with a bowed panel or rows of cord across its back | `width`, `height`, `arms`, `backrest`, `pad`, `metal`, `wood`, `fabric` |
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
@@ -256,6 +258,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `coatrack` | A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips | `hooks`, `shelf`, `wood`, `metal`, `accent` |
 | `coffeetable` | A coffee table with an optional lower shelf for magazines | `shape`, `width`, `topHeight`, `era`, `wood`, `top`, `shelf`, `laid` |
 | `coinwasher` | A front loading washer with a coin slot, programme dial and optional dryer above | `stacked`, `metal`, `accent`, `loaded` |
+| `cordchair` | A garden chair strung with a fan of cords between two steel hoops | `width`, `cords`, `accent`, `metal`, `pad`, `fabric` |
 | `cornershower` | A shower with glass on two sides and a hinged door | `width`, `depth`, `right`, `metal`, `bottles` |
 | `cot` | A nursery cot with slatted sides, solid ends and a mattress at two levels | `size`, `raised`, `wood`, `soft`, `accent` |
 | `counter` | A panelled counter up to 6 m long with a till, coffee and cakes, beer taps and bottles, or a bare top | `width`, `service`, `wood`, `metal`, `accent` |
