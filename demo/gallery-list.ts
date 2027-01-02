@@ -1,4 +1,4 @@
-import { address, type Item, items, type Kind, kinds, matches, names } from './gallery-stock'
+import { address, type Item, items, type Kind, byName, kinds, matches, names } from './gallery-stock'
 
 export function catalogue(schedule: () => void) {
   let kind: Kind | undefined
@@ -55,7 +55,11 @@ export function catalogue(schedule: () => void) {
 
   function filter() {
     stop()
-    const found = items.filter((one) => matches(one, { query: search.value, role: role.value, tag: tag.value }))
+    const query = search.value
+    const found = byName(
+      items.filter((one) => matches(one, { query, role: role.value, tag: tag.value })),
+      query,
+    )
     const shown = kind ? found.filter((one) => one.level === kind) : found
     const links = [undefined, ...(Object.keys(kinds) as Kind[])].map((level) => {
       const link = document.createElement('a')

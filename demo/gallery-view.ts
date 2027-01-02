@@ -1,3 +1,4 @@
+import { personOutline, TALL } from '../src/view/figure.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { Builder, rect } from '../src/build/geometry'
@@ -95,12 +96,20 @@ function cutAway({ walls }: Model, { x, z }: THREE.Vector3) {
   }
 }
 
+/** From the side of the model to the middle of the person, in metres. */
+const BESIDE = 0.55
+
 export class Studio {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 400)
   private orbit: OrbitControls
   private grid = new THREE.GridHelper(80, 80, 0x829aa1, 0x829aa1)
+  /** 1.75 m, beside the model, always facing who looks. */
+  private person = new THREE.Mesh(
+    new THREE.ShapeGeometry(personOutline(0)),
+    new THREE.MeshBasicMaterial({ color: '#5c7f89', side: THREE.DoubleSide }),
+  )
   private sun = new THREE.DirectionalLight('#fff1da', 2.9)
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.16 }))
   private models: Model[] = []
@@ -108,6 +117,7 @@ export class Studio {
   private height = 0
   private span = new THREE.Vector3()
   private scale = false
+  private company = false
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -121,7 +131,7 @@ export class Studio {
     this.floor.receiveShadow = true
     this.grid.material.transparent = true
     this.grid.material.opacity = 0.36
-    this.scene.add(this.sun, new THREE.HemisphereLight('#fff', '#eadcc9', 1.65), this.grid, this.floor)
+    this.scene.add(this.sun, new THREE.HemisphereLight('#fff', '#eadcc9', 1.65), this.grid, this.person, this.floor)
     this.orbit = new OrbitControls(this.camera, canvas)
     this.orbit.enablePan = false
     this.orbit.minZoom = 0.1
@@ -218,7 +228,12 @@ export class Studio {
   fit() {
     if (!this.models.length) return
     this.span.setScalar(0)
-    for (const one of this.models) this.span.max(one.size)
+    for (const { size, ground } of this.models) {
+      this.span.max(size)
+      // The view is centred on the model, so a person beside it needs room on both sides.
+      if (this.company)
+        this.span.max(new THREE.Vector3(size.x + 4 * BESIDE, 2 * Math.max(ground + TALL, -ground), size.z))
+    }
     this.angle(this.models[0]!)
     this.resize()
   }
@@ -227,6 +242,12 @@ export class Studio {
     if (this.scale === visible) return
     this.scale = visible
     this.draw()
+  }
+
+  setPerson(visible: boolean) {
+    if (this.company === visible) return
+    this.company = visible
+    this.fit()
   }
 
   private resize() {
@@ -271,6 +292,9 @@ export class Studio {
     this.floor.position.y = -one.size.y / 2 - 0.002
     this.grid.position.y = one.ground + 0.001
     this.grid.visible = !small && this.scale
+    this.person.visible = !small && this.company
+    this.person.position.set(one.size.x / 2 + BESIDE, one.ground, 0)
+    this.person.rotation.y = Math.atan2(this.camera.position.x, this.camera.position.z)
     cutAway(one, this.camera.position)
     this.scene.add(one.group)
     this.renderer.setViewport(width * index, 0, width, this.height)

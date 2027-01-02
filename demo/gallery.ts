@@ -86,6 +86,7 @@ function gallery() {
       }),
     )
     view.setGrid(get<HTMLInputElement>('#grid').checked)
+    view.setPerson(get<HTMLInputElement>('#person').checked)
   }
 
   async function run() {
@@ -190,6 +191,7 @@ function gallery() {
   }
   get('#fit').onclick = () => studio?.fit()
   get('#grid').onchange = (event) => studio?.setGrid((event.target as HTMLInputElement).checked)
+  get('#person').onchange = (event) => studio?.setPerson((event.target as HTMLInputElement).checked)
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(get('#snippet').textContent!)

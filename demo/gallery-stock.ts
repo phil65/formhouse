@@ -43,12 +43,25 @@ export interface Filter {
 export function matches(item: Item, { query, role, tag }: Filter) {
   if (role && !item.roles.includes(role)) return false
   if (tag && !item.tags.includes(tag)) return false
-  const text = [item.name, item.about, ...item.roles, ...item.tags].join(' ').toLowerCase()
-  return query
+  // A word of a description counts from its start: "bed" is not in "ribbed".
+  const text = [item.about, ...item.roles, ...item.tags]
+    .join(' ')
     .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .every((word) => text.includes(word))
+    .split(/[^\p{L}\p{N}]+/u)
+  return wordsOf(query).every((word) => item.name.includes(word) || text.some((other) => other.startsWith(word)))
+}
+
+const wordsOf = (query: string) =>
+  query
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+
+/** Things of that very name first, then those with the word in their name, then the rest in their usual order. */
+export function byName(found: Item[], query: string): Item[] {
+  const words = wordsOf(query)
+  const rank = ({ name }: Item) => (words.includes(name) ? 0 : words.some((word) => name.includes(word)) ? 1 : 2)
+  return found.toSorted((a, b) => rank(a) - rank(b))
 }
 
 const measure = (value: number, [minimum, maximum]: readonly [number, number], multipleOf = 0.1): Option => ({

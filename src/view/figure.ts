@@ -2,11 +2,11 @@ import * as THREE from 'three'
 
 const COLOR = '#ff8a3c'
 /** As high as a person, but never lower than this many pixels. */
-const TALL = 1.75
+export const TALL = 1.75
 const LOWEST = 54
 
 /** Head and body as on a sign; `rim` makes them larger all around. */
-function outline(rim: number): THREE.Shape[] {
+export function personOutline(rim: number): THREE.Shape[] {
   const [top, bottom, shoulder, foot] = [1.24 + rim, -rim, 0.27 + rim, 0.13 + rim]
   const body = new THREE.Shape()
     .moveTo(-foot, bottom)
@@ -33,8 +33,8 @@ export class Figure extends THREE.Group {
     const onFloor = (geometry: THREE.BufferGeometry) => geometry.rotateX(-Math.PI / 2)
     const spot = new THREE.Mesh(onFloor(new THREE.CircleGeometry(0.5, 48)), flat(COLOR, 0.3))
     const edge = new THREE.Mesh(onFloor(new THREE.RingGeometry(0.46, 0.53, 48)), flat(COLOR))
-    const rim = new THREE.Mesh(new THREE.ShapeGeometry(outline(0.05)), flat('#ffffff'))
-    const person = new THREE.Mesh(new THREE.ShapeGeometry(outline(0)), flat(COLOR))
+    const rim = new THREE.Mesh(new THREE.ShapeGeometry(personOutline(0.05)), flat('#ffffff'))
+    const person = new THREE.Mesh(new THREE.ShapeGeometry(personOutline(0)), flat(COLOR))
     this.#sign.add(rim, person)
     this.add(spot, edge, this.#sign)
     for (const [i, mesh] of [spot, edge, rim, person].entries()) {

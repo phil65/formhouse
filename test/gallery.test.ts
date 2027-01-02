@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
-import { address, counterpart, destination, exhibit, fieldsOf, items, matches, settingsOf } from '../demo/gallery-stock'
+import {
+  address,
+  byName,
+  counterpart,
+  destination,
+  exhibit,
+  fieldsOf,
+  items,
+  matches,
+  settingsOf,
+} from '../demo/gallery-stock'
 import { CATALOG } from '../src/house/catalog'
 import { STOCK } from '../src/scenery/stock'
 
@@ -18,6 +28,18 @@ test('Filters intersect and search includes descriptions, roles and tags', () =>
   expect(matches(item, filter)).toBe(true)
   expect(matches(item, { ...filter, tag: 'glass' })).toBe(false)
   expect(matches(item, { ...filter, role: 'station' })).toBe(false)
+})
+
+test('Search finds the thing of that name first, and no words inside others', () => {
+  const search = (query: string) =>
+    byName(
+      items.filter((item) => matches(item, { query, role: '', tag: '' })),
+      query,
+    ).map((item) => item.name)
+  expect(search('bed')[0]).toBe('bed')
+  expect(search('bed')).toContain('bunkbed')
+  expect(search('bed')).not.toContain('barberchair')
+  expect(search('car')[0]).toBe('car')
 })
 
 test('A link keeps the seed, comparison and custom colors, and can only set declared options', async () => {
