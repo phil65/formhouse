@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [Streets](docs/streets.md) take `walk`, `kerb` and `surface`. Pavements can reach the house fronts, follow
+  rounded corners and fill small gaps. `Grown.paving` and `pavingAt` give the same surfaces to drawing and walking.
+  [Geographic imports](docs/geo.md) read OSM pavement and surface tags and use the houses to fill in missing
+  widths and pavements. `guessStreets` runs that step on its own.
 - [`formhouse/geo`](docs/geo.md#shops-and-schools) now reads shops inside buildings from Overpass and Overture points, keeps them as `GeoBuilding.tenants` and gives them named street fronts. Supermarkets and schools have fronts of their own.
 - Restaurants, cafés, pubs, bars and fast food have fronts one can tell apart, as shops in a building and as buildings of their own.
 - Fire stations have red gates for their engines. Grounds of schools, kindergartens, fire stations, hospitals, colleges and universities say what the plain buildings on them are for, and the main one carries the name.

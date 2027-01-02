@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import type { Steps } from '../../steps.js'
 import { chance, reach, towards } from '../../scenery/dice.js'
-import { heightAt } from '../../scenery/ground.js'
+import { rootAt } from '../../scenery/stand.js'
 import type { Grown, Tree } from '../../scenery/schema.js'
 import { HABITS, type Growth } from '../../scenery/species.js'
 import { PAINT } from '../materials.js'
@@ -195,7 +195,7 @@ export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark?: Br
     const plant: Plant = {
       wood,
       timber: close && bark ? bark : wood,
-      root: new THREE.Vector3(at[0], heightAt(grown, at), -at[1]),
+      root: new THREE.Vector3(at[0], rootAt(grown, at), -at[1]),
       angle: rotation,
       close,
       roll,
@@ -228,7 +228,7 @@ export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark?: Br
     }
   }
   for (const { at, size, rotation, brush } of grown.trees) {
-    if (brush) undergrowth(wood, new THREE.Vector3(at[0], heightAt(grown, at), -at[1]), brush, size, rotation, snow)
+    if (brush) undergrowth(wood, new THREE.Vector3(at[0], rootAt(grown, at), -at[1]), brush, size, rotation, snow)
   }
   const meshes = wood.positions.length ? [wood.mesh(lib.get(PAINT))] : []
   if (leaves.positions.length) {

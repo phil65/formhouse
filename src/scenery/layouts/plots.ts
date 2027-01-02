@@ -7,9 +7,9 @@ import { gradeOf, hillOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Lie } from '../layout.js'
 import { isOnLand, plotFrom } from '../plots.js'
-import type { Box, Plot } from '../schema.js'
+import type { Box, Plot, Way } from '../schema.js'
 import type { Room } from '../style.js'
-import { along, crossOf, lengthOf } from '../ways.js'
+import { along, crossOf, lengthOf, walkOn } from '../ways.js'
 import { banksOf } from '../water/canals.js'
 import { walksFrom } from './network.js'
 import type { Streets } from './types.js'
@@ -21,6 +21,39 @@ export interface BesideOptions {
   water?: Lie['water']
   roomAt?: (way: string) => Room
   gap?: number
+}
+
+function halfStreet(way: Pick<Way, 'wide' | 'walk'>, side: number) {
+  const walk = walkOn(way, side)
+  return way.wide / 2 + (walk === 'fronts' ? 0 : walk)
+}
+
+export function offStreet(way: Way, p: P2) {
+  if (!Array.isArray(way.walk)) return nearestOn(way.line, p).far - halfStreet(way, 1)
+  let least = Infinity
+  for (let i = 1; i < way.line.length; i++) {
+    const a = way.line[i - 1]!,
+      b = way.line[i]!
+    const side = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+    least = Math.min(least, nearestOn(way.line, p, i - 1, i + 1).far - halfStreet(way, side))
+  }
+  return least
+}
+
+/** For clearance, move the middle of a stretch halfway between its two outer edges. */
+function margins(way: Pick<Way, 'line' | 'wide' | 'walk'>) {
+  const left = halfStreet(way, 1),
+    right = halfStreet(way, -1)
+  const r = (left + right) / 2 + 0.12
+  return way.line.slice(1).map((b, i) => {
+    const a = way.line[i]!
+    if (left === right) return { a, b, r }
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1]
+    const shift = (left - right) / (2 * reach(dx, dy))
+    const move = ([x, y]: P2): P2 => [x - shift * dy, y + shift * dx]
+    return { a: move(a), b: move(b), r }
+  })
 }
 
 /** A street has to miss the whole rectangle, even where it just clips a rear corner. */
@@ -35,23 +68,20 @@ export function clearOf({ ways, open, sites = [], rails = [] }: Streets, banks: 
     south: number
     north: number
     viaductZ?: number
-  }[] = [...ways, ...outlines.map((outline) => ({ line: [...outline, outline[0]!], wide: 0 }))].flatMap(
-    ({ line, wide }) =>
-      line.slice(1).map((b, i) => {
-        const a = line[i]!
-        const r = wide / 2 + 0.12
-        // A corner of the enlarged rectangle can move diagonally.
-        const margin = r * Math.SQRT2
-        return {
-          a,
-          step: [b[0] - a[0], b[1] - a[1]] as P2,
-          r,
-          west: Math.min(a[0], b[0]) - margin,
-          east: Math.max(a[0], b[0]) + margin,
-          south: Math.min(a[1], b[1]) - margin,
-          north: Math.max(a[1], b[1]) + margin,
-        }
-      }),
+  }[] = [...ways, ...outlines.map((outline) => ({ line: [...outline, outline[0]!], wide: 0 }))].flatMap((way) =>
+    margins(way).map(({ a, b, r }) => {
+      // A corner of the enlarged rectangle can move diagonally.
+      const margin = r * Math.SQRT2
+      return {
+        a,
+        step: [b[0] - a[0], b[1] - a[1]] as P2,
+        r,
+        west: Math.min(a[0], b[0]) - margin,
+        east: Math.max(a[0], b[0]) + margin,
+        south: Math.min(a[1], b[1]) - margin,
+        north: Math.max(a[1], b[1]) + margin,
+      }
+    }),
   )
   const railLand = isGraded(ways) ? hillOf(ways, () => 0) : undefined
   for (const rail of rails) {
@@ -339,10 +369,8 @@ export function plotClearance(
  * while rejecting any building whose actual walls, rooms, or roofs encroach on a road, rail, canal, site, or open plaza.
  */
 export function clearFootprintOf({ ways, open, sites = [], rails = [] }: Streets, banks: P2[][] = []) {
-  const waySegs = ways.flatMap(({ line, wide }) => {
-    const clearance = wide / 2 + 0.12
-    return line.slice(1).map((b, i) => {
-      const a = line[i]!
+  const waySegs = ways.flatMap((way) => {
+    return margins(way).map(({ a, b, r: clearance }) => {
       return {
         a,
         b,
@@ -506,8 +534,7 @@ export function settled(streets: Streets, plots: Plot[], size: number, lie: Lie)
 function toCorner(plot: Plot, side: number, ways: Streets['ways'], low: number, high: number): Plot | undefined {
   const end = onPlan(plot, [side * plot.half[0], -plot.half[1]])
   let left = Infinity
-  for (const other of ways)
-    if (other.id !== plot.way) left = Math.min(left, nearestOn(other.line, end).far - other.wide / 2)
+  for (const other of ways) if (other.id !== plot.way) left = Math.min(left, offStreet(other, end))
   if (left >= low || left <= 0.8) return
   const by = mm(Math.min(high - 2 * plot.half[0], left - 0.45) / 2)
   return {
@@ -555,8 +582,8 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
         const [c, s] = towards(into)
         const middle = along(way.line, m + wide / 2)!
         const off = garden
-          ? way.wide / 2 + 1.65 + 1.1 * group('back')
-          : way.wide / 2 +
+          ? halfStreet(way, side) + 1.65 + 1.1 * group('back')
+          : halfStreet(way, side) +
             Math.max(0.65, setback[0]) +
             (setback[1] - setback[0]) * (continuous ? 0 : back * (0.1 + outer * 0.9))
         const front: P2 = [middle[0] + c * off, middle[1] + s * off]

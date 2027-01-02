@@ -10,6 +10,7 @@ import { mm, reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
 import { isParked, STREET_KINDS } from './outside/ids.js'
 import type { Block, City, Grown, Lot, Outside, Plot, Tree, Water, Waters, Way } from './schema.js'
+import { roadDetails } from './ways.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
 const some = (count: number, one: string, many = `${one}s`) => `${count || 'no'} ${count === 1 ? one : many}`
@@ -164,7 +165,7 @@ function networkIn(
       if (!others.length && i && i < line.length - 1) return []
       return [`${others.join(' + ')} ${metres(p)}`.trim()]
     })
-    if (is === 'footpath') return `${name} (${id}, footpath) links ${run.join(' → ')}.`
+    if (is === 'footpath') return `${name} (${id}, footpath${roadDetails(way)}) links ${run.join(' → ')}.`
     const houses = used.filter((plot) => plot.way === id)
     const named = houses.filter(
       (plot) => !plot.id.startsWith(id + '-') || !/^[lr]\d+$/.test(plot.id.slice(id.length + 1)),
@@ -179,7 +180,7 @@ function networkIn(
       .filter(Boolean)
       .join(', ')
     const rise = levels ? `, ${levels[0]} to ${levels.at(-1)} m above the plain` : ''
-    return `${name} (${id}, ${is}${rise}) meets in order ${run.join(' → ')}. ${some(houses.length, 'house')}${names ? ', ' + names : ''}.`
+    return `${name} (${id}, ${is}${roadDetails(way)}${rise}) meets in order ${run.join(' → ')}. ${some(houses.length, 'house')}${names ? ', ' + names : ''}.`
   })
   return {
     sides: 'l and r are left and right walking from the first point to the last.',

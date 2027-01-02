@@ -1,4 +1,6 @@
 /** Where there is still room outside: nothing new stands in a way, before a door, in a house or in another thing. */
+import { edges, clipAll } from '../../house/clipping.js'
+import { nearby, pavingAt } from '../paved.js'
 import { bounds } from '../../house/plan.js'
 import type { P2, Rect } from '../../house/schema.js'
 import { corners, farFrom, onPlan } from '../box.js'
@@ -31,7 +33,10 @@ interface Segment {
   wide: number
 }
 
-export type Land = Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts'>
+export type Land = Pick<
+  Grown,
+  'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths' | 'regions' | 'paving'
+>
 
 const cellOf = ([x, y]: P2) => Math.floor(x / CELL) * 4096 + Math.floor(y / CELL)
 /** In all cells within so many metres of the rectangle around these points. */
@@ -122,6 +127,20 @@ export class Site {
   isDry(p: P2, far = 0): boolean {
     const { water } = this.layout
     return !water || water.off(p) > far
+  }
+
+  onStreet(p: P2) {
+    return pavingAt(this.land.paving, p)
+  }
+
+  meetsStreet(box: Box, walkOnly = false) {
+    const { paving } = this.land
+    if (!paving) return false
+    const ring = corners(box)
+    const cut = edges(ring)
+    for (const piece of nearby(paving, bounds(ring)))
+      if ((!walkOnly || piece.is === 'walk') && clipAll(piece.outline, cut).length) return true
+    return false
   }
 
   isPaved(p: P2): boolean {

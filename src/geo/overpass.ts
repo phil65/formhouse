@@ -19,6 +19,7 @@ import {
   roundMm,
   wgs84ToLocal,
 } from './project.js'
+import { streetTags } from './streets.js'
 import { applyGrounds, type Grounds, groundUse, groundUses } from './grounds.js'
 import { buildGeoScenery } from './scenery.js'
 import { amenities, houseTenant } from './tenants.js'
@@ -1528,6 +1529,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         line,
         is: spec.kind,
         wide,
+        ...streetTags(tags, spec.kind, parseOsmLength),
       })
     }
 

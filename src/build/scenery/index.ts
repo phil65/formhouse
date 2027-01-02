@@ -43,7 +43,7 @@ export interface BuiltScenery {
 interface Stock {
   /** Houses, trees and what stands outside; a group is a house that is built apart. */
   things: Round<Thing | THREE.Group>
-  land: Round<THREE.Mesh[]>
+  land?: Round<THREE.Mesh[]>
   meadow: Round<Meadow>
   count: { made: number; kept: number }
 }
@@ -73,6 +73,31 @@ function* standing(whole: THREE.Group, one: GrownHouse): Steps<THREE.Group> {
   house.userData = { id: one.id, kind: 'house' }
   onPlot(one).decompose(house.position, house.quaternion, house.scale)
   return house
+}
+
+/** Only a builder that keeps land for another version needs a key for it. */
+function* groundFor(grown: Grown, lib: Materials, land?: Round<THREE.Mesh[]>): Steps<THREE.Mesh[]> {
+  if (!land) return yield* landSteps(grown, lib)
+  const place = JSON.stringify([
+    lib.revision ?? 0,
+    grown.seed,
+    grown.ground,
+    grown.water,
+    grown.square,
+    grown.ways,
+    grown.paths,
+    ...(grown.paving ? [grown.paving] : []),
+    grown.city,
+    grown.rails,
+    ...(grown.rails?.length ? [grown.layout?.open, grown.fronts, grown.plots] : []),
+    grown.footprints,
+    grown.regions,
+    grown.layout && [grown.layout.frontage, Boolean(grown.layout.canals)],
+    pavedIn(grown),
+  ])
+  let ground = land.get(place)
+  if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))
+  return ground
 }
 
 function* scenerySteps(
@@ -131,25 +156,7 @@ function* scenerySteps(
     thing: yield* thingOf(yield* gardensAndFields(grown, lib), lib),
     at: new THREE.Matrix4(),
   })
-  const place = named(
-    JSON.stringify([
-      grown.seed,
-      grown.ground,
-      grown.water,
-      grown.square,
-      grown.ways,
-      grown.paths,
-      grown.city,
-      grown.rails,
-      ...(grown.rails?.length ? [grown.layout?.open, grown.fronts, grown.plots] : []),
-      grown.footprints,
-      grown.regions,
-      grown.layout && [grown.layout.frontage, Boolean(grown.layout.canals)],
-      pavedIn(grown),
-    ]),
-  )
-  let ground = land.get(place)
-  if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))
+  const ground = yield* groundFor(grown, lib, land)
   const houses = yield* joined(all)
   const trees = yield* treeSteps(grown, lib, options.treeFocus)
   // Last, with no break after it: it has a surface of its own, which only goes with the whole place.
@@ -177,7 +184,6 @@ function* scenerySteps(
 export function buildScenery(grown: Grown, lib: Materials, options: SceneryBuildOptions = {}): BuiltScenery {
   const stock = {
     things: new Kept<Thing | THREE.Group>().round(),
-    land: new Kept<THREE.Mesh[]>().round(),
     meadow: new Kept<Meadow>().round(),
   }
   return atOnce(scenerySteps(grown, lib, { ...stock, count: { made: 0, kept: 0 } }, options))

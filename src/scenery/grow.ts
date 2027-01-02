@@ -28,6 +28,7 @@ import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
 import type { Layout } from './layout.js'
 import { clearFootprintOf, clearOf, plotClearance } from './layouts/plots.js'
 import type { Streets } from './layouts/types.js'
+import { pavingOf } from './paving.js'
 import { frontsOf, pathsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
@@ -256,11 +257,19 @@ function* grownFrom(
     ...(foliage && { foliage }),
   }
   yield
+  if (ways.some((way) => way.walk !== undefined || way.surface !== undefined || way.kerb !== undefined)) {
+    if (water?.jetties.length)
+      water.jetties = water.jetties.filter(
+        (deck) => scenery.outside !== 'none' && scenery.changes?.[deck.id] !== 'none',
+      )
+    bare.paving = pavingOf(bare)
+    yield
+  }
   const edge = outskirtsOf(layout, bare, scenery.city?.outskirts)
   if (!edge)
     return {
       ...bare,
-      trees: treesOf(layout, land.kind, said, scenery.climate),
+      trees: treesOf(layout, land.kind, said, scenery.climate, bare.paving),
     }
   const { outskirts, raised, groves, isTaken } = edge
   const isPaved = (p: P2) => layout.isPaved(p) || isTaken(p)

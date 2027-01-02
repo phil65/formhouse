@@ -224,7 +224,7 @@ function* atKerb(site: Site, count: number, gardens: Garden[]): Generator<Wanted
       if (site.land.fronts?.some((box) => farFrom(box, at) < 3.6)) continue
       const rotation = cm((ahead + (hand < 0 ? 90 : 270) + 360) % 360)
       const box = { at, rotation, half: [1, 2.4] as P2 }
-      if (regions?.some((region) => occupies(region, box))) continue
+      if (site.meetsStreet(box, true) || regions?.some((region) => occupies(region, box))) continue
       if (corners(box).some((p) => nearestOn(way.line, p).far > halfOf(way) || site.isPaved(p))) continue
       if (!isLevel(site, at, rotation)) continue
       const id = streetThing(way, 'car', n)

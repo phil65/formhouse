@@ -11,6 +11,7 @@ import { grovesIn } from './layouts/planting.js'
 import { isGreen } from './layouts/sites.js'
 import { nearGround } from './regions.js'
 import type { Layout } from './layout.js'
+import { pavingAt, type Paving } from './paved.js'
 import type { Tree } from './schema.js'
 
 /** From the middle of a tree to a plot with a house, at least; of a large one more. */
@@ -43,7 +44,13 @@ function onCommons({ streets, size, seed, ways }: Layout): P2[] {
  * Spot after spot is tried, always the same ones: where a new house takes a tree away, the others stay and one more
  * comes at the end. There may be fewer than asked for where there is no room. The ground says what they are.
  */
-export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, climate?: Climate): Tree[] {
+export function treesOf(
+  layout: Layout,
+  ground: GroundKind,
+  said: TreesSaid,
+  climate?: Climate,
+  paving?: Paving,
+): Tree[] {
   if (said.count === 0) return []
   const { seed, size, square, ways, water, isPaved, streets } = layout
   const plots = layout.plots.filter((plot) => !plot.free)
@@ -129,6 +136,7 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
     })
   }
   const isFree = (at: P2, room: number, grove = false) =>
+    !pavingAt(paving, at) &&
     !streets?.sites?.some((site) => !(grove && isGreen(site.is)) && farFrom(site, at) < CLEAR * room) &&
     !(water && water.off(at) < 0) &&
     !ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 0.5) &&

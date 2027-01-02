@@ -28,7 +28,7 @@ export interface PlaceNode {
   houseName?: string
 }
 
-export interface WaySummary {
+export interface WaySummary extends Pick<Way, 'surface' | 'walk' | 'kerb'> {
   id: string
   name: string
   kind: string
@@ -683,6 +683,9 @@ export function sceneryTopology(grown: Grown): SceneryTopology {
       kind: wayKind(way, grown.city),
       length: Math.round(lengthOf(way.line)),
       wide: roundTo(way.wide, 1),
+      ...(way.surface !== undefined && { surface: way.surface }),
+      ...(way.walk !== undefined && { walk: way.walk }),
+      ...(way.kerb !== undefined && { kerb: way.kerb }),
       houses: used.filter((p) => p.way === way.id && !p.site).length,
       plots: grown.plots.filter((p) => p.way === way.id && !p.site).length,
       ...(rise ? { rise } : {}),

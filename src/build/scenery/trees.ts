@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { blankHouse } from '../../house/blank.js'
 import type { HouseObject } from '../../house/schema.js'
-import { heightAt } from '../../scenery/ground.js'
+import { rootAt } from '../../scenery/stand.js'
 import type { Grown, Tree } from '../../scenery/schema.js'
 import { PAINT } from '../materials.js'
 import { buildObject } from '../objects.js'
@@ -205,7 +205,7 @@ export function lindensOf(
         build: () => buildObject(tree, lib, { ...scene, season }),
         at: new THREE.Matrix4()
           .makeRotationY(THREE.MathUtils.degToRad(rotation))
-          .setPosition(at[0], heightAt(grown, at), -at[1]),
+          .setPosition(at[0], rootAt(grown, at), -at[1]),
       }
     })
 }
@@ -246,7 +246,7 @@ const isLeafyPlace = (grown: Grown, lib: Materials): boolean =>
 /** Where a tree stands, how it is turned and how large it is. */
 function standing(grown: Grown, { at, size, rotation }: Tree): THREE.Matrix4 {
   const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (rotation * Math.PI) / 180)
-  const foot = new THREE.Vector3(at[0], heightAt(grown, at), -at[1])
+  const foot = new THREE.Vector3(at[0], rootAt(grown, at), -at[1])
   return new THREE.Matrix4().compose(foot, turn, new THREE.Vector3(size, size, size))
 }
 

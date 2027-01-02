@@ -6,6 +6,7 @@ import { heightAt, nearestOn } from './ground.js'
 import { farFrom, seenFrom } from './box.js'
 import { reach, smooth } from './dice.js'
 import type { Box, City, Deck, Grown, Outskirts, Way } from './schema.js'
+import { isRoad, levelOf, pavingAt } from './paved.js'
 import { QUAY } from './water/body.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */
@@ -22,6 +23,12 @@ export const RAMP = 9
 
 export const drawnWidth = ({ paths }: Pick<Grown, 'paths'>, way: Way) =>
   paths?.includes(way.id) ? Math.min(1.45, way.wide) : way.wide
+
+/** Whether a piece of a way is on one of its bridges. */
+export function overBridge({ water }: Grown, way: Way): (a: P2, b: P2) => boolean {
+  const decks = (water?.bridges ?? []).filter((deck) => deck.way === way.id)
+  return (a, b) => decks.some((deck) => farFrom(deck, a) + farFrom(deck, b) === 0)
+}
 
 /** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze, if it goes there. */
 export function drawnLine({ line, until, through, is }: Way): P2[] {
@@ -82,6 +89,8 @@ export function deckAt(deck: Deck, p: P2): number | undefined {
   return height + rise * (1 - share * share)
 }
 
+export const rootAt = (grown: Grown, p: P2) => (pavingAt(grown.paving, p) ? standAt(grown, p) : heightAt(grown, p))
+
 /** How deep the water is at a point of the plan: 0 on land. Under a bridge there is water as well. */
 export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>, p: P2): number {
   // All of it is as high, and nothing else of the ground lies as low.
@@ -96,7 +105,7 @@ export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>
 export function standAt(
   grown: Pick<
     Grown,
-    'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths' | 'regions'
+    'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths' | 'regions' | 'paving'
   >,
   p: P2,
 ): number {
@@ -107,24 +116,28 @@ export function standAt(
     const height = deckAt(deck, p)
     if (height !== undefined) return height
   }
-  const ground = heightAt(grown, p)
   let quay = -Infinity
   for (const water of waters) {
     if (water.kind !== 'canal') continue
-    if (pointInPolygon(p, water.outline)) return ground
+    if (pointInPolygon(p, water.outline)) return heightAt(grown, p)
     const far = nearestOn([...water.outline, water.outline[0]!], p).far
     if (far <= QUAY.lip) quay = QUAY.cap
     else if (far <= QUAY.wide) quay = Math.max(quay, QUAY.height)
   }
-  if (quay === QUAY.cap) return Math.max(quay, ground)
+  if (quay === QUAY.cap || (grown.paving && quay !== -Infinity)) return Math.max(quay, heightAt(grown, p))
   // The square is level, and so is the ground below it.
-  if (grown.layout?.open.some(({ is, outline }) => is !== 'green' && pointInPolygon(p, outline))) return ground + SQUARE
-  if (pointInPolygon(p, grown.square)) return Math.max(ground, SQUARE)
+  if (grown.layout?.open.some(({ is, outline }) => is !== 'green' && pointInPolygon(p, outline)))
+    return heightAt(grown, p) + SQUARE
+  if (pointInPolygon(p, grown.square)) return Math.max(heightAt(grown, p), SQUARE)
+  const piece = pavingAt(grown.paving, p)
+  if (piece) return levelOf(piece, p)
+  const ground = heightAt(grown, p)
   if (grown.fronts?.some((box) => farFrom(box, p) === 0)) return ground + PAVED
   if (grown.city && isWalk(grown.city, p)) return ground + WAY
   const paved = grown.city && outOf(grown.city, p) > -RAMP ? pavedAt(grown.city, p) : undefined
   if (paved !== undefined) return ground + paved
-  const share = Math.min(...grown.ways.map((way) => nearestOn(drawnLine(way), p).far / drawnWidth(grown, way)))
+  const ways = grown.paving ? grown.ways.filter((way) => !isRoad(grown, way)) : grown.ways
+  const share = Math.min(...ways.map((way) => nearestOn(drawnLine(way), p).far / drawnWidth(grown, way)))
   const up = wayUp(grown, p)
   const over =
     share <= (isGraded(grown.ways) ? 0.5 : LEVEL)

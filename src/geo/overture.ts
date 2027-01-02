@@ -1143,6 +1143,7 @@ function parseSegments(
         line,
         is: mapped.is,
         wide,
+        ...(explicitWidth !== undefined && explicitWidth > 0 && { measured: true }),
       })
     }
   }

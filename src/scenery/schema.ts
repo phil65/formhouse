@@ -2,6 +2,7 @@
  * A scenery: a whole village from a small file, and what grows from it. Plain data, no three.js types. Metres and
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
+import type { Paving } from './paved.js'
 import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/schema.js'
 import type { Climate } from './climate.js'
 import type { Brush, Species } from './species.js'
@@ -181,7 +182,15 @@ export interface GrownHouse extends Box {
   heard?: true
 }
 
+export type Pavement = number | 'fronts'
+
 export interface Way {
+  /** Beside the road, in metres or up to the houses. A pair gives left and right along the line. */
+  walk?: Pavement | [Pavement, Pavement]
+  /** Of the road between the kerbs. */
+  surface?: Surface
+  /** Metres above the road, 0.12 by default. At zero the road and pavement share a surface. */
+  kerb?: number
   is?: 'street' | 'lane' | 'alley' | 'footpath' | 'stairs'
   /** Metres above the plain at each point of the line. */
   levels?: number[]
@@ -374,6 +383,7 @@ export interface Region {
 }
 
 export interface Grown {
+  paving?: Paving
   /** The ground of free houses, smallest first. */
   regions?: Region[]
   /** Before water changes the ways. */

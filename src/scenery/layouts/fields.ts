@@ -1,6 +1,6 @@
 /** The recipe and the drawing are two forms of the same field. */
 import { MOST_OPTIONS } from 'madmanscript/options'
-import { integer, isRecord, isSetting, number, test, type Test } from '../../house/shapes.js'
+import { integer, isRecord, isSetting, number, surface, test, type Test } from '../../house/shapes.js'
 import { schemaOf, type Field, type Shape } from '../shape.js'
 import { SPECIES } from '../species.js'
 import { canalCity, quayNames } from './canals.js'
@@ -28,9 +28,9 @@ const list = (one: Test, min: number, max: number) =>
       }
     },
   )
-const items = (shape: Shape, min: number, max: number) =>
+const items = (shape: Shape, min: number, max: number, rules = {}) =>
   list(
-    test(schemaOf(shape), (v) => (isRecord(v) ? undefined : 'an object')),
+    test({ ...schemaOf(shape), ...rules }, (v) => (isRecord(v) ? undefined : 'an object')),
     min,
     max,
   )
@@ -42,6 +42,12 @@ const id = test({ type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }, (v) =>
     ? undefined
     : 'an id of up to 60 lowercase letters, digits and hyphens',
 )
+const metres = number(0, 250)
+const side = test({ anyOf: [{ const: 'fronts' }, metres.schema] }, (v) =>
+  v === 'fronts' || !metres(v) ? undefined : 'metres from 0 to 250 or "fronts"',
+)
+const pair = list(side, 2, 2)
+const walk = test({ anyOf: [side.schema, pair.schema] }, (v) => (Array.isArray(v) ? pair(v) : side(v)))
 const houses = field(integer(0, 200), 'How many plots get a house, in the order the streets fill.')
 const point = list(number(-250, 250), 2, 2)
 const outline = field(list(point, 3, 100), 'Around the edge, in metres east and north.')
@@ -80,6 +86,18 @@ export const PARTS: Record<string, Shape> = {
       line: field(list(point, 2, 200), 'From one junction or edge to another.'),
       is: field(choice('street', 'lane', 'alley', 'footpath', 'stairs'), 'A lane by default.'),
       levels: field(list(number(0, 60), 2, 200), 'Metres above the plain, one for each point.'),
+      walk: field(
+        walk,
+        'Metres of pavement or fronts up to the houses, on both sides or [left, right] along the line.',
+      ),
+      kerb: field(
+        number(0, 0.2),
+        'Height of the pavement in metres, 0.12 by default. Zero continues the road surface.',
+      ),
+      surface: field(
+        surface,
+        'Road surface, one of asphalt, concrete, sett, paving, gravel, sand, earth or a material of the road.',
+      ),
       wide: field(number(1, 20), 'In metres, by default four.'),
       until: field(id, 'Where it ends, its own id for a dead end.'),
       through: field(
@@ -146,13 +164,24 @@ export const PARTS: Record<string, Shape> = {
     needed: ['id', 'line'],
   },
 }
+const roadRules = {
+  dependentRequired: { kerb: ['walk'] },
+  allOf: [
+    {
+      if: { required: ['is'], properties: { is: { enum: ['footpath', 'stairs'] } } },
+      then: { properties: { walk: false, kerb: false } },
+    },
+    { if: { required: ['is'], properties: { is: { const: 'stairs' } } }, then: { properties: { surface: false } } },
+  ],
+}
+
 export const DRAWING: Shape = {
   fields: {
     houses,
     square: outline,
     frontage: field(choice('garden', 'row'), 'Groups behind grass verges or a continuous row along the street.'),
     canals: field(items(PARTS.canals!, 1, 32), 'Level waterways with stone walls. Ways crossing them get bridges.'),
-    ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
+    ways: field(items(PARTS.ways!, 1, 80, roadRules), 'The streets. Crossings share a point.'),
     open: field(items(PARTS.open!, 1, 40), 'The first is the square inside the ground.'),
     sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
     plots: field(items(PARTS.plots!, 0, 1200), 'Left out, plots line the ways.'),

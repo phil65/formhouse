@@ -26,6 +26,7 @@ export type {
   GeoScene,
   GeoTenant,
   GeoTree,
+  GeoWalk,
   GeoWay,
   GeoWayKind,
   ImportedHouse,
@@ -46,6 +47,7 @@ export {
   wgs84ToUtm,
 } from './project.js'
 export { buildGeoHouse, type BuildHouseContext } from './house.js'
+export { guessStreets } from './streets.js'
 export { guessRoofs, type UsualRoof } from './roofs.js'
 export { buildGeoShell, type BuildShellContext, shellReason, shouldBeShell } from './shell.js'
 export { buildGeoScenery } from './scenery.js'
