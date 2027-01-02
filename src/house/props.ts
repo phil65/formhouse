@@ -6,7 +6,17 @@ import type { Fault, ModelProblem, Problem } from './problem.js'
 import { isPlug } from './lines.js'
 import { isPutIn, markPutIn, propOf } from './put-in.js'
 import { type FindRoom, idIn, isFilledRoom, isFurnished, thingsOf, withRooms } from './rooms.js'
-import type { Control, House, HouseObject, Look, Part, Product, Room } from './schema.js'
+import type {
+  Control,
+  House,
+  HouseObject,
+  Look,
+  Part,
+  PatternMaterial,
+  PhotoMaterial,
+  Product,
+  Room,
+} from './schema.js'
 
 /** What is wrong with a prop, said behind the name of its file: "stopped: part "leg", shape …". */
 export interface PropFault {
@@ -53,10 +63,18 @@ export type NamedProp = Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' |
   Partial<Pick<HouseObject, 'id' | 'position'>>
 /** Finds what a thing of a house is; undefined when that is not known (yet). */
 export interface FindProp {
+  pattern?: (name: string, source: PatternMaterial) => { material?: DrawnPattern; problems: PropFault[] } | undefined
   (object: NamedProp): Prop | undefined
   /** What the file of a room made of it; when it has changed since, what it made the last time. */
   room?: FindRoom
 }
+
+/** Both images are checked SVG data URLs. Only a filled house has the height map. */
+export interface DrawnPattern extends PhotoMaterial {
+  relief?: { image: string; depth: number }
+}
+
+const drawn = new WeakSet<DrawnPattern>()
 
 declare const FILLED: unique symbol
 /**
@@ -93,7 +111,19 @@ export function saidByFile(object: HouseObject): (keyof HouseObject)[] {
 /** The same house with the parts of its props, as far as they are known. */
 export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   refuseFilled(house)
-  const whole = withRooms(house, of)
+  let whole = withRooms(house, of)
+  if (of.pattern) {
+    const materials = { ...whole.materials }
+    for (const [name, source] of Object.entries(materials)) {
+      if (!('from' in source)) continue
+      const made = of.pattern(name, source)?.material
+      if (made) {
+        drawn.add(made)
+        materials[name] = made
+      }
+    }
+    whole = { ...whole, materials }
+  }
   const objects = whole.objects.map((object) => {
     const prop = object.from === undefined ? undefined : of(object)
     if (!prop?.parts) return object
@@ -119,6 +149,17 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
  */
 export const propFaults = (house: House, of: FindProp, severity: PropFault['severity'] = 'error'): Fault[] => [
   ...objectFaults(house.objects, of, severity),
+  ...Object.entries(house.materials).flatMap(([name, source]): Fault[] => {
+    if (!('from' in source)) return []
+    const problems = of.pattern?.(name, source)?.problems ?? []
+    return problems
+      .filter((f) => f.severity === severity)
+      .map(({ message, line, option }) => ({
+        message: `material "${name}": the file "${source.from}"${line === undefined ? '' : `, line ${line},`} ${message}`,
+        ...(option && source.options ? { item: source.options, key: option } : { item: source, key: 'from' }),
+        kind: 'material',
+      }))
+  }),
   ...house.floors.flatMap(({ rooms }) => rooms.flatMap((room) => roomFaults(house, room, of, severity))),
   ...(severity === 'warning' ? unpluggedIn(house, of) : []),
 ]
@@ -208,13 +249,16 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
 
 export const errorsIn = (faults: PropFault[]): PropFault[] => faults.filter(({ severity }) => severity === 'error')
 
-export const namesProps = ({ objects, floors }: House): boolean =>
-  objects.some(({ from }) => from !== undefined) || floors.some(({ rooms }) => rooms.some(isFurnished))
+export const namesProps = ({ objects, floors, materials }: House): boolean =>
+  Object.values(materials).some((one) => 'from' in one) ||
+  objects.some(({ from }) => from !== undefined) ||
+  floors.some(({ rooms }) => rooms.some(isFurnished))
 
 /** For whoever has no types: what is filled in must not get into a file. What is no house is somebody else's matter. */
 export function refuseFilled(house: unknown): void {
-  const { objects, floors } = (house ?? {}) as Partial<House>
+  const { objects, floors, materials } = (house ?? {}) as Partial<House>
   if (
+    (materials && Object.values(materials).some((one) => drawn.has(one as DrawnPattern))) ||
     (Array.isArray(objects) && objects.some((object) => object?.from !== undefined && isPutIn(object.parts))) ||
     (Array.isArray(floors) && floors.some((floor) => Array.isArray(floor?.rooms) && floor.rooms.some(isFilledRoom)))
   )

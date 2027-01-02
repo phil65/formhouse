@@ -58,9 +58,9 @@ export function packHouse({ name, picture, ...both }: Parcel): string {
   const [house, original] = [withoutUnused(both.house), withoutUnused(both.original)]
   for (const { materials } of [house, original])
     for (const [name, { image }] of Object.entries(materials))
-      if (!fits(image))
+      if (image === undefined || !fits(image))
         throw new Error(
-          `material "${name}": ${isPattern(image) ? patternProblem(image) : 'its picture is not in the house, or of a kind that no file takes: withPictures puts it there'}`,
+          `material "${name}": ${image === undefined ? 'a pattern program needs its house file' : isPattern(image) ? patternProblem(image) : 'its picture is not in the house, or of a kind that no file takes: withPictures puts it there'}`,
         )
   const same = JSON.stringify(house) === JSON.stringify(original)
   return JSON.stringify({ [MARK]: VERSION, name, house, ...(!same && { original }), ...(picture && { picture }) })
@@ -76,7 +76,7 @@ export function unpackHouse(text: string): Parcel {
     const problems = validateHouse(value)
     if (problems.length) throw new ParcelError('broken', problems[0]!)
     for (const { image } of Object.values((value as House).materials)) {
-      if (!fits(image)) throw new ParcelError('broken', 'a picture is not in the file')
+      if (image === undefined || !fits(image)) throw new ParcelError('broken', 'a picture is not in the file')
     }
     if (namesProps(value as House)) throw new ParcelError('broken', 'a prop is not in the file')
     return value as House
@@ -97,6 +97,7 @@ export async function withPictures(
 ): Promise<House> {
   const materials = await Promise.all(
     Object.entries(house.materials).map(async ([name, material]) => {
+      if ('from' in material) return [name, material] as const
       let image = material.image.startsWith('data:') ? material.image : await load(material.image)
       if (!fits(image)) image = await convert(image)
       if (!fits(image)) throw new Error(`${name}: a picture that no file takes`)

@@ -237,7 +237,13 @@ export function fieldFaults(value: unknown): Fault[] {
   if (isRecord(value.scene) && check(value.scene, 'scene', 'scene')) each(value.scene.zones, '', 'zone')
   if (isRecord(value.materials)) {
     for (const [name, item] of Object.entries(value.materials)) {
-      check(item, `material "${name}"`, 'material', value.materials, name)
+      check(
+        item,
+        `material "${name}"`,
+        isRecord(item) && 'from' in item ? 'patternMaterial' : 'material',
+        value.materials,
+        name,
+      )
       const image = isRecord(item) && typeof item.image === 'string' ? item.image : ''
       const problem = isPattern(image) ? patternProblem(image) : undefined
       if (problem) say(`material "${name}"`, problem, item, 'image')

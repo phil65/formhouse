@@ -43,9 +43,10 @@ const PAPERS = `
 export function systemPrompt(house: House, options: PromptOptions = {}): string {
   const materials = [
     ...listed(options.materials),
-    ...Object.entries(house.materials).map(
-      ([name, { image }]) =>
-        `${name} (${isPattern(image) ? 'your pattern' : options.files && isFileName(image) ? `the file ${image}` : 'photo of the real house'})`,
+    ...Object.entries(house.materials).map(([name, material]) =>
+      'from' in material
+        ? `${name} (pattern from ${material.from})`
+        : `${name} (${isPattern(material.image) ? 'your pattern' : options.files && isFileName(material.image) ? `the file ${material.image}` : 'photo of the real house'})`,
     ),
   ]
   const firstRoom = house.floors[0]?.rooms[0]?.id ?? 'living'

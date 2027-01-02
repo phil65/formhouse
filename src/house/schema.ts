@@ -32,8 +32,8 @@ export interface House {
   version: 1
   name: string
   scene: Scene
-  /** Photo textures of this house, by name. */
-  materials: Record<string, PhotoMaterial>
+  /** Pictures and pattern programs of this house, by name. */
+  materials: Record<string, PhotoMaterial | PatternMaterial>
   /** From the bottom up. */
   floors: Floor[]
   roofs: Roof[]
@@ -237,6 +237,17 @@ export interface Zone {
   elevation?: number
   /** What the person wants to remember about it ("filter changed in March"). */
   note?: string
+}
+
+export interface PatternMaterial {
+  /** A standard pattern such as "wood" or the name of a file such as "linen.pattern.ts". */
+  from: string
+  options?: Record<string, number | string | boolean>
+  /** Without one the name of the material is its seed. */
+  seed?: number | string
+  image?: never
+  size?: never
+  roughness?: never
 }
 
 export interface PhotoMaterial {

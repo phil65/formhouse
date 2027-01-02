@@ -122,7 +122,7 @@ test('a piece drawn with a pattern takes it to the workshop, into my furniture a
   expect(isPattern(onIt.materials.sonnenbild!.image)).toBe(true)
   expect('patterns' in onBench(onIt)!).toBe(false)
   const back = pieceOf(onBench(onIt)!, onIt)
-  expect(back.patterns!.sonnenbild!.image).toBe(store.house.materials.sonnenbild!.image)
+  expect(back.patterns!.sonnenbild!.image).toBe(store.house.materials.sonnenbild!.image!)
 
   // Kept among my furniture
   const furniture = new Furniture(new Memory())
@@ -138,7 +138,7 @@ test('a piece drawn with a pattern takes it to the workshop, into my furniture a
   ])
   const placed = house.objects.find((o) => o.name === 'Sonnenbild')!
   expect(placed.parts![0]!.accent).toBe('sonnenbild-2')
-  expect(house.materials['sonnenbild-2']!.image).toBe(store.house.materials.sonnenbild!.image)
+  expect(house.materials['sonnenbild-2']!.image).toBe(store.house.materials.sonnenbild!.image!)
   expect(house.materials.sonnenbild).toEqual(other.materials.sonnenbild!)
   expect('patterns' in placed).toBe(false)
 })

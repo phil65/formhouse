@@ -14,7 +14,7 @@ export const LARGEST_SVG_FILE = 2_000_000
 /** Pixels of the longer side when it is drawn into a texture. */
 const PIXELS = 1024
 
-export const isPattern = (image: string): boolean => image.startsWith(PREFIX)
+export const isPattern = (image: string | undefined): boolean => image?.startsWith(PREFIX) ?? false
 
 /** What is in the image itself, or in the memory of the page; everything else is a name. */
 export const isAddress = (image: string): boolean => /^(data|blob):/i.test(image)
@@ -191,7 +191,9 @@ export function picturesOf(house: House, thing: Parameters<typeof materialNames>
   return Object.fromEntries(
     materialNames(thing).flatMap((name) => {
       const material = Object.hasOwn(house.materials, name) ? house.materials[name] : undefined
-      return material && (isPattern(material.image) || isPhoto(material.image)) ? [[name, material]] : []
+      return material?.image !== undefined && (isPattern(material.image) || isPhoto(material.image))
+        ? [[name, material]]
+        : []
     }),
   )
 }
@@ -201,8 +203,8 @@ export const patternsOf = (...of: Parameters<typeof picturesOf>): Record<string,
   Object.fromEntries(Object.entries(picturesOf(...of)).filter(([, { image }]) => isPattern(image)))
 
 /** Whether two materials look the same: the picture, the size of a tile and the shine. */
-const sameLook = (a: PhotoMaterial, b: PhotoMaterial) =>
-  a.image === b.image && String(a.size) === String(b.size) && a.roughness === b.roughness
+const sameLook = (a: House['materials'][string], b: House['materials'][string]) =>
+  a.image !== undefined && a.image === b.image && String(a.size) === String(b.size) && a.roughness === b.roughness
 
 /**
  * A house with the patterns and photos a thing brings along. A name that the house has for something else (another

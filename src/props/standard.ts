@@ -4,6 +4,7 @@
  */
 import { schemaOf } from 'madmanscript/options'
 import type { Meta } from '../meta.js'
+import { STANDARD_PATTERN, isStandardPattern } from '../patterns/index.js'
 import { STANDARD, isStandard } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { isStandardSuite, STANDARD_SUITE } from '../suites/index.js'
@@ -69,3 +70,19 @@ export async function standardSuite(name: string): Promise<StandardPiece | undef
 
 export const standardSuites = async (): Promise<StandardPiece[]> =>
   Promise.all(Object.keys(STANDARD_SUITE).map(async (name) => (await standardSuite(name))!))
+
+/** The patterns that come along, for `from` of a pattern: their names, with a line each. */
+export const STANDARD_PATTERNS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(STANDARD_PATTERN).map(([name, { meta }]) => [name, meta.about]),
+)
+
+/** One of them by its name, with its options and the text of its file; nothing for any other name. */
+export async function standardPattern(name: string): Promise<StandardPiece | undefined> {
+  if (!isStandardPattern(name)) return undefined
+  const { meta, load } = STANDARD_PATTERN[name]!
+  const { default: text, options } = await load()
+  return { name, ...meta, options: schemaOf(options), text: ours(text) }
+}
+
+export const standardPatterns = async (): Promise<StandardPiece[]> =>
+  Promise.all(Object.keys(STANDARD_PATTERN).map(async (name) => (await standardPattern(name))!))

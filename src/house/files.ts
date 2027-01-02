@@ -19,6 +19,7 @@ import {
 import { isModel, readModel } from './model.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
 import type { Fault, ModelError, ModelProblem } from './problem.js'
+import { isStandardPattern } from '../patterns/index.js'
 import { isStandard } from '../pieces/index.js'
 import { isStandardRoom } from '../rooms/index.js'
 import { pointInPolygon } from './plan.js'
@@ -30,7 +31,7 @@ import { refuseBroken } from './validate.js'
  * What a file is used as: a picture on a surface, the program of a piece (`from`) or of a room, which `fillProps` runs, a
  * `look`, or the finished shape of a thing (`from: "sofa.glb"`), of which the bytes are needed.
  */
-export type FileKind = 'picture' | 'prop' | 'room' | 'look' | 'model'
+export type FileKind = 'picture' | 'pattern' | 'prop' | 'room' | 'look' | 'model'
 
 export interface FileUse {
   /** As in the findings: `material "logo"`, `object "chair-1"`. */
@@ -69,7 +70,16 @@ export function filesOf(house: House): NamedFile[] {
     files.set(`${kind} ${name}`, file)
   }
   const shown = usersOf(house)
-  for (const [material, { image }] of Object.entries(house.materials)) {
+  for (const [material, source] of Object.entries(house.materials)) {
+    if ('from' in source) {
+      note(source.from, 'pattern', {
+        where: `material "${material}"`,
+        path: ['materials', material, 'from'],
+        ids: shown.get(material) ?? [],
+      })
+      continue
+    }
+    const { image } = source
     if (isAddress(image)) continue
     const path = ['materials', material, 'image']
     note(image, 'picture', { where: `material "${material}"`, path, ids: shown.get(material) ?? [] })
@@ -152,7 +162,12 @@ export function fileFaults(house: House, files: Files): Fault[] {
     const { problem, model }: { problem?: string; model?: ModelProblem } =
       kind === 'picture' ? pictureIn(files, name) : textIn(files, name)
     // Without a file of the host it is the one that comes along.
-    const comesAlong = kind === 'prop' ? isStandard(name) : kind === 'room' && isStandardRoom(name)
+    const comesAlong =
+      kind === 'pattern'
+        ? isStandardPattern(name)
+        : kind === 'prop'
+          ? isStandard(name)
+          : kind === 'room' && isStandardRoom(name)
     if (!problem || (comesAlong && isNone(problem))) return []
     return uses.map(({ where, path }) => {
       const why =

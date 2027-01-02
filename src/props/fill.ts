@@ -59,6 +59,7 @@ import type {
   P2,
   P3,
   Part,
+  PatternMaterial,
   Room,
 } from '../house/schema.js'
 import { refuseBroken, validateObject } from '../house/validate.js'
@@ -68,7 +69,8 @@ import type { Options, OptionsSchema } from '../sandbox/options.js'
 import { controlsOf } from './controls.js'
 import { modelProp } from './model.js'
 import { onto } from './onto.js'
-import { standardPiece, standardRoom, standardSuite } from './standard.js'
+import type { PatternCheck, PatternProgram } from './pattern.js'
+import { standardPattern, standardPiece, standardRoom, standardSuite } from './standard.js'
 import type { RoomProgram } from './room.js'
 import type { SuiteProgram } from './suite.js'
 import type { PlacedSuite, SuiteInfo, SuiteRequest } from './furnish.js'
@@ -533,7 +535,12 @@ export async function runHouse(
   const suites = textOf.suites ?? new Map<string, SuiteProgram>()
   const old = before && knownRooms.get(before.of)
   // What was known of a room stays known while the house is without it: a change that was refused is tried again.
-  if (!rooms.length && !old?.size) return of
+  const finish = async (find: FindProp) => {
+    if (Object.values(house.materials).some((one) => 'from' in one))
+      find.pattern = await runPatterns(house, programIn(textOf, standardPattern), { end, signal, timeout, before })
+    return find
+  }
+  if (!rooms.length && !old?.size) return finish(of)
   const { furnish } = await import('./furnish.js')
   const all: Rooms = new Map()
   const last = new Map<string, Furnished>()
@@ -601,7 +608,7 @@ export async function runHouse(
   })
   known.set(find, known.get(found)!)
   knownRooms.set(find, all)
-  return find
+  return finish(find)
 }
 
 /** Only a whole house as it was written. */
@@ -660,6 +667,7 @@ export function fillModels(house: WrittenHouse, files: Files): Props {
     if (problem !== undefined) return none(failed(problem, { ...(model && { model }) }))
     return modelProp(readModel(files[from] as Uint8Array), { options, changes: changesFault(changes) ? {} : changes })
   }
+  of.pattern = () => ({ problems: [failed(PROGRAM)] })
   const rooms = house.floors.flatMap((floor) => floor.rooms.filter(isFurnished))
   const others = rooms.map((room): Fault => {
     return { message: `room "${room.id}": the file "${room.from}" ${PROGRAM}`, item: room, key: 'from' }
@@ -777,6 +785,31 @@ function withoutLooks({ look: _, ...house }: WrittenHouse): WrittenHouse {
     return { ...floor, rooms: rooms.map(({ look: _, ...room }) => room) }
   })
   return { ...house, floors }
+}
+
+/** Reads a pattern without drawing it. */
+export const patternOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
+  optionsOf((await import('./pattern.js')).patternProgramOf, text, work)
+
+export type { PatternCheck }
+
+/** One drawing for an editor, including warnings about the file itself. */
+export async function checkPattern(
+  text: string,
+  { timeout = ALL, signal, ...settings }: OptionsWork & Pick<PatternMaterial, 'options' | 'seed'> = {},
+): Promise<PatternCheck> {
+  const { patternProgramOf, draw } = await import('./pattern.js')
+  const { NoTime, ONE } = await import('./read.js')
+  const limits = { timeout: Math.min(timeout, ONE), signal }
+  try {
+    const program = await patternProgramOf(text, limits)
+    const result = await draw(program, settings, limits)
+    if (!Array.isArray(program)) result.problems.push(...program.aside)
+    return result
+  } catch (problem) {
+    if (problem instanceof NoTime) return { problems: [noTime(timeout)] }
+    throw problem
+  }
 }
 
 /** What a file of a piece can be set to, as one JSON Schema, without making the piece; or why it can't be used. */
@@ -1088,4 +1121,55 @@ function trialRoom(): House {
     rooms: [{ id: TRIAL, name: 'Room', outline, floor: 'planks:#d9c3a0', walls: '#f2eee6' }],
   }
   return { ...bench(), floors: [floor] }
+}
+
+type PatternEntry = PatternCheck & { text: string }
+type FindPattern = NonNullable<FindProp['pattern']>
+const knownPatterns = new WeakMap<FindPattern, Map<string, PatternEntry>>()
+
+async function runPatterns(
+  house: House,
+  read: (name: string) => Promise<Text>,
+  { end, signal, timeout, before }: PropsOptions & { end: number; timeout: number },
+): Promise<FindPattern> {
+  const { patternProgramOf, draw } = await import('./pattern.js')
+  const { NoTime, ONE } = await import('./read.js')
+  const old = before?.of.pattern && knownPatterns.get(before.of.pattern)
+  const made = new Map<string, PatternEntry>()
+  const programs = new Map<string, PatternProgram>()
+  const keyOf = (name: string, { from, options, seed }: PatternMaterial) =>
+    JSON.stringify([from, options, seed ?? name])
+  const limits = () => {
+    signal?.throwIfAborted()
+    const left = end - performance.now()
+    if (left <= 0) throw new NoTime()
+    return { timeout: Math.min(ONE, left), signal }
+  }
+  for (const [name, source] of Object.entries(house.materials)) {
+    if (!('from' in source)) continue
+    const key = keyOf(name, source)
+    if (made.has(key)) continue
+    const { from, seed = name, options } = source
+    const { text, problem } = await read(from)
+    if (text === undefined) {
+      made.set(key, { text: '', problems: [failed(withKind(from, problem, 'pattern', from))] })
+      continue
+    }
+    const kept = old?.get(key)
+    if (kept?.text === text && kept.material) {
+      made.set(key, kept)
+      continue
+    }
+    try {
+      const program = programs.get(text) ?? (await patternProgramOf(text, limits()))
+      programs.set(text, program)
+      made.set(key, { text, ...(await draw(program, { seed, options }, limits())) })
+    } catch (problem) {
+      if (!(problem instanceof NoTime)) throw problem
+      made.set(key, { text, problems: [noTime(timeout)] })
+    }
+  }
+  const find: FindPattern = (name, source) => made.get(keyOf(name, source))
+  knownPatterns.set(find, made)
+  return find
 }

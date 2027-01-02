@@ -34,7 +34,7 @@ export function faultOf(problem: unknown, limits: RunOptions, missing: string): 
 
 export async function readProp(
   text: string,
-  level: 'piece' | 'room' | 'suite',
+  level: 'pattern' | 'piece' | 'room' | 'suite',
   settings: Omit<GeneratorOptions, 'timeout' | 'trusted'>,
   limits: RunOptions,
   missing: string,
