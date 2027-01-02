@@ -140,7 +140,7 @@ test('programs by themselves, for a host without a screen', async () => {
   expect(programs).not.toMatch(/look\(|show\(|select\(|person's view|undefined/)
   for (const { name } of skills()) expect(programs).toContain(`- ${name}: `)
   // Its example runs, and the prompt has the same functions.
-  const [, example] = /not in your head:\n([^]*?)\n\n/.exec(programs)!
+  const [, example] = /positions in code:\n([^]*?)\n\n/.exec(programs)!
   const { store, run } = program()
   await run(`${example}\nreturn 1`)
   expect(store.house).not.toEqual(house)

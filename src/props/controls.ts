@@ -22,6 +22,7 @@ export function controlsOf(options: Options, set: OptionValues): Control[] {
     name,
     ...kindOf(option, all[name]!),
     ...(option.means && { means: option.means }),
+    ...(option.look && { look: option.look }),
     value: all[name]!,
     initial: option.default,
   }))

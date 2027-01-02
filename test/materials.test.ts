@@ -389,3 +389,36 @@ describe('pictures with holes', () => {
     ])
   })
 })
+
+test('named wood runs down a leg and the same picture lies under board joints', () => {
+  const house = withPhotos({ 'my-oak': { image: 'oak.jpg', size: [1.6, 0.6], grain: true } })
+  const lib = new MaterialLibrary(house)
+  const wood = standard(lib.get('my-oak'))
+  expect(lib.get('metal:my-oak')).toBe(wood)
+  wood.map = new THREE.Texture()
+  const leg = buildObject(
+    {
+      id: 'leg',
+      type: 'custom',
+      position: [0, 0],
+      rotation: 0,
+      parts: [{ name: 'leg', shape: 'box', size: [0.05, 0.05, 0.8], surface: 'my-oak' }],
+    },
+    lib,
+    house.scene,
+  )
+  const geometry = (leg.children[0] as THREE.Mesh).geometry
+  const uv = geometry.getAttribute('uv')
+  const normal = geometry.getAttribute('normal')
+  const along = Array.from({ length: uv.count }, (_, i) => i)
+    .filter((i) => normal.getZ(i) === 1)
+    .map((i) => uv.getX(i))
+  expect(Math.max(...along) - Math.min(...along)).toBeCloseTo(0.8)
+  const boards = lib.get('planks:my-oak') as PictureMaterial
+  expect(boards.boards).toBe(true)
+  expect(boards.clone().boards).toBe(true)
+  expect(boards.customProgramCacheKey()).not.toBe(wood.customProgramCacheKey())
+  lib.setHouse(withPhotos({ 'my-oak': { image: 'cherry.jpg', size: [1.6, 0.6], grain: true } }))
+  expect(lib.get('planks:my-oak')).not.toBe(boards)
+  lib.dispose()
+})

@@ -47,7 +47,7 @@ export const options: Options = {
   accent: {
     type: 'string',
     format: 'color',
-    default: '#cf8a3c',
+    default: '#9d7fc0',
     description: 'Of the hanging flowers',
   },
 }
@@ -68,7 +68,7 @@ export const options = {
   vines: { type: 'string', enum: ['none', 'sparse', 'full', 'overgrown'], default: 'full' },
   lights: { type: 'boolean', default: true },
   wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of the hanging flowers' },
+  accent: { type: 'string', format: 'color', default: '#9d7fc0', description: 'Of the hanging flowers' },
 } as const
 
 const cloud: PartFields = { shape: 'turned', profile: [[0.35, 0], [0.76, 0.14], [0.96, 0.34],

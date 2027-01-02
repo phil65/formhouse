@@ -60,7 +60,12 @@ export async function propText(
 async function differs(made: PropText, parts: Part[], recipe?: Recipe): Promise<{ wrong?: string; prop: Prop }> {
   const { text = '', options, seed, files, look, changes } = made as Exclude<PropText, { problem: string }>
   const thing = { from: '', options, seed, changes }
-  const around = () => ({ high: recipe?.file?.high ?? USUAL_HIGH, looks: look ? [look] : [], roll: BY_ITSELF })
+  const around = () => ({
+    materials: recipe?.file?.materials,
+    high: recipe?.file?.high ?? USUAL_HIGH,
+    looks: look ? [look] : [],
+    roll: BY_ITSELF,
+  })
   const prop = (await runProps([thing], { ...files, '': text }, { around }))(thing)!
   const wrong = prop.faults.find(({ severity }) => severity === 'error')
   if (wrong) return { wrong: `as a file it ${wrong.message}`, prop }

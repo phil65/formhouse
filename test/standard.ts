@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { patternOptions, propOptions, roomOptions, suiteOptions } from '../src/props/fill'
+import { patternOptions, declaredOptions, roomOptions, suiteOptions } from '../src/props/fill'
 import { type OptionsSchema, usualEra } from '../src/sandbox/options'
 import { asModule, whole, written } from './styles'
 
@@ -25,7 +25,7 @@ function addTaste(found: Record<string, Choices>, properties: OptionsSchema['pro
 export async function standardFiles(folder: string): Promise<Record<string, string>> {
   const kind = basename(folder)
   const kinds = {
-    pieces: [propOptions, 'STANDARD', 'isStandard'],
+    pieces: [declaredOptions, 'STANDARD', 'isStandard'],
     rooms: [roomOptions, 'STANDARD_ROOM', 'isStandardRoom'],
     suites: [suiteOptions, 'STANDARD_SUITE', 'isStandardSuite'],
     patterns: [patternOptions, 'STANDARD_PATTERN', 'isStandardPattern'],

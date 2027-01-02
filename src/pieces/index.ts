@@ -106,6 +106,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./bench.js'),
   },
+  billiards: {
+    meta: {
+      about: 'A pool or snooker table with six drop pockets, two cues and the balls set for the break',
+      roles: ['play'],
+      tags: ['wood', 'cloth'],
+    },
+    load: () => import('./billiards.js'),
+  },
   bistro: {
     meta: {
       about: 'A tubular garden chair with a bowed panel or rows of cord across its back',
@@ -230,6 +238,22 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./chandelier.js'),
   },
+  chess: {
+    meta: {
+      about: 'An inlaid chessboard with turned men at the start, in the Spanish opening or in a rook ending',
+      roles: ['play', 'ornament'],
+      tags: ['wood', 'elegant'],
+    },
+    load: () => import('./chess.js'),
+  },
+  chest: {
+    meta: {
+      about: 'A lined storage chest with handles and a hinged flat or domed lid',
+      roles: ['storage'],
+      tags: ['wood', 'rustic'],
+    },
+    load: () => import('./chest.js'),
+  },
   cinema: {
     meta: {
       about: 'A row of cinema seats that tip up separately between shared armrests',
@@ -285,6 +309,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'industrial'],
     },
     load: () => import('./coinwasher.js'),
+  },
+  console: {
+    meta: {
+      about: 'A shallow console table with a beaded apron and a vase of flowers',
+      roles: ['display'],
+      tags: ['wood', 'elegant'],
+    },
+    load: () => import('./console.js'),
   },
   cordchair: {
     meta: {
@@ -398,6 +430,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./dressform.js'),
   },
+  easel: {
+    meta: {
+      about: 'A studio easel with a picture between an adjustable shelf and a sliding clamp',
+      roles: ['picture'],
+      tags: ['wood', 'paper'],
+    },
+    load: () => import('./easel.js'),
+  },
   firepit: {
     meta: {
       about: 'A garden fire in a spun bowl, a concrete table or a ring of fieldstones',
@@ -421,6 +461,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['cloth', 'wood'],
     },
     load: () => import('./fittingbooth.js'),
+  },
+  floorclock: {
+    meta: {
+      about: 'A grandfather clock with a Roman dial, twin weights and a pendulum behind a glazed door',
+      roles: ['clock'],
+      tags: ['wood', 'glass', 'victorian'],
+    },
+    load: () => import('./floorclock.js'),
   },
   floorlamp: {
     meta: {
@@ -472,6 +520,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./gazebo.js'),
   },
+  globe: {
+    meta: {
+      about: 'A world globe on a tilted axis in a meridian ring, for a desk or the floor',
+      roles: ['ornament'],
+      tags: ['wood', 'metal', 'victorian'],
+    },
+    load: () => import('./globe.js'),
+  },
   goal: {
     meta: {
       about: 'A small football goal with a sloping net and striped posts',
@@ -479,6 +535,22 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'suburb', 'metal'],
     },
     load: () => import('./goal.js'),
+  },
+  grand: {
+    meta: {
+      about: 'A grand piano with a hinged lid and key cover, three pedals and an open score',
+      roles: ['piano'],
+      tags: ['wood', 'elegant'],
+    },
+    load: () => import('./grand.js'),
+  },
+  hallstand: {
+    meta: {
+      about: 'A hall stand with coats on pegs, hats, a bench and shoes underneath',
+      roles: ['coatrack', 'bench'],
+      tags: ['wood', 'cloth', 'cosy'],
+    },
+    load: () => import('./hallstand.js'),
   },
   hearth: {
     meta: {
@@ -511,6 +583,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['garden', 'wood', 'nordic'],
     },
     load: () => import('./hottub.js'),
+  },
+  hutch: {
+    meta: {
+      about: 'A kitchen dresser with cupboards and open or glazed shelves of china or pantry jars',
+      roles: ['shelf', 'counter'],
+      tags: ['wood', 'glass', 'cosy'],
+    },
+    load: () => import('./hutch.js'),
   },
   hydrant: {
     meta: {
@@ -1031,6 +1111,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./tavernset.js'),
   },
+  telescope: {
+    meta: {
+      about: 'A refracting telescope in a fork on a tripod or a pedestal, with a drawtube and an optional finder',
+      roles: ['tools'],
+      tags: ['metal', 'glass'],
+    },
+    load: () => import('./telescope.js'),
+  },
   tent: {
     meta: {
       about: 'A dome tent for a garden or a camp: two poles cross over it, one goes in from its front',
@@ -1097,6 +1185,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'contemporary'],
     },
     load: () => import('./tvbench.js'),
+  },
+  vanity: {
+    meta: {
+      about: 'A dressing table with an oval mirror, perfume bottles and optional globe lights',
+      roles: ['desk', 'mirror'],
+      tags: ['wood', 'glass', 'elegant'],
+    },
+    load: () => import('./vanity.js'),
   },
   vase: {
     meta: {

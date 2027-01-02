@@ -84,9 +84,33 @@ A few details that save work:
   Use `means: 'material'` or `means: 'era'` on a list of texts. An option called `era` with the choices `modern`, `classic` and `rustic` already means that.
   Leave the mark off when the choice is unclear. A plant has leaves and a pot. A fridge takes its color from different options as its era changes.
 
-The [look](programs.md#looks) of the house still sets options by name. It can give all the wood one color.
 To turn one piece red, the gallery marks `fabric` on a sofa, `wood` on a table and `paint` on a car.
 The same marks appear on `Control` and can be given to `param()` in the workshop.
+
+### One material for many pieces
+
+Every color option takes a house material name as well as `#rrggbb`. Here the table, chairs and door share one drawing.
+Change `oak` to `cherry` in the [pattern](programs.md#patterns) and all three change together.
+
+```json
+{
+  "materials": { "my-oak": { "from": "wood", "options": { "kind": "oak", "knots": 0.3 } } },
+  "look": { "values": { "wood": "my-oak" } }
+}
+```
+
+Give the door `"surface": "my-oak"`. The [look](programs.md#looks) reaches pieces through rooms and suites.
+For one different shelf, give it `"options": { "wood": "walnut" }`. A wood option takes any `kind` from the
+[wood pattern](../patterns/wood.pattern.ts). A house material called `walnut` wins. To change one table through
+its main color, use `restyleObject(house, 'table-1', { material: 'walnut' })`.
+
+Keep writing `surface: 'wood:' + set.wood`. A named material supplies the whole surface after any prefix.
+`planks:` keeps its board joints over the drawing. For arithmetic use `baseColor(set.wood)`. It returns a hex color
+unchanged and uses the option's default for a name. Pass a second argument such as `'#987654'` to choose the fallback.
+
+Pass `{ materials: house.materials }` to `propOptions` or `checkProp` and the material table itself to
+`standardPiece('table', house.materials)`. A preview returns its drawings in `materials`. Without a material table,
+it draws known woods and warns about a missing name while showing a plain color.
 
 ### Doors, drawers, lids
 
@@ -240,6 +264,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `bathtub` | A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround | `length`, `era`, `filled`, `bubbles`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
+| `billiards` | A pool or snooker table with six drop pockets, two cues and the balls set for the break | `game`, `wood`, `felt`, `metal`, `cues` |
 | `bistro` | A tubular garden chair with a bowed panel or rows of cord across its back | `width`, `height`, `arms`, `backrest`, `pad`, `metal`, `wood`, `fabric` |
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `bollard` | A low path light with an overhanging cap and optional louvres | `height`, `diameter`, `louvres`, `metal`, `light` |
@@ -255,6 +280,8 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
 | `chair` | A dining or desk chair with slats, rails, a panel, a horseshoe rail or a padded back | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `chandelier` | A chandelier with sweeping arms, candle sockets and optional crystal drops | `arms`, `tiers`, `diameter`, `drop`, `crystals`, `metal`, `soft`, `light` |
+| `chess` | An inlaid chessboard with turned men at the start, in the Spanish opening or in a rook ending | `square`, `position`, `wood`, `soft`, `white`, `black` |
+| `chest` | A lined storage chest with handles and a hinged flat or domed lid | `width`, `depth`, `lid`, `wood`, `metal`, `soft` |
 | `cinema` | A row of cinema seats that tip up separately between shared armrests | `seats`, `spacing`, `fabric`, `cloth`, `accent`, `metal` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
@@ -262,6 +289,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `coatrack` | A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips | `hooks`, `shelf`, `wood`, `metal`, `accent` |
 | `coffeetable` | A coffee table with an optional lower shelf for magazines | `shape`, `width`, `topHeight`, `era`, `wood`, `top`, `shelf`, `laid` |
 | `coinwasher` | A front loading washer with a coin slot, programme dial and optional dryer above | `stacked`, `metal`, `accent`, `loaded` |
+| `console` | A shallow console table with a beaded apron and a vase of flowers | `width`, `depth`, `era`, `wood`, `metal`, `top`, `laid` |
 | `cordchair` | A garden chair strung with a fan of cords between two steel hoops | `width`, `cords`, `accent`, `metal`, `pad`, `fabric` |
 | `cornershower` | A shower with glass on two sides and a hinged door | `width`, `depth`, `right`, `metal`, `bottles` |
 | `cot` | A nursery cot with slatted sides, solid ends and a mattress at two levels | `size`, `raised`, `wood`, `soft`, `accent` |
@@ -276,20 +304,26 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `display` | Trays of bread, books, flowers, groceries, records, hardware or lamps | `width`, `levels`, `window`, `goods`, `wood`, `accent` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
 | `dressform` | A linen dress form with a waist tape on an adjustable stand | `fabric`, `wood`, `accent` |
+| `easel` | A studio easel with a picture between an adjustable shelf and a sliding clamp | `canvasWidth`, `ledgeHeight`, `wood`, `metal`, `subject`, `night` |
 | `firepit` | A garden fire in a spun bowl, a concrete table or a ring of fieldstones | `rim`, `diameter`, `rimColor`, `fuel`, `lit` |
 | `firewood` | A winter supply of split firewood between two stakes with an optional cap or roof | `columns`, `rows`, `cover`, `snow`, `wood` |
 | `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
+| `floorclock` | A grandfather clock with a Roman dial, twin weights and a pendulum behind a glazed door | `height`, `hour`, `minute`, `wood`, `metal`, `arch` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `notes`, `right` |
 | `garland` | A string of lights in hanging bays, with optional stars and posts | `bays`, `span`, `sag`, `lights`, `posts`, `stars`, `multi`, `light` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `eavesHeight`, `walls`, `lights`, `fabric`, `accent`, `metal` |
+| `globe` | A world globe on a tilted axis in a meridian ring, for a desk or the floor | `diameter`, `stand`, `longitude`, `ocean`, `land`, `metal`, `wood` |
 | `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `clearWidth` |
+| `grand` | A grand piano with a hinged lid and key cover, three pedals and an open score | `depth`, `paint`, `metal`, `score` |
+| `hallstand` | A hall stand with coats on pegs, hats, a bench and shoes underneath | `hooks`, `junior`, `shelf`, `pad`, `wood`, `fabric`, `accent`, `metal` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |
 | `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `rimHeight` |
 | `hottub` | A round wooden hot tub with two hoops, optional steps and bubbling jets | `diameter`, `rimHeight`, `jets`, `steps`, `lined`, `wood`, `metal`, `water` |
+| `hutch` | A kitchen dresser with cupboards and open or glazed shelves of china or pantry jars | `width`, `height`, `glazed`, `goods`, `wood`, `metal` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
 | `jars` | Rows of preserves under checked lids, luminous potion flasks or corked bottles | `goods`, `count`, `rows`, `spacing`, `labels`, `accent` |
@@ -354,6 +388,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `tabletennis` | An outdoor table tennis table on concrete trestles with a steel net | `metal`, `paint`, `bats` |
 | `taskchair` | A swivel chair with a padded back and five castors | `fabric`, `metal`, `arms`, `high` |
 | `tavernset` | A Greek café table with two painted rush-seat chairs | `paint`, `wood`, `rush`, `round` |
+| `telescope` | A refracting telescope in a fork on a tripod or a pedestal, with a drawtube and an optional finder | `length`, `angle`, `mount`, `finder`, `paint`, `metal`, `wood` |
 | `tent` | A dome tent for a garden or a camp: two poles cross over it, one goes in from its front | `width`, `height`, `open`, `porch`, `ropes`, `fabric`, `accent`, `metal` |
 | `toilet` | A glazed bowl with a lifting lid and a concealed, close coupled or raised cistern | `era`, `porcelain`, `wood`, `metal` |
 | `tools` | A board with a hammer, a handsaw, tongs and chisels | `width`, `wood`, `metal`, `accent` |
@@ -362,6 +397,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `trolley` | A serving trolley with lipped trays, a bent handle and four castors | `trays`, `width`, `wood`, `metal`, `accent` |
 | `trough` | A wooden horse trough on two sleepers, full or dry | `full`, `wood`, `metal` |
 | `tvbench` | A low cabinet with a television on twin feet, drop fronts and an open cable bay | `bays`, `screen`, `doors`, `wood`, `soft`, `metal` |
+| `vanity` | A dressing table with an oval mirror, perfume bottles and optional globe lights | `width`, `drawers`, `lights`, `wood`, `metal`, `accent` |
 | `vase` | A small vase, to stand on something | `bodyHeight`, `twigs`, `accent` |
 | `wagon` | A freight wagon on spoked wheels with an optional canvas cover | `covered`, `wood`, `metal`, `accent`, `canvas` |
 | `walllantern` | A porch lantern with a swept wall bracket, tapered glass and a hipped cap | `lantern`, `bars`, `metal`, `light` |
@@ -403,17 +439,24 @@ starts empty. On the wall shelf, `use` chooses the board and its lip. The board 
 
 On either shape of `coffeetable`, `shelf: true` adds a shelf with magazines. Set `laid: false` to leave the tabletop clear.
 
+
+### In the hall and the music room
 ### Lighting and cellar shelves
-
-On a `chandelier`, `arms` counts the lower candles. A second tier carries half as many, rounded up, with at least three.
-The `candlehoop` carries six above for every ten below. Both take `drop` from the ceiling to the lowest part.
-For a row of caged lamps use `pendant` with `shade: "cage"`. A `garland` repeats its `span` and `lights` in each bay.
-With `posts: true` it stands on the ground. Without posts it hangs just below the ceiling.
-
-Set `support` on a `barrel` to `lying` or `cradle` to face the head towards the front. Its height includes the cradle.
-A `winerack` holds bottles on their sides. Set `diagonal: true` for diamond openings or `full: 0` to leave the rack bare.
 A `pantry` puts rows of `jars` on its boards. Set `bins: false` to use the bottom board for jars too.
+A `winerack` holds bottles on their sides. Set `diagonal: true` for diamond openings or `full: 0` to leave the rack bare.
+For a row of caged lamps use `pendant` with `shade: "cage"`. A `garland` repeats its `span` and `lights` in each bay.
+For curtains, `drop` measures from pole to hem, from 0.4 to 4 metres. Set `lift: 0` on the object for a hem at the floor.
+On a `chandelier`, `arms` counts the lower candles. A second tier carries half as many, rounded up, with at least three.
 On either piece choose `preserves`, `potions` or `bottles` for `goods`.
+On the `grand`, `open: ["key cover"]` uncovers the keyboard and leaves the lid down. Use `open: true` to lift both.
+Set `support` on a `barrel` to `lying` or `cradle` to face the head towards the front. Its height includes the cradle.
+The `candlehoop` carries six above for every ten below. Both take `drop` from the ceiling to the lowest part.
+The `floorclock` shows the chosen `hour` and `minute` and its door opens to the weights and pendulum.
+The `hutch` fits its doors to the width. Set `glazed: true` for glass doors above the counter and
+To put `chess` on a table, give it `stands` with the table's id. Allow 8.8 times the side of a square for the board
+With `posts: true` it stands on the ground. Without posts it hangs just below the ceiling.
+`goods: "empty"` to fill the shelves yourself. On the `hallstand`, `junior: true` lowers the pegs and bench together.
+with its border. The `billiards` table sets its size and the balls for the break by `game`.
 
 ### Fitted furniture
 

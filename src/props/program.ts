@@ -10,12 +10,13 @@ import type { HouseObject, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
+import { namedSurface } from './colors.js'
 import { arc, arcPoints, offset } from './arc.js'
 import { cutAll, wholeText } from './cut-all.js'
 import { type About, error, faultOf, readProp } from './read.js'
 
 /** The functions there are in the file of a piece. */
-export const HELPERS = ['part', 'put', 'group', 'box', 'arc', 'arcPoints', 'offset', 'cutAll'] as const
+export const HELPERS = ['part', 'put', 'group', 'box', 'arc', 'arcPoints', 'offset', 'cutAll', 'baseColor'] as const
 /** Files from before these were there may have functions of their own by such names. */
 const LATER = HELPERS.slice(2)
 /** Parts that one call of `group` or `box` takes or makes: no time limit stops what the host does in a call. */
@@ -82,7 +83,13 @@ export { type About, NoTime, ONE } from './read.js'
 export interface PropProgram extends About {
   options: Options
   /** `set` has every option. Rejects when it is aborted, or with `NoTime`. */
-  run(where: Where, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<Made>
+  run(
+    where: Where,
+    roll: (name: string) => number,
+    set: OptionValues,
+    limits: RunOptions,
+    materials?: string[],
+  ): Promise<Made>
 }
 
 const broken = (...faults: PropFault[]): Made => ({ parts: [], puts: [], faults })
@@ -94,7 +101,7 @@ export async function programOf(text: string, limits: RunOptions = {}): Promise<
   const program = await readProp(text, 'piece', settings, limits, NO_PIECE)
   if (Array.isArray(program)) return program
   const { generator, ...about } = program
-  return { ...about, run: (...given) => runOnce(generator, ...given) }
+  return { ...about, run: (...given) => runOnce(generator, about.options, ...given) }
 }
 
 interface MadeEntry {
@@ -118,10 +125,12 @@ const GROUP_FIELDS = ['parts', 'at', 'about', 'rotate', 'toward', 'mirror']
 
 async function runOnce(
   generator: Generator,
+  options: Options,
   where: Where,
   roll: (name: string) => number,
   set: OptionValues,
   limits: RunOptions,
+  materials: string[] = [],
 ): Promise<Made> {
   /** What the helpers made, by name, with the line of the call. */
   const made = new Map<string, MadeEntry>()
@@ -287,6 +296,13 @@ async function runOnce(
     return out
   }
   const help: Help = (helper, name, fields, line) => {
+    if (helper === 'baseColor') {
+      const hex = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+      if (hex(name)) return name
+      if (hex(fields)) return fields
+      const key = Object.keys(options).find((key) => set[key] === name && hex(options[key]!.default))
+      return key ? options[key]!.default : '#b98d63'
+    }
     if (helper === 'box') return measure(name)
     if (helper === 'arc') return arc(name)
     if (helper === 'arcPoints') return arcPoints(name)
@@ -297,6 +313,9 @@ async function runOnce(
     if (!isRecord(fields)) throw fail(`${helper}("${name}", { … }): the fields are missing`)
     refuseTwice(name)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+    if (helper === 'part')
+      for (const key of ['surface', 'accent'])
+        if (typeof plain[key] === 'string') plain[key] = namedSurface(plain[key], materials)
     const own = helper === 'part' ? { ...plain, name } : { ...plain, id: name }
     const wrong = helper === 'part' ? wrongPiece({ parts: [own as unknown as Part] }) : wrongPut(own)
     if (wrong) throw fail(wrong)

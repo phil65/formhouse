@@ -38,7 +38,15 @@ export async function adjusting(
     }
     if (recipe) {
       const { adjusted } = await import('../agent/carpentry.js')
-      const item = await adjusted(object, changes, undefined)
+      const names = Object.values(changes).filter(
+        (value): value is string => typeof value === 'string' && Object.hasOwn(house.materials, value),
+      )
+      const file = recipe.file
+      const next =
+        file && names.length
+          ? { ...recipe, file: { ...file, materials: [...new Set([...(file.materials ?? []), ...names])] } }
+          : recipe
+      const item = await adjusted({ ...object, recipe: next }, changes, undefined)
       if (!item) throw new EditError([`${id}: its programs build nothing with these options. Try another setting`])
       omitDefaults(item.recipe.values)
       return { item, made: { ...object, ...item } }

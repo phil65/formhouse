@@ -125,9 +125,9 @@ export async function make(show: Exhibit, settings: Settings): Promise<House> {
   }
   const { options, seed } = request(show, settings)
   if (level === 'piece') {
-    const { parts, problems } = await checkProp(text!, { options, seed })
+    const { parts, problems, materials } = await checkProp(text!, { options, seed })
     if (!parts?.length) throw new Error(problems[0]?.message ?? 'This piece has no parts.')
-    return bench({ type: 'custom', parts })
+    return { ...bench({ type: 'custom', parts }), materials: materials ?? {} }
   }
   if (level === 'pattern') {
     const { material, problems } = await checkPattern(text!, { options, seed })

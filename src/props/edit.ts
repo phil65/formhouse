@@ -110,6 +110,7 @@ export async function editRunning(
 const heard = (house: House) =>
   JSON.stringify([
     house.look,
+    Object.entries(house.materials).map(([name, source]) => ('from' in source ? [name, source] : name)),
     house.floors.map((floor) => [
       floor.id,
       floor.height,
@@ -130,7 +131,7 @@ export const asking = (of: FindProp | undefined, unknown: NamedProp[]): FindProp
       if (!found && from !== undefined) unknown.push({ from, options, seed, look, changes, floor, position, id })
       return found
     },
-    { room: of?.room, pattern: of?.pattern },
+    { room: of?.room, pattern: of?.pattern, woods: of?.woods },
   )
 
 const looksIn = ({ look, floors }: House) =>

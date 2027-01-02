@@ -119,7 +119,7 @@ export function toldOf(house: House, floor: Floor, room: Room): Told {
 
 /** All that decides how a room is furnished: another text, another arrangement. The looks are for its pieces. */
 export const roomKey = (house: House, floor: Floor, room: Room): string =>
-  JSON.stringify([room.id, house.look, toldOf(house, floor, room).house])
+  JSON.stringify([room.id, house.look, Object.keys(house.materials), toldOf(house, floor, room).house])
 
 /** What there is of the house itself under ids that things of this room would have, a wall or a window too: ids are there once. */
 const namesIn = (house: House, room: Room): Set<string> => {

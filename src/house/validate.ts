@@ -679,6 +679,7 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
 
     if (value.startsWith('#')) return
     const [name = '', tint] = value.split(':')
+    if (tint && Object.hasOwn(house.materials, tint)) return
     const isColor = CSS_COLORS.has(name.toLowerCase())
     if (isColor && tint && !names.has(name)) {
       const instead = tint.startsWith('#') || cssColor(tint) ? `write "${tint}"` : 'write one color, such as "#rrggbb"'
