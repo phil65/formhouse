@@ -4,7 +4,7 @@ import type { OptionValues } from 'madmanscript/options'
 import { checkPlace, type Place, type Places, PlaceError } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { readLook } from '../house/look.js'
-import { isRecord } from '../house/shapes.js'
+import { boundedFlat, FlatLimitError, isRecord } from '../house/shapes.js'
 import type { HouseObject, Look, P2, P3, Rect, Side, Surface } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import type { Access } from '../house/ways.js'
@@ -246,14 +246,27 @@ function sorted(value: unknown, made: RoomItem[]): RoomRun {
   if (odd) return broken(error(`gives back "${odd}", but there is only things, arrangements, look, walls and floor`))
   if (!Array.isArray(things) || !Array.isArray(arrangements))
     return broken(error(`things and arrangements must be lists: ${like}`))
-  const flat = (list: unknown) => ([list] as unknown[]).flat(Infinity).filter(Boolean)
   const all = (arrangements as unknown[]).filter(Boolean)
   if (all.length > MOST_ARRANGEMENTS)
     return broken(error(`gives back ${all.length} arrangements, at most ${MOST_ARRANGEMENTS} are tried`))
+  let shared: unknown[]
+  try {
+    shared = boundedFlat(things)
+  } catch (problem) {
+    if (problem instanceof FlatLimitError) return broken(error(problem.message))
+    throw problem
+  }
   const listed: RoomItem[][] = []
   for (const one of all.length ? all : [[]]) {
     const own: RoomItem[] = []
-    for (const item of [...flat(one), ...flat(things)]) {
+    let items: unknown[]
+    try {
+      items = [...boundedFlat(one), ...shared]
+    } catch (problem) {
+      if (problem instanceof FlatLimitError) return broken(error(problem.message))
+      throw problem
+    }
+    for (const item of items) {
       // Only what was checked counts, whatever has become of it since.
       const entry = isRecord(item) ? made[Number(item.call) - 1] : undefined
       if (!entry) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))

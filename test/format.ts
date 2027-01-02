@@ -1,8 +1,18 @@
+import { SPECIES } from '../src/scenery/species'
+
+const SPECIES_IMPORT = "import type { Species } from '../scenery/species.js'"
+
+/** Schema text as shown to agents: with `Species` inlined instead of a relative import. */
+export const formatText = (schema: string): string => {
+  const inline = `/** Tree species for \`type: 'tree'\`. */\nexport type Species = ${SPECIES.map((s) => `'${s}'`).join(' | ')}`
+  return schema.trim().replace(SPECIES_IMPORT, inline)
+}
+
 /** What `src/house/format.ts` must be; `bun scripts/format.ts` writes it. */
 export const formatFile = (schema: string): string => `/** Written by \`bun scripts/format.ts\` from schema.ts. */
 
 /** The house file field by field: its types in TypeScript, with what each field means. */
-export const FORMAT = ${'`'}${schema.trim().replace(/[\\`$]/g, '\\$&')}${'`'}
+export const FORMAT = ${'`'}${formatText(schema).replace(/[\\`$]/g, '\\$&')}${'`'}
 `
 
 // ---------------------------------------------------------------- docs/parts.md

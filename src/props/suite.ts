@@ -3,7 +3,7 @@ import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
 import type { OptionValues } from 'madmanscript/options'
 import type { Place } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
-import { isRecord } from '../house/shapes.js'
+import { boundedFlat, FlatLimitError, isRecord } from '../house/shapes.js'
 import type { P2, Rect } from '../house/schema.js'
 import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
@@ -116,14 +116,27 @@ function sorted(value: unknown, made: Listed[]): SuiteRun {
   if (uniqueDrop.length !== drop.length) return broken(error('drop lists a thing name more than once'))
   if (!Array.isArray(things) || !Array.isArray(arrangements))
     return broken(error(`things and arrangements must be lists: ${like}`))
-  const flat = (list: unknown) => ([list] as unknown[]).flat(Infinity).filter(Boolean)
   const all = (arrangements as unknown[]).filter(Boolean)
   if (all.length > MOST_ARRANGEMENTS)
     return broken(error(`gives back ${all.length} arrangements, at most ${MOST_ARRANGEMENTS} are tried`))
+  let shared: unknown[]
+  try {
+    shared = boundedFlat(things)
+  } catch (problem) {
+    if (problem instanceof FlatLimitError) return broken(error(problem.message))
+    throw problem
+  }
   const listed: Listed[][] = []
   for (const one of all.length ? all : [[]]) {
     const own: Listed[] = []
-    for (const item of [...flat(one), ...flat(things)]) {
+    let items: unknown[]
+    try {
+      items = [...boundedFlat(one), ...shared]
+    } catch (problem) {
+      if (problem instanceof FlatLimitError) return broken(error(problem.message))
+      throw problem
+    }
+    for (const item of items) {
       const thing = isRecord(item) ? made[Number(item.call) - 1] : undefined
       if (!thing) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))
       const { id, line } = thing

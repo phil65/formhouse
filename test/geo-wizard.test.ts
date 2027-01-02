@@ -343,6 +343,27 @@ describe('Terrarium DEM tile math and bilinear sampler', () => {
     // When origin is outside loaded tiles, falls back to minimum elevation of loaded tiles.
     const s2 = terrariumSampler([tile], { lon: ORIGIN.lon + 1, lat: ORIGIN.lat, elevation: 0 })
     expect(s2.baseElevation).toBeCloseTo(350, 1)
+
+    // Antimeridian wrapping in terrariumSampler: samples wrap modulo 2^zoom in both directions.
+    const fillTile = (z: number, x: number, y: number, elev: number): DecodedTerrariumTile => {
+      const [tr, tg, tb] = encodeTerrarium(elev)
+      const buf = new Uint8Array(4 * 4 * 4)
+      for (let i = 0; i < 16; i++) {
+        buf[i * 4] = tr
+        buf[i * 4 + 1] = tg
+        buf[i * 4 + 2] = tb
+        buf[i * 4 + 3] = 255
+      }
+      return { z, x, y, width: 4, height: 4, data: buf }
+    }
+    const westTile = fillTile(14, 16383, 8192, 120)
+    const eastTile = fillTile(14, 0, 8192, 240)
+    const eastCross = terrariumSampler([westTile, eastTile], { lon: 179.995, lat: -0.005 })
+    expect(eastCross.absoluteAt(0, 0)).toBeCloseTo(120, 1)
+    expect(eastCross.absoluteAt(1000, 0)).toBeCloseTo(240, 1)
+    const westCross = terrariumSampler([westTile, eastTile], { lon: -179.995, lat: -0.005 })
+    expect(westCross.absoluteAt(0, 0)).toBeCloseTo(240, 1)
+    expect(westCross.absoluteAt(-1000, 0)).toBeCloseTo(120, 1)
   })
 })
 

@@ -16,7 +16,7 @@ import { entries } from '../house/find.js'
 import { refuseFilled, type WrittenHouse } from '../house/props.js'
 import { laidOver } from '../house/changes.js'
 import type { Build, Changes, Control, House, HouseObject, P2 } from '../house/schema.js'
-import { isRecord } from '../house/shapes.js'
+import { boundedFlat, FlatLimitError, isRecord } from '../house/shapes.js'
 import { validateHouse, validateObject } from '../house/validate.js'
 import { named } from '../house/workshop.js'
 import { codeError, firstOf, readProgram } from '../sandbox/load.js'
@@ -107,7 +107,7 @@ async function run(
     if (fault) throw new BuildError(`build "${id}" ${fault.message}`)
     const own = taken(options, set)
     const controls = controlsOf(options, own)
-    const made = new Map<string, number | undefined>()
+    const made = new Map<string, { thing: HouseObject; line: number | undefined }>()
     const aside: string[] = []
     const help: Help = (helper, name, fields, line) => {
       if (helper === 'arc') return arc(name)
@@ -122,7 +122,7 @@ async function run(
       const [thing, problem] = thingOf(name, fields)
       if (problem !== undefined) throw fail(problem)
       if (made.has(thing.id)) throw fail(`there is a thing "${thing.id}" already: each has a name of its own`)
-      made.set(thing.id, line)
+      made.set(thing.id, { thing: rounded(thing) as HouseObject, line })
       return thing
     }
     const all = Object.fromEntries(controls.map(({ name, value }) => [name, value]))
@@ -137,7 +137,7 @@ async function run(
       problems: lost.length
         ? [
             ...aside,
-            `thing "${lost[0]![0]}"${lost[0]![1] ? ` (line ${lost[0]![1]})` : ''}${lost.length > 1 ? ` and ${lost.length - 1} more are` : ' is'} made but not given back: put what thing(…) returns into things`,
+            `thing "${lost[0]![0]}"${lost[0]![1].line ? ` (line ${lost[0]![1].line})` : ''}${lost.length > 1 ? ` and ${lost.length - 1} more are` : ' is'} made but not given back: put what thing(…) returns into things`,
           ]
         : aside,
     }
@@ -177,26 +177,36 @@ function thingOf(name: unknown, fields: unknown): [HouseObject, undefined] | [Ho
   return [{ ...object, id: name, position: place as P2, rotation: rotation as number }, undefined]
 }
 
-function listIn(value: unknown, made: Map<string, number | undefined>): HouseObject[] {
+function listIn(value: unknown, made: Map<string, { thing: HouseObject; line: number | undefined }>): HouseObject[] {
   const like = `give back { ${LIKE} }`
   if (!isRecord(value) || !Array.isArray(value.things)) throw at(`it gives back ${got(value)}: ${like}`)
   const [odd] = Object.keys(value).filter((key) => key !== 'things')
   if (odd) throw at(`it gives back "${odd}", but there is only things`)
-  const all = (value.things as unknown[]).flat(Infinity).filter(Boolean) as HouseObject[]
+  let all: unknown[]
+  try {
+    all = boundedFlat(value.things, { maxVisited: MOST_THINGS * 8 })
+  } catch (problem) {
+    if (problem instanceof FlatLimitError) throw at(problem.message)
+    throw problem
+  }
   if (!all.length) throw at(`it makes no things: ${like}`)
   if (all.length > MOST_THINGS) throw at(`it makes ${all.length} things, at most ${MOST_THINGS}`)
   const back = new Set<string>()
+  const out: HouseObject[] = []
   let parts = 0
   for (const one of all) {
-    if (!isRecord(one) || !made.has(one.id)) throw at(`it gives back something that no thing(…) made: ${got(one)}`)
-    if (back.has(one.id)) throw at(`it gives back "${one.id}" twice`, made.get(one.id))
-    back.add(one.id)
-    parts += one.parts?.length ?? 0
+    // Only what was checked counts, whatever has become of it since.
+    const entry = isRecord(one) && typeof one.id === 'string' ? made.get(one.id) : undefined
+    if (!entry) throw at(`it gives back something that no thing(…) made: ${got(one)}`)
+    if (back.has(entry.thing.id)) throw at(`it gives back "${entry.thing.id}" twice`, entry.line)
+    back.add(entry.thing.id)
+    parts += entry.thing.parts?.length ?? 0
+    out.push(entry.thing)
   }
   if (parts > MOST_PARTS)
     throw at(`it makes ${parts} parts, at most ${MOST_PARTS}: take repeat for what is there often`)
   // By their names changes find the parts again.
-  return all.map((one) => (one.parts ? { ...one, parts: named(one.parts) } : one))
+  return out.map((one) => (one.parts ? { ...one, parts: named(one.parts) } : { ...one }))
 }
 
 const without = <T extends object>(fields: T): T =>

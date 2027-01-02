@@ -6,6 +6,7 @@ import { slug } from './edit.js'
 import { type Keep, forgiving, freeName, readObject } from './keep.js'
 import { isPattern, patternProblem } from './pattern.js'
 import type { House, PhotoMaterial } from './schema.js'
+import { isRecord, SHAPES } from './shapes.js'
 
 export interface MyPattern {
   id: string
@@ -22,11 +23,24 @@ export interface MyPatternsOptions {
   unnamed?: string
 }
 
-const valid = (material: unknown): material is PhotoMaterial =>
-  !!material &&
-  typeof (material as PhotoMaterial).image === 'string' &&
-  isPattern((material as PhotoMaterial).image) &&
-  !patternProblem((material as PhotoMaterial).image)
+const valid = (material: unknown): material is PhotoMaterial => {
+  if (!isRecord(material)) return false
+  for (const key of Object.keys(material)) if (!Object.hasOwn(SHAPES.material, key)) return false
+  for (const [key, rule] of Object.entries(SHAPES.material)) {
+    const val = material[key]
+    if (val === undefined) {
+      if ('optional' in rule) continue
+      return false
+    }
+    const check = 'optional' in rule ? rule.optional : rule
+    if (check(val) !== undefined) return false
+  }
+  const image = material.image as string
+  if (!isPattern(image) || patternProblem(image)) return false
+  const relief = material.relief as PhotoMaterial['relief']
+  if (relief && (!isPattern(relief.image) || patternProblem(relief.image))) return false
+  return true
+}
 
 export class MyPatterns {
   #storage: Keep

@@ -202,9 +202,18 @@ export function picturesOf(house: House, thing: Parameters<typeof materialNames>
 export const patternsOf = (...of: Parameters<typeof picturesOf>): Record<string, PhotoMaterial> =>
   Object.fromEntries(Object.entries(picturesOf(...of)).filter(([, { image }]) => isPattern(image)))
 
-/** Whether two materials look the same: the picture, the size of a tile and the shine. */
+const sameRelief = (a: PhotoMaterial['relief'], b: PhotoMaterial['relief']) =>
+  a === b || (!!a && !!b && a.image === b.image && a.depth === b.depth)
+
+/** Whether two materials look the same: the picture, the size of a tile, the shine, the grain and the relief. */
 const sameLook = (a: House['materials'][string], b: House['materials'][string]) =>
-  a.image !== undefined && a.image === b.image && String(a.size) === String(b.size) && a.roughness === b.roughness
+  a.image !== undefined &&
+  b.image !== undefined &&
+  a.image === b.image &&
+  String(a.size) === String(b.size) &&
+  a.roughness === b.roughness &&
+  Boolean(a.grain) === Boolean(b.grain) &&
+  sameRelief(a.relief, b.relief)
 
 /**
  * A house with the patterns and photos a thing brings along. A name that the house has for something else (another

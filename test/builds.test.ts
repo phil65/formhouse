@@ -499,3 +499,30 @@ test('of what is in a piece on a piece only what is different counts as changed 
   expect(changesOver({ book }, { book: { from: 'box.prop.ts' } })).toEqual({ book: { from: 'box.prop.ts' } })
   expect(changesOver({ book }, { book, pad: 'none' })).toEqual({ pad: 'none' })
 })
+
+test('rebuild ignores post-call mutation of thing() objects and rejects deep thing lists with BuildError', async () => {
+  const mutated = `export default () => {
+    const t = thing('box', { at: [1, 2], parts: [{ shape: 'box', size: [1, 1, 1], surface: 'wood' }] })
+    t.position = null
+    t.parts = 'bad'
+    return { things: [t] }
+  }`
+  const { house } = await rebuild(blank(), 'kit', { code: mutated })
+  expect(validateHouse(house)).toEqual([])
+  expect(house.objects[0]).toMatchObject({ id: 'kit.box', position: [1, 2] })
+  expect(house.objects[0]!.parts).toHaveLength(1)
+
+  const badId = `export default () => {
+    const t = thing('box', { type: 'bench' })
+    t.id = 'forged'
+    return { things: [t] }
+  }`
+  await expect(rebuild(blank(), 'kit', { code: badId })).rejects.toThrow(BuildError)
+
+  const deep = `export default () => {
+    let a = [thing('box', { type: 'bench' })]
+    for (let i = 0; i < 20; i++) a = [a]
+    return { things: a }
+  }`
+  await expect(rebuild(blank(), 'kit', { code: deep })).rejects.toThrow(BuildError)
+})

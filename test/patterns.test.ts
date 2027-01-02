@@ -142,3 +142,19 @@ test('a drawing whose picture fails is drawn all the same, and the helper reads 
   }
   expect(store.history[0]).toBe('Dots')
 })
+
+test('MyPatterns.list() skips corrupt stored materials missing size or with invalid fields', () => {
+  const mem = new Memory()
+  const mine = new MyPatterns(mem, GERMAN_IDS)
+  const good = { image: patternImage(TILE), size: [0.4, 0.2] as [number, number] }
+  mine.add(good, 'Good')
+  const putRaw = (id: string, material: unknown) =>
+    mem.setItem(`formhouse:pattern:${id}`, JSON.stringify({ version: 1, id, name: id, material }))
+  putRaw('mein-nosize', { image: good.image })
+  putRaw('mein-badsize', { image: good.image, size: [0, 1] })
+  putRaw('mein-badrough', { image: good.image, size: [1, 1], roughness: 2 })
+  putRaw('mein-badgrain', { image: good.image, size: [1, 1], grain: 'yes' })
+  putRaw('mein-badrelief', { image: good.image, size: [1, 1], relief: { image: 'a.png', depth: 0.01 } })
+  putRaw('mein-extra', { image: good.image, size: [1, 1], extra: 1 })
+  expect(mine.list().map((p) => p.id)).toEqual(['mein-good'])
+})

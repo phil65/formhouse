@@ -169,14 +169,16 @@ export function terrariumSampler(
     validTiles.push(tile)
   }
 
+  const n = 2 ** zoom
   const absoluteAt = (east: number, north: number): number | undefined => {
     const [lon, lat] = localToWgs84([east, north], origin)
     const [fx, fy] = lonLatToTileFraction(lon, lat, zoom)
-    const tx = Math.floor(fx)
+    const rawTx = Math.floor(fx)
+    const tx = ((rawTx % n) + n) % n
     const ty = Math.floor(fy)
     const tile = byKey.get(`${zoom}/${tx}/${ty}`)
     if (!tile) return undefined
-    return roundCm(sampleTile(tile, fx - tx, fy - ty))
+    return roundCm(sampleTile(tile, fx - rawTx, fy - ty))
   }
 
   const tileMinElevation = (): number | undefined => {

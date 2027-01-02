@@ -9,6 +9,7 @@ import { GERMAN_EXAMPLES } from '../src/de'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { HouseStore } from '../src/house/store'
+import { STANDARD_ROOMS, STANDARD_SUITES } from '../src/props/standard'
 import { testHouse } from './house'
 
 const house = testHouse('en')
@@ -155,4 +156,10 @@ test('a refusal says which guide has the rules', async () => {
     'guide("underlay") has the rules',
   )
   await expect(run('pattern("dots", {})')).rejects.toThrow('guide("patterns") has the rules')
+})
+
+test('guide("rooms") lists all standard rooms and suites', () => {
+  const rooms = skills().find(({ name }) => name === 'rooms')!.body
+  for (const name of Object.keys(STANDARD_ROOMS)) expect(rooms).toContain(`"${name}"`)
+  for (const name of Object.keys(STANDARD_SUITES)) expect(rooms).toContain(name)
 })

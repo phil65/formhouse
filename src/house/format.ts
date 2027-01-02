@@ -10,7 +10,8 @@ export const FORMAT = `/**
  * 90 = east, 180 = north, 270 = west.
  */
 
-import type { Species } from '../scenery/species.js'
+/** Tree species for \`type: 'tree'\`. */
+export type Species = 'oak' | 'birch' | 'poplar' | 'willow' | 'cherry' | 'olive' | 'stone-pine' | 'cypress' | 'spruce' | 'larch' | 'palm' | 'acacia' | 'baobab' | 'bamboo' | 'saguaro' | 'maple'
 
 /** A point on the plan: [east, north]. */
 export type P2 = [number, number]
