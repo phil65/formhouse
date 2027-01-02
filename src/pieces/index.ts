@@ -164,6 +164,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./campervan.js'),
   },
+  candlehoop: {
+    meta: {
+      about: 'One or two hoops of candles hung from a common stem on three stays apiece',
+      roles: ['pendant'],
+      tags: ['medieval', 'rustic', 'metal', 'festive'],
+    },
+    load: () => import('./candlehoop.js'),
+  },
   car: {
     meta: {
       about: 'A car with its nose at the front: a sedan, a hatchback, a taxi, a family car, a van, a pickup or a truck',
@@ -189,6 +197,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./chair.js'),
+  },
+  chandelier: {
+    meta: {
+      about: 'A chandelier with sweeping arms, candle sockets and optional crystal drops',
+      roles: ['pendant'],
+      tags: ['victorian', 'metal', 'elegant'],
+    },
+    load: () => import('./chandelier.js'),
   },
   climbingframe: {
     meta: {
