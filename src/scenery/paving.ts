@@ -138,6 +138,7 @@ export function pavingOf(grown: Grown): Paving {
       (a, b) =>
         order[a.is ?? 'lane'] - order[b.is ?? 'lane'] || b.wide - a.wide || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )
+  const flush = new Set(roads.filter((way) => way.kerb === 0).map((way) => way.id))
   const rows = roads.map((way) => ({ way, stations: stationsOf(grown, way), road: roadSurface(grown, way) }))
   const square = groundSurfaces(grown.ground).square
   function put(piece: Paved, island = false, leg?: number, shadows?: Half[][]) {
@@ -146,6 +147,7 @@ export function pavingOf(grown: Grown): Paving {
     for (const outline of rest) {
       const index = paving.pieces.length
       const made = { ...piece, outline }
+      if (walk && flush.has(piece.way)) made.flush = true
       paving.pieces.push(made)
       if (island || shadows) cuts.add(outline, 'laid', piece.way, made)
       visitCells(bounds(outline), (key) => (paving.cells[key] ??= []).push(index))

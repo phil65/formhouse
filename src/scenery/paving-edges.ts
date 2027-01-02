@@ -5,6 +5,7 @@ import type { P2, Rect, Surface } from '../house/schema.js'
 import { reach } from './dice.js'
 import { levelOf, type Paved, type Paving } from './paved.js'
 import { fillIslands, type Border } from './paving-islands.js'
+import { between } from './water/canals.js'
 import type { Grown } from './schema.js'
 import type { Cuts } from './paving-cuts.js'
 
@@ -54,6 +55,20 @@ function stretches(a: P2, b: P2, piece: Paved, cuts: Cuts) {
 
 export function finishEdges(grown: Grown, paving: Paving, cuts: Cuts, surface: Surface, lay: (piece: Paved) => void) {
   const borders: Border[] = []
+  const raised = (piece: Paved) => piece.is === 'walk' && !piece.flush
+  function step(a: P2, b: P2, left: P2, right: P2) {
+    const d = left[0] - right[0],
+      e = left[1] - right[1]
+    if (Math.max(Math.abs(d), Math.abs(e)) < close) return
+    if (d * e < 0) {
+      const t = d / (d - e)
+      const p = between(a, b, t),
+        z = left[0] + t * (left[1] - left[0])
+      step(a, p, [left[0], z], [right[0], z])
+      step(p, b, [z, left[1]], [z, right[1]])
+    } else if (d + e > 0) paving.kerbs.push({ a, b, walk: left, road: right, surface })
+    else paving.edges.push({ a, b, left, right })
+  }
   function edge(piece: Paved, p: P2, q: P2, collect: boolean) {
     for (const { a, b, other, square } of stretches(p, q, piece, cuts)) {
       const heights = (one: Paved): P2 => [levelOf(one, a), levelOf(one, b)]
@@ -65,8 +80,8 @@ export function finishEdges(grown: Grown, paving: Paving, cuts: Cuts, surface: S
       }
       const right = heights(other)
       if (Math.max(Math.abs(left[0] - right[0]), Math.abs(left[1] - right[1])) < close) continue
-      if (piece.is !== other.is) {
-        if (piece.is === 'walk') paving.kerbs.push({ a, b, road: right, walk: left, surface })
+      if (raised(piece) !== raised(other)) {
+        if (raised(piece)) step(a, b, left, right)
       } else if (Math.abs(a[0] - b[0]) < close ? a[1] < b[1] : a[0] < b[0]) paving.edges.push({ a, b, left, right })
     }
   }

@@ -8,6 +8,7 @@ import type { Grown, Way } from './schema.js'
 export interface Paved {
   way: string
   is: 'road' | 'walk'
+  flush?: true
   surface: Surface
   /** Convex, counter-clockwise, disjoint from all others. */
   outline: P2[]

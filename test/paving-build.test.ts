@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { BladeMaterial } from '../src/build/blades.js'
+import { after } from '../src/build/scenery/paving.js'
 import { MaterialLibrary, SceneryBuilder } from '../src/build/index.js'
 import { coverOf, landSteps } from '../src/build/scenery/land.js'
 import { gardensAndFields } from '../src/build/scenery/outside.js'
@@ -292,5 +293,60 @@ test('the edge at a square has only the face between the two heights', () => {
     expect(face(0.09)).toHaveLength(0)
     expect(face(0.13)).toHaveLength(kerb === 0.04 ? 0 : 1)
     expect(down([0.41, 3.95]).intersectObjects(streets)[0]!.point.y).toBeCloseTo(0.06 + kerb, 5)
+  }
+})
+
+test('a narrow kerb cap never spills over onto the adjoining flush walk', () => {
+  const g = place()
+  const straight: Way = {
+    ...road,
+    line: [
+      [-20, 0],
+      [20, 0],
+    ],
+    walk: [0.08, 0],
+    levels: [0, 0],
+  }
+  g.ways = [
+    straight,
+    {
+      ...straight,
+      id: 'flush',
+      line: [
+        [-20, 6.08],
+        [20, 6.08],
+      ],
+      walk: [0, 2],
+      kerb: 0,
+    },
+  ]
+  g.paving = pavingOf(g)
+  const meshes = atOnce(landSteps(g, lib)).filter((m) => m.name === 'paving')
+  const top = (y: number) => down([0.31, y]).intersectObjects(meshes)[0]?.point.y
+  expect(top(2.04)).toBeCloseTo(0.183, 5)
+  expect(top(2.1)).toBeCloseTo(0.06, 5)
+})
+
+test('finding the next grid line takes logarithmic work even at the last cell', () => {
+  let reads = 0
+  const grid = new Proxy(
+    Array.from({ length: 10001 }, (_, i) => i / 2),
+    {
+      get(target, key) {
+        reads++
+        return Reflect.get(target, key)
+      },
+    },
+  )
+  for (const [x, index] of [
+    [-1, 0],
+    [0, 1],
+    [4.01, 9],
+    [4999.5, 10000],
+    [5000, 10001],
+  ] as P2[]) {
+    reads = 0
+    expect(after(grid, x)).toBe(index)
+    expect(reads).toBeLessThan(20)
   }
 })

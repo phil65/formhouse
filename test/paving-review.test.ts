@@ -320,6 +320,42 @@ test('where a green crosses a front, only the visible stretch gets pavement', ()
   expect(at(g, 1.65, 9.9)?.is).toBe('walk')
 })
 
+test('raising a walk beside a flush one puts the stone on the high side', () => {
+  const g = place([
+    { ...way, walk: 2 },
+    {
+      ...way,
+      id: 'flush',
+      line: [
+        [-20, 8],
+        [20, 8],
+      ],
+      walk: 2,
+      kerb: 0,
+      levels: [0.01, 0.01],
+    },
+  ])
+  expect(g.paving!.kerbs.some((k) => k.a[1] === 4 && k.b[1] === 4)).toBe(true)
+  const crossing = place([
+    { ...way, walk: 2, kerb: 0 },
+    {
+      ...way,
+      id: 'north',
+      line: [
+        [0, -20],
+        [0, 20],
+      ],
+      walk: 0,
+      levels: [0.01, 0.01],
+    },
+  ])
+  expect(crossing.paving!.kerbs).toHaveLength(0)
+  const slope = place([way, { ...g.ways[1]!, levels: [0, 0.24] }])
+  const stones = slope.paving!.kerbs.filter((k) => k.a[1] === 4 && k.b[1] === 4)
+  expect(stones.length).toBeGreaterThan(0)
+  for (const stone of stones) expect(Math.max(stone.a[0], stone.b[0])).toBeLessThanOrEqual(1e-6)
+})
+
 test('the rounded kerb at the foot of a front leaves the way to its door paved', () => {
   const east: Way = {
     ...way,
