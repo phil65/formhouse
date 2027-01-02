@@ -206,6 +206,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./chair.js'),
   },
+  cinema: {
+    meta: {
+      about: 'A row of cinema seats that tip up separately between shared armrests',
+      roles: ['bench', 'armchair'],
+      tags: ['cloth', 'art-deco', 'elegant'],
+    },
+    load: () => import('./cinema.js'),
+  },
   climbingframe: {
     meta: {
       about: 'Monkey bars with a rung ladder at one end and a rope net at the other',
@@ -529,6 +537,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./logspring.js'),
   },
+  lounger: {
+    meta: {
+      about: 'A slatted sun lounger with a propped back, two long pads and a neck roll',
+      roles: ['seat'],
+      tags: ['garden', 'coast', 'wood'],
+    },
+    load: () => import('./lounger.js'),
+  },
   luggage: {
     meta: {
       about: 'A travelling case with two straps on a folding luggage rack',
@@ -652,6 +668,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['industrial', 'metal'],
     },
     load: () => import('./rangehood.js'),
+  },
+  recliner: {
+    meta: {
+      about: 'A lounge chair with curved plywood shells and a matching footstool on star bases',
+      roles: ['armchair'],
+      tags: ['midcentury', 'wood', 'cosy'],
+    },
+    load: () => import('./recliner.js'),
   },
   recordplayer: {
     meta: {

@@ -252,6 +252,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `car` | A car with its nose at the front and separate tyres | `kind` (sedan, hatchback, taxi, family, van, pickup or truck), `paint`, `trim`, `lit` |
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
 | `chair` | A dining or desk chair with slats, rails, a panel, a curved rail or a padded back | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `cinema` | A row of cinema seats that tip up separately between shared armrests | `seats`, `spacing`, `fabric`, `cloth`, `accent`, `metal` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
@@ -292,6 +293,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `letterbox` | A letterbox on a wooden post with a hinged front | `height`, `paint`, `wood`, `metal`, `letter` |
 | `linen` | A stack of folded towels with contrasting woven bands | `count`, `soft`, `accent` |
 | `logspring` | A hollowed log fed by a spout on a post | `running`, `wood`, `metal` |
+| `lounger` | A slatted sun lounger with a propped back, two long pads and a neck roll | `width`, `length`, `angle`, `bolster`, `wood`, `fabric`, `cloth`, `accent` |
 | `luggage` | A travelling case with two straps on a folding luggage rack | `wood`, `accent`, `metal` |
 | `mailbox` | A mailbox for a pavement: a box with a round top on four short legs | `height`, `width`, `paint`, `metal`, `word` |
 | `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
@@ -307,6 +309,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
+| `recliner` | A lounge chair with curved plywood shells and a matching footstool on star bases | `width`, `lean`, `gap`, `wood`, `metal`, `fabric`, `cloth` |
 | `recordplayer` | A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet | `wood`, `metal`, `accent`, `fabric` |
 | `roundabout` | A low playground merry-go-round with a push rail behind each curved seat | `wood`, `accent`, `metal` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
