@@ -11,7 +11,8 @@ export const options = {
   height: { type: 'number', minimum: 0.7, maximum: 2.4, multipleOf: 0.1, default: 1.9 },
   boards: { type: 'integer', minimum: 2, maximum: 7, default: 5, description: 'Desired rows, adjusted to fit books at this height' },
   back: { type: 'boolean', default: true, description: 'Closed behind' },
-  full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.7, description: 'How much is in it' },
+  full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.7, description: 'Use 0 for no books, 0.5 for half full or 1 for full rows' },
+  plant: { type: 'boolean', default: false, description: 'Keep space for a pot on the bottom shelf, even without books' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of a few books' },
 } as const
@@ -24,18 +25,21 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
   const { width, height, full, accent } = set
   const wood = `wood:${set.wood}`
   const foot = 0.06
-  const space = height - foot - BOARD
+  // A pot needs more headroom than a paperback.
+  const extra = set.plant ? 0.065 : 0
+  const space = height - foot - BOARD - extra
   const boards = Math.max(Math.ceil(space / 0.43), Math.min(set.boards, Math.floor(space / 0.265)))
   const step = space / boards
+  const level = (i: number) => foot + i * step + (i ? extra : 0)
   const inside = width - 2 * BOARD
-
   const bays = width > 1.05 ? 2 : 1
   const span = (inside + BOARD) / bays
   const row = (i: number, bay: number) => {
     const id = `${i + 1}${bay ? ' right' : ''}`
-    const z = foot + i * step + BOARD
+    const z = level(i) + BOARD
+    const plant = set.plant && i === 0 && bay === bays - 1
     const left = -inside / 2 + bay * span + 0.01
-    const right = left + span - BOARD - 0.02
+    const right = left + span - BOARD - 0.02 - (plant ? 0.2 : 0)
     const books = []
     // Every board is a little emptier or fuller than the others.
     const until = left + (right - left) * (full + full * (1 - full) * dice.between(`share ${id}`, -1, 1))
@@ -61,6 +65,7 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
     const thing = full > 0 && (vase || isLying) && dice.chance(`thing ${id}`, 0.65)
     return [
       books,
+      plant && put('plant', { from: 'plant', options: { height: 0.3, upright: true, leaves: 12 }, at: [right + 0.1, 0, z] }),
       thing &&
         put(`thing ${id}`, {
           from: isLying ? 'books' : 'vase',
@@ -74,10 +79,10 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
     parts: [
       part('side', { shape: 'box', size: [BOARD, DEEP, height], at: [width / 2 - BOARD / 2, 0, 0], mirror: 'x', surface: wood }),
       Array.from({ length: boards + 1 }, (_, i) =>
-        part(`board ${i + 1}`, { shape: 'box', size: [inside + 0.002, DEEP - 0.01, BOARD], at: [0, 0, foot + i * step], surface: wood, rest: i === boards || full === 0 })),
+        part(`board ${i + 1}`, { shape: 'box', size: [inside + 0.002, DEEP - 0.01, BOARD], at: [0, 0, level(i)], surface: wood, rest: i === boards || full === 0 })),
       set.back && part('back', { shape: 'box', size: [inside, 0.008, height - foot], at: [0, DEEP / 2 - 0.01, foot], surface: wood }),
       bays > 1 && part('divider', {
-        shape: 'box', size: [BOARD, DEEP - 0.02, space], at: [0, -0.004, foot + BOARD], surface: wood,
+        shape: 'box', size: [BOARD, DEEP - 0.02, space + extra], at: [0, -0.004, foot + BOARD], surface: wood,
       }),
       Array.from({ length: boards }, (_, i) => Array.from({ length: bays }, (_, bay) => row(i, bay))),
     ],

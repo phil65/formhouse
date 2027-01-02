@@ -37,6 +37,19 @@ export const options: Options = {
     format: 'color',
     default: '#b38a5e',
   },
+  fronts: {
+    type: 'string',
+    anyOf: [
+      {
+        enum: ['wood'],
+      },
+      {
+        format: 'color',
+      },
+    ],
+    default: 'wood',
+    description: 'Leave the doors and sides wooden or paint them under a wooden top',
+  },
   metal: {
     type: 'string',
     format: 'color',
@@ -60,6 +73,7 @@ export const options = {
   drawers: { type: 'boolean', default: false, description: 'A row of drawers below the doors' },
   mirror: { type: 'boolean', default: false, description: 'On one door' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  fronts: { type: 'string', anyOf: [{ enum: ['wood'] }, { format: 'color' }], default: 'wood', description: 'Leave the doors and sides wooden or paint them under a wooden top' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Of the handles' },
 } as const
 
@@ -71,6 +85,7 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
   const { height, era, mirror } = set
   const width = set.width - (era === 'modern' ? 0 : 0.09)
   const wood = \`wood:\${set.wood}\`
+  const finish = set.fronts === 'wood' ? wood : 'lacquer:' + set.fronts
   const front = -DEEP / 2
   const doors = Math.max(1, Math.round(width / 0.5))
   const wide = (width - 0.03) / doors
@@ -94,17 +109,17 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
       Array.from({ length: planks }, (_, j) =>
         part(\`door \${i + 1}.\${j + 1}\`, {
           shape: 'box', size: [wide / planks - 0.009, 0.022, high], at: [x + ((j + 0.5) / planks - 0.5) * wide, front - 0.012, from], round: 0.006,
-          surface: wood, joint,
+          surface: finish, joint,
         })),
       era === 'classic' && i !== mirrored &&
         [0.06, 0.55].map((share, j) =>
           part(\`panel \${i + 1}.\${j + 1}\`, {
-            shape: 'box', size: [wide - 0.13, 0.018, high * (j ? 0.39 : 0.44)], at: [x, front - 0.022, from + share * high], round: 0.008, surface: wood, joint,
+            shape: 'box', size: [wide - 0.13, 0.018, high * (j ? 0.39 : 0.44)], at: [x, front - 0.022, from + share * high], round: 0.008, surface: finish, joint,
           })),
       era === 'rustic' && i !== mirrored &&
         [0.1, 0.84].map((share, j) =>
           part(\`batten \${i + 1}.\${j + 1}\`, {
-            shape: 'box', size: [wide - 0.04, 0.016, 0.07], at: [x, front - 0.022, from + share * high], round: 0.004, surface: wood, joint,
+            shape: 'box', size: [wide - 0.04, 0.016, 0.07], at: [x, front - 0.022, from + share * high], round: 0.004, surface: finish, joint,
           })),
       i === mirrored &&
         part('mirror', { shape: 'box', size: [wide - 0.1, 0.006, high - 0.16], at: [x, front - 0.024, from + 0.08], surface: 'mirror', joint }),
@@ -118,7 +133,7 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
       }),
       set.drawers && [
         part(\`drawer \${i + 1}\`, {
-          shape: 'box', size: [wide - 0.006, 0.022, from - 0.092], at: [x, front - 0.012, 0.084], round: 0.003, surface: wood, joint: drawer,
+          shape: 'box', size: [wide - 0.006, 0.022, from - 0.092], at: [x, front - 0.012, 0.084], round: 0.003, surface: finish, joint: drawer,
         }),
         // Behind its front, open at the top.
         [
@@ -148,7 +163,7 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
   return {
     name: 'Wardrobe',
     parts: [
-      ends.map((x, i) => part(\`side \${i + 1}\`, { shape: 'box', size: [BOARD, DEEP, top - 0.06], at: [x, 0, 0.06], surface: wood })),
+      ends.map((x, i) => part(\`side \${i + 1}\`, { shape: 'box', size: [BOARD, DEEP, top - 0.06], at: [x, 0, 0.06], surface: finish })),
       part('back', { shape: 'box', size: [width - 0.03, 0.01, top - 0.08], at: [0, DEEP / 2 - 0.006, 0.07], surface: wood }),
       [0.06, ...(set.drawers ? [from - 0.018] : []), top - BOARD].map((z, i, all) =>
         part(\`floor \${i + 1}\`, { shape: 'box', size: [width - 0.03, DEEP - 0.012, BOARD], at: [0, -0.002, z], surface: wood, rest: crown === 0 && i === all.length - 1 })),
@@ -156,7 +171,7 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
       part('plinth', { shape: 'box', size: [width - 0.04, DEEP - 0.05, 0.07], at: [0, 0.01, 0], surface: wood }),
       Array.from({ length: doors }, (_, i) => door(i)),
       crown > 0 && [
-        part('cornice', { shape: 'box', size: [width + 0.04, DEEP + 0.04, 0.04], at: [0, -0.01, height - crown], round: 0.01, surface: wood }),
+        part('cornice', { shape: 'box', size: [width + 0.04, DEEP + 0.04, 0.04], at: [0, -0.01, height - crown], round: 0.01, surface: finish }),
         part('crown', { shape: 'box', size: [set.width, DEEP + 0.09, 0.032], at: [0, -0.01, height - 0.032], round: 0.012, surface: wood, rest: true }),
       ],
     ],

@@ -46,6 +46,6 @@ export const TASTE: Record<string, { about: string; names: string[] }> = {
   },
   pattern: {
     about: 'A rug. pattern',
-    names: ['plain', 'border', 'bands'],
+    names: ['plain', 'border', 'bands', 'medallion'],
   },
 }

@@ -58,6 +58,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./barrel.js'),
   },
+  baseunit: {
+    meta: {
+      about: 'Kitchen base cupboards with a drawer over each door, a wooden worktop and a finished back',
+      roles: ['counter'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./baseunit.js'),
+  },
   basin: {
     meta: {
       about: 'One or two washbasins above drawers, a pedestal or a washstand with towels',
@@ -100,7 +108,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   books: {
     meta: {
-      about: 'A few books on each other, to lie on something',
+      about: 'A few books in a stack or standing side by side',
       roles: ['books'],
       tags: [],
     },
@@ -158,7 +166,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   car: {
     meta: {
-      about: 'A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck',
+      about: 'A car with its nose at the front: a sedan, a hatchback, a taxi, a family car, a van, a pickup or a truck',
       roles: ['car', 'van'],
       tags: ['city', 'suburb', 'contemporary'],
       mass: 1400,
@@ -229,6 +237,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'industrial'],
     },
     load: () => import('./coinwasher.js'),
+  },
+  cornershower: {
+    meta: {
+      about: 'A corner shower with glass on two sides, a hinged door and a rain head on the back wall',
+      roles: ['shower'],
+      tags: ['glass', 'metal'],
+    },
+    load: () => import('./cornershower.js'),
   },
   cot: {
     meta: {
@@ -464,6 +480,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'metal'],
     },
     load: () => import('./ladder.js'),
+  },
+  letterbox: {
+    meta: {
+      about: 'A letterbox on a wooden post with a curved roof and a hinged front for collecting the post',
+      roles: ['mailbox'],
+      tags: ['suburb', 'garden', 'wood', 'metal'],
+    },
+    load: () => import('./letterbox.js'),
   },
   linen: {
     meta: {
@@ -994,6 +1018,14 @@ export const STANDARD: Record<string, Standard> = {
       mass: 25,
     },
     load: () => import('./whiteboard.js'),
+  },
+  wingchair: {
+    meta: {
+      about: 'An upholstered armchair with high wings, a deep seat and a loose pillow',
+      roles: ['armchair'],
+      tags: ['cosy', 'cloth', 'wood'],
+    },
+    load: () => import('./wingchair.js'),
   },
   workbench: {
     meta: {
