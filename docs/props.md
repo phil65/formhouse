@@ -239,6 +239,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `bathtub` | A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround | `length`, `era`, `filled`, `bubbles`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
+| `billiards` | A pool or snooker table with six drop pockets, two cues and the balls set for the break | `game`, `wood`, `felt`, `metal`, `cues` |
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
@@ -250,6 +251,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `car` | A car with its nose at the front and separate tyres | `kind` (sedan, hatchback, taxi, family, van, pickup or truck), `paint`, `trim`, `lit` |
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `chess` | An inlaid chessboard with turned men at the start, in the Spanish opening or in a rook ending | `square`, `position`, `wood`, `soft`, `white`, `black` |
 | `chest` | A lined storage chest with handles and a hinged flat or domed lid | `width`, `depth`, `lid`, `wood`, `metal`, `soft` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
@@ -282,6 +284,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `eavesHeight`, `walls`, `lights`, `fabric`, `accent`, `metal` |
 | `globe` | A world globe on a tilted axis in a meridian ring, for a desk or the floor | `diameter`, `stand`, `longitude`, `ocean`, `land`, `metal`, `wood` |
 | `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `clearWidth` |
+| `grand` | A grand piano with a hinged lid and key cover, three pedals and an open score | `depth`, `paint`, `metal`, `score` |
 | `hallstand` | A hall stand with coats on pegs, hats, a bench and shoes underneath | `hooks`, `junior`, `shelf`, `pad`, `wood`, `fabric`, `accent`, `metal` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |

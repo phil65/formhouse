@@ -98,6 +98,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./bench.js'),
   },
+  billiards: {
+    meta: {
+      about: 'A pool or snooker table with six drop pockets, two cues and the balls set for the break',
+      roles: ['play'],
+      tags: ['wood', 'cloth'],
+    },
+    load: () => import('./billiards.js'),
+  },
   board: {
     meta: {
       about: 'A framed slate with the menu in chalk and a steaming cup',
@@ -189,6 +197,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./chair.js'),
+  },
+  chess: {
+    meta: {
+      about: 'An inlaid chessboard with turned men at the start, in the Spanish opening or in a rook ending',
+      roles: ['play', 'ornament'],
+      tags: ['wood', 'elegant'],
+    },
+    load: () => import('./chess.js'),
   },
   chest: {
     meta: {
@@ -447,6 +463,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'suburb', 'metal'],
     },
     load: () => import('./goal.js'),
+  },
+  grand: {
+    meta: {
+      about: 'A grand piano with a hinged lid and key cover, three pedals and an open score',
+      roles: ['piano'],
+      tags: ['wood', 'elegant'],
+    },
+    load: () => import('./grand.js'),
   },
   hallstand: {
     meta: {

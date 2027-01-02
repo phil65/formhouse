@@ -37,6 +37,7 @@ export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly stri
     television: [],
     coatrack: [],
     clock: [],
+    piano: [],
     mirror: [],
     laundry: [],
     bakery: [],
