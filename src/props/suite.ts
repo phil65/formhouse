@@ -1,14 +1,14 @@
 /** Runs the file of a furniture suite: options, and a function that gives back things, minimum floor footprint and drop order. */
-import { CodeError, fail, type Generator, generatorOf, type Help, NO_FUNCTION, type RunOptions } from 'madmanscript'
+import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
 import type { OptionValues } from 'madmanscript/options'
-import { isOurs } from '../sandbox/ours.js'
 import type { Place } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { isRecord } from '../house/shapes.js'
 import type { P2, Rect } from '../house/schema.js'
-import { type Options, optionsIn } from '../sandbox/options.js'
+import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
-import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
+import { rounded } from './program.js'
+import { type About, error, faultOf, readProp } from './read.js'
 import { type Listed, type ThingFields, wrongThing, type ZoneWall } from './room.js'
 
 /** The functions there are in the file of a suite. */
@@ -60,40 +60,14 @@ export interface SuiteProgram extends About {
   run(where: SuiteWhere, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<SuiteRun>
 }
 
-const error = (message: string, line?: number): PropFault => ({
-  severity: 'error',
-  message,
-  ...(line !== undefined && { line }),
-})
 const broken = (...faults: PropFault[]): SuiteRun => ({ minSize: [0, 0], drop: [], arrangements: [], faults })
 
 export async function suiteProgramOf(text: string, limits: RunOptions = {}): Promise<SuiteProgram | PropFault[]> {
-  try {
-    const generator = generatorOf(text, {
-      trusted: isOurs(text),
-      timeout: ONE,
-      most: LARGEST,
-      helpers: HELPERS,
-      refuse: REFUSE,
-    })
-    const found = await generator.constants(['options', 'meta'], limits)
-    const { options, wrong } = optionsIn(found.options)
-    if (wrong.length)
-      return wrong.map(({ message, name }) => error(`can't run: ${message}`, generator.lineOf('options', name)))
-    return { options, ...aboutOf(generator, found.meta, 'suite'), run: (...given) => runOnce(generator, ...given) }
-  } catch (problem) {
-    return [faultOf(problem, limits)]
-  }
-}
-
-function faultOf(problem: unknown, { signal, timeout = ONE }: RunOptions): PropFault {
-  signal?.throwIfAborted()
-  if (!(problem instanceof CodeError)) throw problem
-  const { kind, line, message } = problem
-  if (kind === 'endless' && timeout < ONE) throw new NoTime()
-  if (kind === 'endless') return { ...error(`comes to no end: a run may take ${ONE / 1000} s`), endless: true }
-  if (message === NO_FUNCTION) return error(`can't run: ${NO_SUITE}`)
-  return error(`${kind === 'read' ? "can't run" : 'stopped'}: ${message.split('\n')[0]}`, line)
+  const settings = { most: LARGEST, helpers: HELPERS, refuse: REFUSE }
+  const program = await readProp(text, 'suite', settings, limits, NO_SUITE)
+  if (Array.isArray(program)) return program
+  const { generator, ...about } = program
+  return { ...about, run: (...given) => runOnce(generator, ...given) }
 }
 
 async function runOnce(
@@ -117,7 +91,7 @@ async function runOnce(
   try {
     value = await generator.make(where, roll, { settings: set, help, ...limits })
   } catch (problem) {
-    return broken(faultOf(problem, limits))
+    return broken(faultOf(problem, limits, NO_SUITE))
   }
   return sorted(rounded(value), made)
 }

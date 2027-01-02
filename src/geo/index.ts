@@ -24,6 +24,7 @@ export type {
   GeoRoofShape,
   GeoRoofSpec,
   GeoScene,
+  GeoTenant,
   GeoTree,
   GeoWalk,
   GeoWay,

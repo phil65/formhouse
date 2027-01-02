@@ -16,6 +16,7 @@ import { HABITS, isSpecies, type Species } from '../scenery/species.js'
 import { landOf } from '../scenery/said.js'
 import { banksOf } from '../scenery/water/canals.js'
 import { crossOf, lengthOf, turned, wayId } from '../scenery/ways.js'
+import { isCanopy } from './canopy.js'
 import { buildGeoHouse } from './house.js'
 import {
   clamp,
@@ -1918,6 +1919,8 @@ export function buildGeoScenery(source: GeoScene, options: ImportOptions = {}): 
   const squareBuildingGrounds = active.map((index, i) => (touches[index] ? rawBuildingGrounds[i] : undefined))
   const reach = Math.min(248, half + 4)
   const wayClipRect: Rect = [-reach, -reach, reach, reach]
+  // An open roof over pumps or a platform is no wall that a pavement could go up to.
+  const walled = allFootprints.map((ring, i) => (isCanopy(rawActiveBuildings[i]!) ? [] : ring))
   const fallbackLine = throughStreet(half, open[0]!.outline, allFootprints)
   const zOffset = verticalOffsetFor(scene, squareBuildingGrounds, options.elevationAt, wayClipRect, half, fallbackLine)
   const shiftedWays =
@@ -1937,7 +1940,7 @@ export function buildGeoScenery(source: GeoScene, options: ImportOptions = {}): 
     ways,
     flattened: waysFlattened,
     stillConnected,
-  } = prepareWays(shiftedWays, places, fallbackLine, size, usedIds, garden, shiftedElevationAt, allFootprints, warnings)
+  } = prepareWays(shiftedWays, places, fallbackLine, size, usedIds, garden, shiftedElevationAt, walled, warnings)
   // Once the streets have lost their grades, only measured house grounds need a common datum.
   const houseOffset = waysFlattened
     ? commonOffset(active.map((index) => (touches[index] ? scene.buildings[index]!.ground : undefined)))

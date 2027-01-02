@@ -9,7 +9,7 @@ import { regionAt, isGraded, terraced, terraceAt } from './grades.js'
 import { KINDS } from './kinds.js'
 import type { Box, Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
-import { QUAY } from './water/body.js'
+import { QUAY } from './water/quay.js'
 
 /** So many metres from where they begin hills are as high as they get. */
 const FULL = 67

@@ -7,8 +7,7 @@ import type { Box, Water } from '../schema.js'
 
 /** Metres above the square: one for all water of a place, so that a river can flow into the sea. */
 export const LEVEL = -1.1
-/** The same section of the quay for walking, paving and the grass at its edge. */
-export const QUAY = { depth: 2, wide: 2.55, height: 0.045, lip: 0.42, cap: 0.14 }
+export { QUAY } from './quay.js'
 /** The ground is drawn so far beyond the edge of the place, and all water with it. */
 export const BEYOND = 280
 

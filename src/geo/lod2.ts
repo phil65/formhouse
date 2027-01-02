@@ -1185,6 +1185,7 @@ function findAll(node: XmlNode, local: string, stopAt?: ReadonlySet<string>, out
 interface RawBuildingData {
   id: string
   name?: string
+  addressName?: string
   measuredHeight?: number
   roofTypeRaw?: string
   storeys?: number
@@ -1407,7 +1408,8 @@ function extractGmlBuilding(node: XmlNode, fallbackId: string): RawBuildingData 
 
   return {
     id,
-    name: nameNode?.text.trim() || addressName,
+    name: nameNode?.text.trim() || undefined,
+    addressName,
     measuredHeight,
     roofTypeRaw: roofNode?.text.trim() || undefined,
     storeys,
@@ -1865,7 +1867,7 @@ function convertRawBuildingsToScene(
 
     buildings.push({
       id: raw.id,
-      ...(raw.name ? { name: raw.name } : {}),
+      ...(raw.name ? { name: raw.name } : raw.addressName ? { name: raw.addressName, signName: false } : {}),
       footprint,
       ground: localGround,
       ...(height !== undefined ? { height } : {}),

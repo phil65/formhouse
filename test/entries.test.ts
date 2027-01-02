@@ -75,9 +75,8 @@ test('src/sandbox and ./program import nothing from src/house', () => {
   }
 })
 
-test('no runtime circular module dependencies in src/sandbox, src/house, src/props and src/agent', () => {
-  const dirs = ['src/sandbox', 'src/house', 'src/props', 'src/agent']
-  const files = dirs.flatMap((dir) => [...new Glob(`${dir}/**/*.ts`).scanSync(root)])
+test('no cycles among the imports that src loads at once', () => {
+  const files = new Glob('src/**/*.ts').scanSync(root)
   const edges = new Map<string, string[]>()
   for (const file of files) {
     const abs = resolve(root, file)
@@ -117,7 +116,7 @@ test('no runtime circular module dependencies in src/sandbox, src/house, src/pro
         scc.push(w)
         if (w === v) break
       }
-      if (scc.length > 1) cycles.push(scc.sort())
+      if (scc.length > 1 || edges.get(v)!.includes(v)) cycles.push(scc.sort())
     }
   }
   for (const file of edges.keys()) if (!index.has(file)) visit(file)

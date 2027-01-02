@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { importSingleHouse, mergeGeoScenes } from '../src/geo/compose.js'
+import * as fronts from '../src/geo/fronts/index.js'
 import {
   OVERPASS_DEFAULT_ENDPOINT,
   importOverpass,
@@ -12,7 +14,8 @@ import {
   type OverpassResponse,
 } from '../src/geo/overpass.js'
 import { localToWgs84 } from '../src/geo/project.js'
-import type { GeoBbox, GeoOrigin } from '../src/geo/types.js'
+import { guessRoofs } from '../src/geo/roofs.js'
+import type { GeoBbox, GeoOrigin, GeoScene } from '../src/geo/types.js'
 import type { P2 } from '../src/house/schema.js'
 import { validateHouse } from '../src/house/validate.js'
 import { checkScenery } from '../src/scenery/check.js'
@@ -1487,4 +1490,120 @@ describe('Public transport, surface railways and urban POIs', () => {
     expect(b.roof?.eaves).toBe(8)
     expect(b.roof?.top).toBe(12)
   })
+})
+
+test('building queries include tenants, and only the smallest enclosing building gets each one', () => {
+  const box: GeoBbox = [10.175, 49.375, 10.183, 49.379]
+  expect(overpassQuery(box)).toContain('node["shop"]')
+  expect(overpassQuery(box)).toContain('cafe|restaurant|bar|pub|fast_food|pharmacy|bank')
+  expect(overpassQuery(box, { buildings: false })).not.toContain('node["shop"]')
+  const buildings: OverpassElement[] = [
+    { type: 'node', id: 13, ...pt(15, 15), tags: { amenity: 'school' } },
+    { type: 'way', id: 1, tags: { building: 'apartments' }, geometry: rectGeom(1, 1, 6, 6) },
+    {
+      type: 'relation',
+      id: 2,
+      tags: { type: 'multipolygon', building: 'yes' },
+      members: [
+        { type: 'way', ref: 3, role: 'outer', geometry: rectGeom(0, 0, 20, 20) },
+        { type: 'way', ref: 4, role: 'inner', geometry: rectGeom(8, 8, 12, 12) },
+      ],
+    },
+  ]
+  const elements: OverpassElement[] = [
+    { type: 'node', id: 10, ...pt(2, 2), tags: { shop: 'bakery', name: ' Bread ' } },
+    { type: 'node', id: 11, ...pt(10, 10), tags: { shop: 'supermarket' } },
+    { type: 'node', id: 12, ...pt(15, 15), tags: { amenity: 'cafe' } },
+    { type: 'node', id: 14, ...pt(3, 3), tags: { shop: 'no' } },
+    { type: 'node', id: 15, ...pt(50, 50), tags: { shop: 'fishmonger' } },
+    ...buildings,
+  ]
+  const scene = parseOverpass({ elements }, { origin: ORIGIN })
+  expect(scene.buildings.find((b) => b.use === 'apartments')?.tenants).toEqual([
+    { at: [2, 2], kind: 'bakery', name: 'Bread' },
+  ])
+  expect(scene.buildings.find((b) => !b.use)?.tenants).toEqual([{ at: [15, 15], kind: 'cafe' }])
+  expect(parseOverpass({ elements }).origin).toEqual(parseOverpass({ elements: buildings }).origin)
+})
+
+test('a supermarket on the building keeps its OSM kind and the same roof guess as retail', () => {
+  const elements: OverpassElement[] = [
+    { type: 'way', id: 1, tags: { building: 'yes', shop: 'supermarket' }, geometry: rectGeom(0, 0, 15, 20) },
+    { type: 'way', id: 2, tags: { building: 'retail' }, geometry: rectGeom(30, 0, 45, 20) },
+  ]
+  const scene = parseOverpass({ elements }, { origin: ORIGIN })
+  expect(scene.buildings.map((b) => b.use)).toEqual(['supermarket', 'retail'])
+  expect(guessRoofs(scene).buildings.map((b) => b.roof?.type)).toEqual(['flat', 'flat'])
+  expect(guessRoofs(scene, 'gable').buildings.map((b) => b.roof?.type)).toEqual([undefined, undefined])
+})
+
+test('the address still identifies a school but only a real name goes on its sign', () => {
+  const school = (name?: string) =>
+    parseOverpass(
+      {
+        elements: [
+          {
+            type: 'way',
+            id: 1,
+            geometry: rectGeom(0, 0, 20, 14),
+            tags: {
+              building: 'school',
+              'addr:street': 'Bonner Strasse',
+              'addr:housenumber': '12',
+              ...(name ? { name } : {}),
+            },
+          },
+        ],
+      },
+      { origin: ORIGIN },
+    )
+  const signs = (scene: GeoScene) =>
+    importSingleHouse(scene, 0)!.house.objects.flatMap((o) => o.parts?.flatMap((p) => (p.text ? [p.text] : [])) ?? [])
+  const address = school()
+  const named = school('South School')
+  expect(address.buildings[0]!.name).toBe('Bonner Strasse 12')
+  expect(signs(address)).toEqual([])
+  expect(signs(named)).toEqual(['South School'])
+  const merged = mergeGeoScenes(named, address)
+  expect(merged.buildings[0]!.name).toBe('Bonner Strasse 12')
+  expect(signs(merged)).toEqual(['South School'])
+})
+
+test('only points with no level or with the ground floor in their list or range become tenants', () => {
+  const levels = [undefined, '0', '0;1', '-1;0', '0-2', '-2 - 1', '1', '-1', '10', '-2--1', '1-2', '0.5']
+  const elements: OverpassElement[] = [
+    { type: 'way', id: 1, tags: { building: 'apartments' }, geometry: rectGeom(0, 0, 20, 14) },
+    ...levels.map((level, i): OverpassElement => ({
+      type: 'node',
+      id: i + 2,
+      ...pt(2 + i, 3),
+      tags: {
+        name: level ?? 'unknown',
+        ...(i % 2 ? { shop: 'shoes' } : { amenity: 'cafe' }),
+        ...(level ? { level } : {}),
+      },
+    })),
+  ]
+  const scene = parseOverpass({ elements }, { origin: ORIGIN })
+  expect(scene.buildings[0]!.tenants?.map((t) => t.name)).toEqual(['unknown', '0', '0;1', '-1;0', '0-2', '-2 - 1'])
+})
+
+test('every shop kind keeps its tag and gets the same roof guess as retail', () => {
+  const shops = new Set([
+    'bakery',
+    'florist',
+    ...Object.values(fronts)
+      .filter((f) => f.shop)
+      .flatMap((f) => f.is),
+  ])
+  for (const shop of shops) {
+    const scene = parseOverpass(
+      { elements: [{ type: 'way', id: 1, tags: { building: 'yes', shop }, geometry: rectGeom(0, 0, 20, 14) }] },
+      { origin: ORIGIN },
+    )
+    const building = scene.buildings[0]!
+    expect(building.shop).toBe(shop)
+    expect(guessRoofs(scene).buildings[0]!.roof?.type).toBe('flat')
+    expect(guessRoofs(scene, 'gable').buildings[0]!.roof).toBeUndefined()
+  }
 })

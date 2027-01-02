@@ -1095,3 +1095,15 @@ describe('CityJSON 2.0 import (transform, Solid, MultiSurface, BuildingParts, 3D
     expect(tower.roof?.top).toBe(70)
   })
 })
+
+test('a CityGML address fallback does not become a school sign', () => {
+  const xml = buildSampleCityGml()
+    .replace(
+      '<gml:name>Rheinstrasse 12</gml:name>',
+      '<ThoroughfareName>Rheinstrasse</ThoroughfareName><ThoroughfareNumber>12</ThoroughfareNumber>',
+    )
+    .replace('31001_1000', '31001_3021')
+  const school = parseCityGml(xml).buildings.find((b) => b.use === 'school')!
+  expect(school.name).toBe('Rheinstrasse 12')
+  expect(school.signName).toBe(false)
+})

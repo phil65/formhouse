@@ -1,19 +1,17 @@
 /** Runs the file of a prop: options, and a function that gives back parts and what stands on them. */
-import { CodeError, fail, type Generator, generatorOf, type Help, NO_FUNCTION, type RunOptions } from 'madmanscript'
+import { fail, type Generator, type Help, type RunOptions } from 'madmanscript'
 import type { OptionValues } from 'madmanscript/options'
-import { isOurs } from '../sandbox/ours.js'
 import { partBoxes } from '../house/catalog.js'
 import { placed, transformPart, turnPose } from '../house/expand.js'
 import type { Prop, PropFault } from '../house/props.js'
 import { isRecord, LONGEST_PART } from '../house/shapes.js'
 import type { HouseObject, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
-import { type Level, type Meta, metaIn } from '../meta.js'
-import { arc, arcPoints, offset } from './arc.js'
-import { markAxes } from './controls.js'
-import { cutAll, wholeText } from './cut-all.js'
-import { type Options, optionsIn } from '../sandbox/options.js'
+import type { Options } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
+import { arc, arcPoints, offset } from './arc.js'
+import { cutAll, wholeText } from './cut-all.js'
+import { type About, error, faultOf, readProp } from './read.js'
 
 /** The functions there are in the file of a piece. */
 export const HELPERS = ['part', 'put', 'group', 'box', 'arc', 'arcPoints', 'offset', 'cutAll'] as const
@@ -22,8 +20,6 @@ const LATER = HELPERS.slice(2)
 /** Parts that one call of `group` or `box` takes or makes: no time limit stops what the host does in a call. */
 const MOST_AT_ONCE = 2000
 
-/** Milliseconds for one run. */
-export const ONE = 3000
 /** Bytes of what a run gives back: 2000 parts have some 300,000. */
 const LARGEST = 500_000
 
@@ -80,23 +76,7 @@ export interface Made extends Pick<Prop, 'name' | 'as' | 'lift' | 'faults'> {
   puts: Placed[]
 }
 
-/** It got less than a run may take, and wasn't done by then. */
-export class NoTime extends Error {}
-
-/** What the file of a piece or a room says about itself. */
-export interface About {
-  meta?: Meta
-  /** Warnings for whoever writes it: it works all the same. */
-  aside: PropFault[]
-}
-export function aboutOf(generator: Generator, said: unknown, level: Level): About {
-  const { meta, wrong } = metaIn(said, level)
-  const aside = wrong.map(({ message, field }): PropFault => {
-    const line = generator.lineOf('meta', field)
-    return { severity: 'warning', message, ...(line !== undefined && { line }) }
-  })
-  return { ...(meta && { meta }), aside }
-}
+export { type About, NoTime, ONE } from './read.js'
 
 export interface PropProgram extends About {
   options: Options
@@ -104,45 +84,16 @@ export interface PropProgram extends About {
   run(where: Where, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<Made>
 }
 
-const error = (message: string, line?: number): PropFault => ({
-  severity: 'error',
-  message,
-  ...(line !== undefined && { line }),
-})
 const broken = (...faults: PropFault[]): Made => ({ parts: [], puts: [], faults })
 const round = (n: number) => Math.round(n * 1e4) / 1e4 + 0
 
 /** Reads it, which runs what stands outside of its function: once for as many options and seeds as there are. */
 export async function programOf(text: string, limits: RunOptions = {}): Promise<PropProgram | PropFault[]> {
-  try {
-    const generator = generatorOf(text, {
-      trusted: isOurs(text),
-      timeout: ONE,
-      most: LARGEST,
-      helpers: HELPERS,
-      yielding: LATER,
-      refuse: REFUSE,
-    })
-    const found = await generator.constants(['options', 'meta'], limits)
-    markAxes(found.options)
-    const { options, wrong } = optionsIn(found.options)
-    if (wrong.length)
-      return wrong.map(({ message, name }) => error(`can't run: ${message}`, generator.lineOf('options', name)))
-    return { options, ...aboutOf(generator, found.meta, 'piece'), run: (...given) => runOnce(generator, ...given) }
-  } catch (problem) {
-    return [faultOf(problem, limits)]
-  }
-}
-
-function faultOf(problem: unknown, { signal, timeout = ONE }: RunOptions): PropFault {
-  signal?.throwIfAborted()
-  if (!(problem instanceof CodeError)) throw problem
-  const { kind, line, message } = problem
-  if (kind === 'endless' && timeout < ONE) throw new NoTime()
-  if (kind === 'endless') return { ...error(`comes to no end: a run may take ${ONE / 1000} s`), endless: true }
-  if (message === NO_FUNCTION) return error(`can't run: ${NO_PIECE}`)
-  // The first line says it; the others show the code around it.
-  return error(`${kind === 'read' ? "can't run" : 'stopped'}: ${message.split('\n')[0]}`, line)
+  const settings = { most: LARGEST, helpers: HELPERS, yielding: LATER, refuse: REFUSE }
+  const program = await readProp(text, 'piece', settings, limits, NO_PIECE)
+  if (Array.isArray(program)) return program
+  const { generator, ...about } = program
+  return { ...about, run: (...given) => runOnce(generator, ...given) }
 }
 
 interface MadeEntry {
@@ -355,7 +306,7 @@ async function runOnce(
   try {
     value = await generator.make(where, roll, { settings: set, help, ...limits })
   } catch (problem) {
-    return broken(faultOf(problem, limits))
+    return broken(faultOf(problem, limits, NO_PIECE))
   }
   const result = sorted(rounded(value), made)
   return aside.length ? { ...result, faults: [...result.faults, ...aside] } : result

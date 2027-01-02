@@ -2,6 +2,7 @@
 import type { P2, Surface } from '../house/schema.js'
 import { reach } from '../scenery/dice.js'
 import type { Pavement, Way } from '../scenery/schema.js'
+import { isCanopy } from './canopy.js'
 import type { GeoScene, GeoWay, GeoWalk } from './types.js'
 
 const materials: Record<string, Surface> = {
@@ -187,6 +188,6 @@ export function streetFrom(raw: GeoWay, footprints: readonly (readonly P2[])[]):
 
 /** Use the whole line of each street. Building footprints and the source scene stay as they are. */
 export function guessStreets(scene: GeoScene): GeoScene {
-  const houses = scene.buildings.map((b) => b.footprint)
+  const houses = scene.buildings.filter((b) => !isCanopy(b)).map((b) => b.footprint)
   return { ...scene, ways: scene.ways.map((w) => streetFrom(w, houses)) }
 }

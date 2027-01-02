@@ -115,6 +115,13 @@ test('a narrow lane is one surface, a street keeps its kerbs, and without a pave
   expect(remote.ways[1]?.walk).toEqual([2, 0])
 })
 
+test('an open roof beside the road is no wall', () => {
+  const beside = scene([street])
+  const open = { ...beside, buildings: beside.buildings.map((b) => ({ ...b, use: 'fuel' })) }
+  expect(guessStreets(beside).ways[0]?.walk).toBe('fronts')
+  expect(guessStreets(open).ways[0]?.walk).toBeUndefined()
+})
+
 const road = (x: number, end: number, walk: GeoWay['walk'], surface?: string): GeoWay => ({
   ...street,
   line: [

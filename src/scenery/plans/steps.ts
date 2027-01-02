@@ -11,7 +11,8 @@ import { type KindName, kindOf } from '../homes/kinds.js'
 import { type Border, FLIGHT, HALL, type Layout, layoutOf, length, outside, point, side, which } from './borders.js'
 import { type Division, divideFloor, ENTRY, RUN, type Shell, shellOf, STAIR } from './divide.js'
 import { draw, flatWindowSpan } from './draw.js'
-import { type PlanGrowth, remarks } from './index.js'
+import type { PlanGrowth } from './index.js'
+import { remarks } from './remarks.js'
 import { connectAll, joins, type PlanScore, scoreChoice } from './search.js'
 import {
   type Brief,

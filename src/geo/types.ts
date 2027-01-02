@@ -61,10 +61,19 @@ export interface GeoBuildingPart {
   roofSurface?: Surface
 }
 
+/** A shop or other business mapped as a point in local metres [east, north]. */
+export interface GeoTenant {
+  at: P2
+  kind: string
+  name?: string
+}
+
 /** One real-world building in local plan coordinates (metres, x = east, y = north). */
 export interface GeoBuilding {
   id: string
   name?: string
+  /** Defaults to name. An address used in place of a name has no lettering. */
+  signName?: string | false
   /** Outer footprint ring in local metres [east, north]. */
   footprint: P2[]
   /** Optional interior courtyard holes in local metres [east, north] (from multipolygon inner rings). */
@@ -84,6 +93,9 @@ export interface GeoBuilding {
   roofSurface?: Surface
   /** Building use or class (e.g. "residential", "commercial", "church", "garage"). */
   use?: string
+  /** The shop tag of the whole building, independent of the building class used for roofs. */
+  shop?: string
+  tenants?: GeoTenant[]
   /** Optional explicit front direction in world degrees (0 = south, 90 = east, 180 = north, 270 = west). */
   frontAngle?: number
 }
@@ -309,3 +321,12 @@ export interface RequestSpec {
 }
 
 export type { Side }
+
+export interface BuildHouseContext {
+  index: number
+  allFootprints: readonly (readonly P2[])[]
+  ways: readonly GeoWay[]
+  options: ImportOptions
+  /** Explain a rejected outline to the importer without changing the standalone result. */
+  onFailure?: (reason: string) => void
+}
