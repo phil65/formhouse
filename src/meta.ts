@@ -57,6 +57,7 @@ export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly stri
     bed: [],
     rug: [],
     screen: [],
+    railing: [],
     plant: [],
     ornament: ['vase', 'books', 'jug'],
     vehicle: ['car', 'van', 'boat'],

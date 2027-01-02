@@ -70,10 +70,8 @@ describe('the standard pieces', () => {
     for (const { name, text, options } of all) {
       expect(text).toBe(readFileSync(`${root}/pieces/${name}.prop.ts`, 'utf8'))
       const count = Object.keys(options.properties).length
-      expect([name, count >= (SMALL.includes(name) ? 2 : 3) && count <= (name === 'kitchenrun' ? 18 : 8)]).toEqual([
-        name,
-        true,
-      ])
+      const limit = name === 'kitchenrun' ? 18 : name === 'shelf' ? 9 : 8
+      expect([name, count >= (SMALL.includes(name) ? 2 : 3) && count <= limit]).toEqual([name, true])
     }
     expect(await standardPiece('throne')).toBeUndefined()
     expect(await standardPiece('toString')).toBeUndefined()

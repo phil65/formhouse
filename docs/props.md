@@ -279,7 +279,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `bistro` | A tubular garden chair with a bowed panel or rows of cord across its back | `width`, `height`, `arms`, `backrest`, `pad`, `metal`, `wood`, `fabric` |
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `bollard` | A low path light with an overhanging cap and optional louvres | `height`, `diameter`, `louvres`, `metal`, `light` |
-| `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent` |
+| `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent`, `covers` |
 | `bouquet` | A vase of cut roses or daisies with staggered stems and paired leaves | `bodyHeight`, `count`, `roses`, `petals`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
@@ -370,6 +370,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `planter` | A concrete, timber or metal planter with grasses, flowers, herbs or bare earth | `width`, `depth`, `rimHeight`, `shell`, `finish`, `planting`, `growth` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
+| `railing` | A railing for galleries, stairwells, terraces, balconies and stairs, straight, around corners or sloping | `width`, `left`, `right`, `rise`, `style`, `wood`, `metal`, `infill` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
 | `recliner` | A lounge chair with curved plywood shells and a matching footstool on star bases | `width`, `lean`, `gap`, `wood`, `metal`, `fabric`, `cloth` |
 | `recordplayer` | A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet | `wood`, `metal`, `accent`, `fabric` |
@@ -384,7 +385,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `seesaw` | A timber seesaw on steel cheeks with hand grips and rubber stops | `wood`, `metal`, `accent` |
 | `sewingmachine` | A cast sewing machine with a hand wheel, thread, needle and cloth under the foot | `metal`, `accent`, `fabric` |
 | `shed` | A timber garden shed with a felt roof, a little window and a braced door | `trim`, `felt`, `wood` |
-| `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `plant`, `wood`, `accent` |
+| `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `plant`, `wood`, `accent`, `covers` |
 | `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
 | `shower` | A glass enclosure with a sliding door, rain head and mixer over a drained tray | `width`, `era`, `wood`, `metal` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
@@ -420,7 +421,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `vegetables` | A raised bed of vegetables, herbs or sunflowers in rows, with snow in winter | `width`, `depth`, `rimHeight`, `crop`, `shell`, `finish`, `snow` |
 | `wagon` | A freight wagon on spoked wheels with an optional canvas cover | `covered`, `wood`, `metal`, `accent`, `canvas` |
 | `walllantern` | A porch lantern with a swept wall bracket, tapered glass and a hipped cap | `lantern`, `bars`, `metal`, `light` |
-| `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `full`, `plant`, `wood`, `metal`, `accent` |
+| `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `full`, `plant`, `wood`, `metal`, `accent`, `covers` |
 | `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
 | `wardrobe` | A wardrobe with wooden or painted doors sized to fit its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `fronts`, `metal` |
 | `washer` | A washing machine with a glass porthole or a top lid, with an optional tumble dryer | `dryer`, `era`, `metal`, `accent` |
@@ -454,7 +455,12 @@ Set `accent` to a lilac such as `#a78bd0` for wisteria.
 
 For **no books**, set `full: 0` on either `shelf` or `wallshelf`. Use `0.5` for half full or `1` for full rows.
 Add `plant: true` with any of these settings, even on an otherwise empty shelf. The bookcase starts at `0.7` and the wall shelf
-starts empty. On the wall shelf, `use` chooses the board and its lip. The board gets deeper when its contents need room.
+starts empty. Set `covers: "accent"` on `shelf`, `wallshelf` or `books` to colour all book covers in varied shades around `accent`
+instead of the default mix. On the wall shelf, `use` chooses the board and its lip. The board gets deeper when its contents need room.
+
+A `railing` runs straight along `width`, turns one or two corners with `left` and `right`, and climbs a stair with `rise` while
+keeping its posts and bars upright. Choose `bars`, `glass`, `wood`, `turned`, `stone` or `stars` for `style`; `infill` tints
+balusters, stone, glass or glowing finials, or leaves them to the style with `auto`.
 
 On either shape of `coffeetable`, `shelf: true` adds a shelf with magazines. Set `laid: false` to leave the tabletop clear.
 

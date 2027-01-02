@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- New `railing` piece for galleries, stairwells, terraces, balconies and stairs: runs straight, around one or two corners (`left`, `right`) or up a slope (`rise`), in six styles (`bars`, `glass`, `wood`, `turned`, `stone`, `stars`) with `wood`, `metal` and `infill` colours.
+- `shelf`, `wallshelf` and `books` gain `covers: "accent"` to tint all book covers in varied shades around `accent`, keeping the default `"mixed"` colours unchanged.
 - A build whose program breaks a thing after `thing(…)` made it is refused with the line. Before, `rebuild` could fail with a `TypeError`.
 - Programs of pieces, rooms, suites and builds are refused when they give back or hand on lists with far too many entries or levels. A `group()` that fails leaves its parts and their names free.
 - Patterns and pieces that were stored damaged no longer bring materials into a house that it refuses. A piece shows without such a pattern.
