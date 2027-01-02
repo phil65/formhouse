@@ -21,7 +21,7 @@ const COLORS = ['#a9adb0', '#e4e4e0', '#2b2e33', '#7d2a2a', '#2f4a6b', '#5d6f63'
 /** Seen from its left side: from the nose (less than 0) to the tail, and up. `belt` is where the windows begin. */
 const FORMS = {
   sedan: { wide: 1.8, wheels: [-1.4, 1.38], body: [[-2.26, 0.3], [2.24, 0.32], [2.3, 0.58], [2.24, 0.96], [1.5, 0.99], [-0.9, 0.95], [-2.02, 0.8], [-2.28, 0.64]], cabin: [[-0.95, 1.72], [-0.22, 1.02]], belt: 0.95, top: 1.42 },
-  hatchback: { wide: 1.66, wheels: [-1.32, 1.29], body: [[-2.04, 0.3], [-1.72, 0.21], [1.73, 0.21], [2.04, 0.31], [2.08, 0.66], [1.96, 0.89], [0.05, 0.92], [-0.88, 0.9], [-1.83, 0.76], [-2.08, 0.62]], cabin: [[-0.92, 1.78], [-0.21, 1.17]], belt: 0.9, top: 1.45 },
+  hatchback: { wide: 1.66, wheels: [-1.32, 1.29], body: [[-2.04, 0.3], [-1.72, 0.21], [1.73, 0.21], [2.04, 0.31], [2.08, 0.66], [1.96, 0.89], [0.05, 0.92], [-0.88, 0.9], [-1.83, 0.76], [-2.08, 0.62]], cabin: [[-0.92, 1.84], [-0.21, 1.26]], belt: 0.9, top: 1.45 },
   family: { wide: 1.88, wheels: [-1.42, 1.4], body: [[-2.24, 0.36], [2.2, 0.38], [2.28, 0.62], [2.24, 1.08], [-0.95, 1.06], [-2.06, 0.96], [-2.28, 0.74]], cabin: [[-1.02, 2.18], [-0.32, 1.92]], belt: 1.06, top: 1.72 },
   van: { wide: 1.96, wheels: [-1.62, 1.6], body: [[-2.5, 0.34], [2.5, 0.36], [2.54, 0.6], [2.52, 2.3], [2.4, 2.42], [-1.0, 2.42], [-1.24, 2.34], [-1.98, 1.22], [-2.42, 1.02], [-2.56, 0.72]], cabin: undefined, belt: 1.3, top: 2.1 },
   pickup: { wide: 1.96, wheels: [-1.68, 1.62], body: [[-2.6, 0.4], [2.58, 0.42], [2.62, 0.7], [2.6, 1.08], [-1.2, 1.08], [-2.4, 1], [-2.64, 0.78]], cabin: [[-1.2, 0.72], [-0.56, 0.52]], belt: 1.08, top: 1.78 },
@@ -29,6 +29,7 @@ const FORMS = {
 } as const
 
 export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
+  const hatch = set.kind === 'hatchback'
   const isTaxi = set.kind === 'taxi'
   const { wide, wheels, body, cabin, belt, top } = FORMS[isTaxi ? 'sedan' : (set.kind as keyof typeof FORMS)]
   const usual = isTaxi ? '#e9b01f' : set.kind === 'van' || set.kind === 'truck' ? dice.pick('paint', ['#e8e8e3', '#e8e8e3', '#6f8794', '#8a5a3a']) : dice.pick('paint', COLORS)
@@ -59,16 +60,23 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
   return {
     name: { sedan: 'Car', hatchback: 'Hatchback', taxi: 'Taxi', family: 'Family car', van: 'Van', pickup: 'Pickup', truck: 'Truck' }[set.kind],
     parts: [
-      side('body', body, wide, paint, 0.05),
+      side('body', body, wide, paint, hatch ? 0.1 : 0.05),
+      hatch && [
+        part('handles', { shape: 'box', size: [0.026, 0.14, 0.028], at: [half, 0.18, 0.76], round: 0.009, mirror: 'x',
+          repeat: { count: 2, step: [0, 0.76, 0] }, surface: 'chrome' }),
+        part('door seam', { shape: 'box', size: [0.008, 0.011, 0.5], at: [half, 0.46, 0.29], mirror: 'x', surface: trim }),
+        part('sill', { shape: 'box', size: [0.024, 1.8, 0.042], at: [half - 0.008, 0, 0.26], mirror: 'x', surface: trim }),
+        part('front plate', { shape: 'box', size: [0.43, 0.018, 0.11], at: [0, nose - 0.026, 0.332], surface: '#eee9d9' }),
+      ],
       wheels.map((y, i) => {
         const name = i ? 'rear' : 'front'
         return [
-          side(`${name} arch`, Array.from({ length: 6 }, (_, j): P2 => {
+          side(`${name} arch`, hatch ? arcPoints({ center: [y, axle], radius: radius + 0.06, from: 0, to: 180 }) : Array.from({ length: 6 }, (_, j): P2 => {
             const angle = (j * Math.PI) / 5
             return [y + (radius + 0.06) * Math.cos(angle), axle + (radius + 0.06) * Math.sin(angle)]
           }), wide + 0.012, trim),
-          disc(`${name} wheels`, y, radius, 10, half - 0.09, 0.23, '#1b1c1e'),
-          disc(`${name} rims`, y, radius * 0.55, 8, half + 0.023, 0.024, isLarge ? '#c9c9c4' : '#b4b8bb'),
+          disc(`${name} wheels`, y, radius, hatch ? 24 : 10, half - 0.09, 0.23, '#1b1c1e'),
+          disc(`${name} rims`, y, radius * 0.55, hatch ? 20 : 8, half + 0.023, 0.024, isLarge ? '#c9c9c4' : '#b4b8bb'),
         ]
       }),
       cabin && [
@@ -109,7 +117,7 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
       part('headlamp', { shape: 'box', size: [wide * 0.205, 0.095, 0.135], at: [half - wide * 0.143, nose + 0.035, isLarge ? 0.785 : 0.58], surface: '#fff6dc', mirror: 'x', ...lamp }),
       part('rear lamp', { shape: 'box', size: [0.26, 0.08, 0.14], at: [half - 0.2, tail - 0.025, isLarge ? 0.55 : 0.72], surface: '#b3261e', mirror: 'x', ...lamp }),
       part('plate', { shape: 'box', size: [0.34, 0.065, 0.13], at: [0, tail - 0.009, isLarge ? 0.5 : 0.6], surface: '#e8e4d6' }),
-      part('mirror', { shape: 'box', size: [0.2, 0.09, 0.13], at: [half + 0.03, isLarge ? -2.42 : cabin ? cabin[0]![0] + 0.42 : -1.62, belt - 0.05], surface: trim, mirror: 'x' }),
+      part('mirror', { shape: 'box', size: hatch ? [0.13, 0.09, 0.1] : [0.2, 0.09, 0.13], at: [hatch ? half - 0.01 : half + 0.03, isLarge ? -2.42 : cabin ? cabin[0]![0] + 0.42 : -1.62, belt - 0.05], surface: trim, mirror: 'x' }),
     ],
   }
 }

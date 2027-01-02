@@ -11,6 +11,7 @@ export const options = {
   width: { type: 'number', minimum: 0.4, maximum: 0.94, multipleOf: 0.02, default: 0.64, description: 'Including the ledge' },
   length: { type: 'string', enum: ['short', 'full'], default: 'short', description: 'Height of 85 or 160 cm' },
   arch: { type: 'boolean', default: true, description: 'Round head' },
+  oval: { type: 'boolean', default: false, description: 'Round both ends of the frame regardless of the arch setting' },
   ledge: { type: 'boolean', default: true, description: 'Key ledge at the bottom' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Frame and ledge' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Inlay next to the glass' },
@@ -24,7 +25,7 @@ export default function mirror(_: Where, _dice: Dice, set: OptionsOf<typeof opti
   const y = ledge ? 0.046 : 0
   const r = width / 2
   const wood = `wood:${set.wood}`
-  const outer: P2[] = [
+  const outer: P2[] = set.oval ? arcPoints({ center: [0, h / 2], radius: [r, h / 2], steps: 48 }) : [
     [-r, 0],
     [r, 0],
     ...(arch ? arcPoints({ center: [0, h - r], radius: r, from: 0, to: 180 }) : ([[r, h], [-r, h]] as P2[])),

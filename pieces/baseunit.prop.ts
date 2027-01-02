@@ -11,7 +11,7 @@ export const options = {
   depth: { type: 'number', minimum: 0.6, maximum: 0.9, multipleOf: 0.05, default: 0.8 },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Worktop and drawer boxes' },
   fronts: { type: 'string', format: 'color', default: '#f1ede4', description: 'Paint on the doors and case' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Pulls and plinth' },
+  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Pulls on the doors and drawers' },
 } as const
 
 export default function baseunit(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
@@ -44,7 +44,7 @@ export default function baseunit(_: Where, _dice: Dice, set: OptionsOf<typeof op
   return {
     as: 'counter',
     parts: [
-      part('plinth', { shape: 'box', size: [width - 0.14, depth - 0.16, 0.1], surface: metal }),
+      part('plinth', { shape: 'box', size: [width - 0.14, depth - 0.16, 0.1], surface: '#242322' }),
       part('worktop', { shape: 'box', size: [width, depth, 0.042], at: [0, 0, 0.878], round: 0.01, surface: wood, rest: true }),
       part('back', { shape: 'box', size: [width - 0.06, 0.018, 0.778], at: [0, -front - 0.009, 0.1], surface: paint }),
       part('sides', { shape: 'box', size: [0.02, depth - 0.13, 0.778], at: [(width - 0.08) / 2, -0.003, 0.1],

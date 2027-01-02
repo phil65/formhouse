@@ -10,7 +10,7 @@ export const options = {
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },
   width: { type: 'number', minimum: 0.6, maximum: 4.1, multipleOf: 0.1, default: 2.5 },
   depth: { type: 'number', minimum: 0.4, maximum: 3, multipleOf: 0.1, default: 1.6, description: 'For a circle, set this equal to the width' },
-  pattern: { type: 'string', enum: ['plain', 'border', 'bands'], default: 'border' },
+  pattern: { type: 'string', enum: ['plain', 'border', 'bands', 'medallion'], default: 'border' },
   fringe: { type: 'boolean', default: true, description: 'At both ends of an oblong one' },
   soft: { type: 'string', format: 'color', default: '#e6dac4' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of its pattern' },
@@ -42,6 +42,13 @@ export default function rug(_: Where, _dice: Dice, set: OptionsOf<typeof options
     parts: [
       layer('rug', 0, 0, soft),
       pattern === 'border' && [layer('border', 1, edge, accent), layer('middle', 2, edge * 1.7, soft)],
+      pattern === 'medallion' && [
+        layer('border', 1, edge * 0.4, accent), layer('middle', 2, edge * 0.76, soft),
+        [5.4, 3.8, 1.65].map((scale, i) => part('diamond ' + (i + 1), {
+          shape: 'box', size: [edge * scale, edge * scale, 0.0015], at: [0, 0, 0.011 + i * 0.0015],
+          rotate: 45, surface: i === 1 ? soft : accent, material: 'cloth',
+        })),
+      ],
       pattern === 'bands' && (isRound ? rings() : bands()),
       fringe &&
         part('fringe', { shape: 'box', size: [0.05, depth - 0.02, 0.004], at: [width / 2 + 0.025, 0, 0], mirror: 'x', surface: soft, material: 'cloth' }),

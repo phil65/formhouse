@@ -10,11 +10,12 @@ export const options = {
   length: { type: 'number', minimum: 1.5, maximum: 1.9, multipleOf: 0.1, default: 1.7, description: 'Overall length along the wall' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Straight sides, rolled lip on feet or timber skirting' },
   filled: { type: 'boolean', default: true, description: 'Water up to the overflow' },
+  bubbles: { type: 'boolean', default: false, description: 'Foam and a rubber duck when the bath is full' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Timber around the bath' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Feet and mixer' },
 } as const
 
-export default function bathtub(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
+export default function bathtub(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const { length, era } = set
   const depth = length < 1.7 ? 0.7 : 0.78
   const feet = era === 'classic'
@@ -44,6 +45,19 @@ export default function bathtub(_: Where, _dice: Dice, set: OptionsOf<typeof opt
           [0.38, w, d], [0.46, w, d], [0.51, length, depth], [0.54, length, depth]],
       }),
       set.filled && part('water', { shape: 'body', sharp: true, square, sections: [[0.404, w - 0.06, d - 0.06], [0.41, w - 0.06, d - 0.06]], surface: 'water:#8bc9c9' }),
+      set.filled && set.bubbles && [
+        Array.from({ length: 15 }, (_, i) => {
+          const size = dice.between('foam ' + i, 0.08, 0.16)
+          return part('foam ' + i, { shape: 'sphere', size: [size, size, size * 0.6],
+            at: [w * dice.between('across ' + i, -0.31, -0.09), d * dice.between('along ' + i, -0.2, 0.2), 0.4 - size * 0.2], surface: '#fcfdfe' })
+        }),
+        group('duck', { at: [w * 0.14, -0.045, 0.396], rotate: -25, parts: [
+          part('body', { shape: 'sphere', size: [0.1, 0.08, 0.07], surface: '#f5bc29' }),
+          part('head', { shape: 'sphere', size: [0.055, 0.055, 0.055], at: [0.025, 0, 0.052], surface: '#f5bc29' }),
+          part('bill', { shape: 'box', size: [0.03, 0.03, 0.012], at: [0.055, 0, 0.066], round: 0.005, surface: '#db6726' }),
+          part('eyes', { shape: 'sphere', size: [0.007, 0.007, 0.007], at: [0.04, 0.021, 0.082], mirror: 'y', surface: '#222222' }),
+        ] }),
+      ],
       !set.filled && part('plug', { shape: 'cylinder', size: [0.06, 0.06, 0.012], at: [w * 0.32, 0, base + 0.035], surface: metal }),
       part('mixer', { shape: 'tube', path: [[x, 0, 0.51], [x, 0, 0.665], [x - 0.18, 0, 0.665], [x - 0.18, 0, 0.61]], bend: 0.035, thick: 0.034, surface: feet ? 'brass' : 'chrome' }),
       part('valve', { shape: 'cylinder', size: [0.036, 0.036, 0.09], at: [x, 0, 0.6], surface: metal }),

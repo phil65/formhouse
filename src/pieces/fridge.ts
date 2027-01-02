@@ -26,6 +26,11 @@ export const options: Options = {
     default: '#3b3d40',
     description: 'Handles and hinges',
   },
+  notes: {
+    type: 'boolean',
+    default: false,
+    description: 'Pin three notes to the refrigerator door',
+  },
   right: {
     type: 'boolean',
     default: true,
@@ -46,6 +51,7 @@ export const options = {
   enamel: { type: 'string', format: 'color', default: '#bccacb', description: 'Outside finish' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Icebox panels' },
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Handles and hinges' },
+  notes: { type: 'boolean', default: false, description: 'Pin three notes to the refrigerator door' },
   right: { type: 'boolean', default: true, description: 'Hinges on the right' },
 } as const
 
@@ -66,6 +72,17 @@ export default function fridge(_: Where, _dice: Dice, set: OptionsOf<typeof opti
         part(name + ' panel', { shape: 'box', size: [0.5, 0.016, h - 0.15], at: [0, -0.298, bottom + 0.078], bevel: 0.007, surface: 'planks:' + set.wood, joint }),
         part(name + ' straps', { shape: 'box', size: [0.16, 0.024, 0.036], at: [side * 0.242, -0.305, bottom + 0.125], repeat: { count: 2, step: [0, 0, h - 0.25] }, surface: handle, joint }),
       ],
+      set.notes && name === 'door' && ['#abc2be', '#f9e3a9', '#efaf96'].map((surface, i) => {
+        const x = side * (i === 0 ? -0.07 : 0.09)
+        const y = ice ? -0.307 : -0.292
+        const base = bottom + h * 0.46 + [0, 0.065, -0.095][i]!
+        return [
+          part('note ' + i, { shape: 'box', size: [i ? 0.09 : 0.125, 0.003, i ? 0.095 : 0.155],
+            at: [x, y, base], rotate: [0, i === 1 ? -7 : 6, 0], surface, material: 'paper', joint }),
+          part('magnet ' + i, { shape: 'cylinder', size: [0.029, 0.029, 0.012], at: [x, y, base + (i ? 0.073 : 0.13)],
+            rotate: [90, 0, 0], surface: handle, joint }),
+        ]
+      }),
       single && part('band', { shape: 'box', size: [0.61, 0.012, 0.019], at: [0, -0.294, top - 0.23], surface: 'chrome', joint }),
       part(name + ' pull', { shape: 'box', size: single || ice ? [0.18, 0.038, 0.035] : [0.026, 0.038, 0.36],
         at: [-side * (single || ice ? 0.19 : 0.26), -0.306, z], round: 0.009, surface: single ? 'chrome' : handle, joint }),

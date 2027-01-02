@@ -2,6 +2,11 @@
 import type { Options } from '../sandbox/options.js'
 
 export const options: Options = {
+  compact: {
+    type: 'boolean',
+    default: false,
+    description: 'A lower garden frame with rope swings on a 2.4 metre beam',
+  },
   wood: {
     type: 'string',
     format: 'color',
@@ -28,6 +33,7 @@ export const meta = {
 } as const
 
 export const options = {
+  compact: { type: 'boolean', default: false, description: 'A lower garden frame with rope swings on a 2.4 metre beam' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c' },
@@ -36,6 +42,13 @@ export const options = {
 export default function swing(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
   const wood = 'wood:' + set.wood
   const iron = 'metal:' + set.metal
+  const small = set.compact
+  const post = small ? 1.12 : 1.82
+  const half = small ? 1.2 : 2.04
+  const spread = small ? 0.65 : 1.12
+  const beam = small ? 2.14 : 2.7
+  const hook = small ? 2.05 : 2.56
+  const seat = small ? 0.4 : 0.78
   return {
     name: 'Swings',
     parts: [
@@ -43,10 +56,10 @@ export default function swing(_: Where, _dice: Dice, set: OptionsOf<typeof optio
         part('leg ' + side, {
           shape: 'tube',
           path: [
-            [1.82, side * 1.12, 0],
-            [1.82, 0, 2.64],
+            [post, side * spread, 0],
+            [post, 0, small ? 2.1 : 2.64],
           ],
-          thick: 0.14,
+          thick: small ? 0.09 : 0.14,
           foot: true,
           surface: wood,
           mirror: 'x',
@@ -54,51 +67,42 @@ export default function swing(_: Where, _dice: Dice, set: OptionsOf<typeof optio
       ),
       part('brace', {
         shape: 'tube',
-        path: [
-          [1.82, -0.57, 1.28],
-          [1.82, 0.57, 1.28],
-        ],
-        thick: 0.09,
+        path: small ? [[post, -0.38, 0.9], [post, 0.38, 0.9]] : [[post, -0.57, 1.28], [post, 0.57, 1.28]],
+        thick: small ? 0.06 : 0.09,
         surface: wood,
         mirror: 'x',
       }),
       part('beam', {
         shape: 'tube',
-        path: [
-          [-2.04, 0, 2.7],
-          [2.04, 0, 2.7],
-        ],
-        thick: 0.18,
+        path: [[-half, 0, beam], [half, 0, beam]],
+        thick: small ? 0.11 : 0.18,
         surface: wood,
       }),
-      part('socket', { shape: 'box', at: [1.82, 0, 2.45], size: [0.2, 0.31, 0.36], surface: iron, mirror: 'x' }),
+      !small && part('socket', { shape: 'box', at: [1.82, 0, 2.45], size: [0.2, 0.31, 0.36], surface: iron, mirror: 'x' }),
       part('seat', {
         shape: 'box',
-        size: [0.56, 0.24, 0.058],
-        at: [0.78, 0, 0.48],
+        size: small ? [0.46, 0.19, 0.036] : [0.56, 0.24, 0.058],
+        at: [seat, 0, 0.48],
         surface: set.accent,
-        round: 0.02,
+        round: small ? 0.012 : 0.02,
         mirror: 'x',
       }),
       [-1, 1].map((side) => {
-        const x = 0.78 + side * 0.26
-        const top = 0.78 + side * 0.38
+        const x = seat + side * (small ? 0.2 : 0.26)
+        const top = small ? x : seat + side * 0.38
         return [
           part('hook ' + side, {
             shape: 'box',
-            at: [top, 0, 2.56],
+            at: [top, 0, hook],
             size: [0.07, 0.1, 0.09],
             surface: iron,
             mirror: 'x',
           }),
-          part('chain ' + side, {
+          part((small ? 'rope ' : 'chain ') + side, {
             shape: 'tube',
-            path: [
-              [x, 0, 0.53],
-              [top, 0, 2.56],
-            ],
-            thick: 0.022,
-            surface: iron,
+            path: [[x, 0, small ? 0.5 : 0.53], [top, 0, hook]],
+            thick: small ? 0.016 : 0.022,
+            surface: small ? '#d9c69c' : iron,
             mirror: 'x',
           }),
         ]
