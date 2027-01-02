@@ -314,3 +314,12 @@ export interface RequestSpec {
 }
 
 export type { Side }
+
+export interface BuildHouseContext {
+  index: number
+  allFootprints: readonly (readonly P2[])[]
+  ways: readonly GeoWay[]
+  options: ImportOptions
+  /** Explain a rejected outline to the importer without changing the standalone result. */
+  onFailure?: (reason: string) => void
+}
