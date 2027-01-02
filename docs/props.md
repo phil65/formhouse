@@ -347,7 +347,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `pantry` | Open pantry shelving with rows of jars, flasks or bottles and optional slatted bins | `width`, `height`, `boards`, `goods`, `full`, `bins`, `wood`, `accent` |
 | `parade` | Three neighbourhood shops under striped awnings, with flats over the shop windows | `trim`, `roof`, `brick` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades or wire cages and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
-| `pergola` | A timber pergola with braced posts, climbing flowers and festoon lights | `width`, `depth`, `eavesHeight`, `rafters`, `vines` (none, sparse, full or overgrown), `lights`, `wood`, `accent` |
+| `pergola` | A timber pergola with braced posts, climbing flowers and festoon lights | `width`, `depth`, `eavesHeight`, `rafters`, `vines` (none, sparse, full or overgrown), `lights`, `wood`, `bloom` |
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `picturelight` | A picture light on twin bent arms with a rolled metal hood open below | `width`, `reach`, `metal`, `light` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |

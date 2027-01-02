@@ -14,7 +14,7 @@ export const options = {
   vines: { type: 'string', enum: ['none', 'sparse', 'full', 'overgrown'], default: 'full' },
   lights: { type: 'boolean', default: true },
   wood: { type: 'string', means: 'color', format: 'color', default: '#b38a5e' },
-  accent: { type: 'string', format: 'color', default: '#9d7fc0', description: 'Of the hanging flowers' },
+  bloom: { type: 'string', format: 'color', default: '#9d7fc0', description: 'Of the hanging flowers' },
 } as const
 
 const cloud: PartFields = { shape: 'turned', profile: [[0.35, 0], [0.76, 0.14], [0.96, 0.34],
@@ -87,7 +87,7 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
         part('leaf', { ...leaf(0.2, 0.11), at: [0.072, 0, -0.016], rotate: [0, -22, 0],
           surface: i % 2 ? '#538044' : '#7b9942', repeat: { count: 5, around: 'z' } }),
         part('stem', { ...stem, path: [[0, 0, 0], [0, 0, -length]], thick: 0.012, top: 0.35 }),
-        part('flower', { ...bunch, surface: set.accent, size: [0.16, 0.16, length], at: [0, 0, -length - 0.02] }),
+        part('flower', { ...bunch, surface: set.bloom, size: [0.16, 0.16, length], at: [0, 0, -length - 0.02] }),
       ] }))
     }
     if (full) {
@@ -101,7 +101,7 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
           part('leaves', { ...leaf(0.35, 0.2), at: [0.112, 0, -0.02], rotate: [0, -24, 0],
             surface: i % 2 ? '#608743' : '#87a651', repeat: { count: 6, around: 'z' } }),
           i % 3 !== 1 && part('flowers', { ...cloud, size: [0.16, 0.15, 0.13], at: [0.062, 0, 0.035],
-            surface: set.accent, repeat: { count: 3, around: 'z' } }),
+            surface: set.bloom, repeat: { count: 3, around: 'z' } }),
         ] }))
       }
       parts.push(part('creeper ' + s, { ...stem, path: strand, bend: 0.094 }))
@@ -111,7 +111,7 @@ export default function pergola(_: Where, dice: Dice, set: OptionsOf<typeof opti
   return { name: 'Pergola', parts }
 }
 
-function canopy({ width, depth, eavesHeight: h, accent, rafters }: OptionsOf<typeof options>, dice: Dice) {
+function canopy({ width, depth, eavesHeight: h, bloom: color, rafters }: OptionsOf<typeof options>, dice: Dice) {
   const pitch = (width - 0.16) / (rafters - 1)
   const half = width / 2 - 0.08
   const spread = dice.between('spread', 0, 1)
@@ -139,7 +139,7 @@ function canopy({ width, depth, eavesHeight: h, accent, rafters }: OptionsOf<typ
       part('crown ' + i, { ...cloud, surface: green, at: [x, y, z - size * 0.23], size: [size, size * 0.72, size * 0.51] }),
       part('shoot ' + i, { ...cloud, surface: i % 3 ? '#729345' : '#9bb65d',
         at: [x + dx, y - dy * 0.17, z - 0.17], size: [size * 0.58, size * 0.57, size * 0.4] }),
-      part('blossom ' + i, { ...cloud, surface: accent, size: [bloom, bloom * 0.75, bloom * 0.65],
+      part('blossom ' + i, { ...cloud, surface: color, size: [bloom, bloom * 0.75, bloom * 0.65],
         at: [i >= ends ? side * (width - bloom) / 2 : x + dx * 0.8, y + dy * (size * 0.36 - bloom * 0.38),
           z + size * 0.14 - bloom * 0.19] }),
     )
@@ -154,7 +154,7 @@ function canopy({ width, depth, eavesHeight: h, accent, rafters }: OptionsOf<typ
       const a = u + Math.max(-offset, Math.min(offset, x - u + 0.15 * j))
       const b = outer && i < ends ? side * (depth / 2 - 0.115 - j * 0.074) : y - j * 0.15
       const at: P3 = [a, b, z - drop]
-      parts.push(part('cluster ' + i + '-' + j, { ...bunch, surface: accent, at, size: [w, w, drop] }))
+      parts.push(part('cluster ' + i + '-' + j, { ...bunch, surface: color, at, size: [w, w, drop] }))
     }
   }
   return parts
