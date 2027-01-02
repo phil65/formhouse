@@ -9,19 +9,44 @@ export const meta = {
 export const options = {
   upright: { type: 'boolean', default: false, description: 'Stand the books side by side with their spines facing out' },
   count: { type: 'integer', minimum: 1, maximum: 6, default: 3 },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of the one on top' },
+  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of the one on top, or all when covers is accent' },
+  covers: { type: 'string', enum: ['mixed', 'accent'], default: 'mixed', description: 'Mixed book colours or shades around accent' },
 } as const
 
 const COVERS = ['#33424f', '#8c4a3c', '#7f8c77', '#ddd2ba', '#5b4a57']
 
-export default function books(_: Where, dice: Dice, { count, accent, upright }: OptionsOf<typeof options>) {
+function shadesOf(hex: string): string[] {
+  const n = parseInt(hex.slice(1), 16)
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255) as [number, number, number]
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  const d = max - min
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0
+  const h = !d ? 0 : max === r ? ((g - b) / d + (g < b ? 6 : 0)) * 60 : max === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60
+  const hsl = (dh: number, ds: number, dl: number) => {
+    const H = (((h + dh) % 360) + 360) % 360
+    const S = Math.max(0, Math.min(1, s < 0.08 ? s + ds * 0.08 : s * ds))
+    const L = Math.max(0.16, Math.min(0.84, l + dl))
+    const c = (1 - Math.abs(2 * L - 1)) * S
+    const x = c * (1 - Math.abs(((H / 60) % 2) - 1))
+    const m = L - c / 2
+    const [R, G, B] =
+      H < 60 ? [c, x, 0] : H < 120 ? [x, c, 0] : H < 180 ? [0, c, x] : H < 240 ? [0, x, c] : H < 300 ? [x, 0, c] : [c, 0, x]
+    return '#' + [R, G, B].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('')
+  }
+  return [hsl(-12, 0.9, -0.2), hsl(-6, 1.05, -0.08), hsl(8, 0.85, -0.04), hsl(-8, 0.72, 0.12), hsl(5, 1.05, 0.18)]
+}
+
+export default function books(_: Where, dice: Dice, { count, accent, upright, covers }: OptionsOf<typeof options>) {
+  const palette = covers === 'accent' ? shadesOf(baseColor(accent, '#cf8a3c')) : COVERS
   let z = 0
   return {
     name: 'Books',
     parts: Array.from({ length: count }, (_, i) => {
       const [wide, high] = [dice.between(`wide ${i}`, 0.15, 0.2), dice.between(`high ${i}`, 0.018, 0.034)]
       const turn = dice.between(`turn ${i}`, -14, 14)
-      const cover = i === count - 1 ? accent : dice.pick(`cover ${i}`, COVERS)
+      const cover = i === count - 1 ? accent : dice.pick(`cover ${i}`, palette)
       if (upright) {
         const x = (i + 0.5 - count / 2) * 0.035
         const height = wide + 0.05
