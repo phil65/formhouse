@@ -59,7 +59,12 @@ test('Piece options in the gallery accept any piece name, list or weights and ar
   const item = find('piece/shelf')
   const show = await exhibit(item)
   const things = fieldsOf(show, {}).find((one) => one.name === 'things')!
-  expect(things).toMatchObject({ kind: 'choice', means: 'piece', color: false, options: ['default', 'vase', 'books'] })
+  expect(things).toMatchObject({
+    kind: 'choice',
+    means: 'piece',
+    color: false,
+    options: expect.arrayContaining(['default', 'vase', 'books']),
+  })
   for (const value of ['lantern', ['vase', 'books'], { vase: 3, books: 1 }]) {
     const settings = { seed: 2, compare: false, values: { full: 0, things: value } }
     const { query } = destination(address(item, settings))

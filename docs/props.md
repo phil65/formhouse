@@ -168,7 +168,7 @@ differ while the same house stays the same. Kinds of a look apply as for any `fr
 One that fails is left out, and that is an error with the line of the `put`; the rest is there.
 
 `within: [width, depth, height]` states the room in metres around and above `at` (accounting for `turn`). If a piece's defaults exceed that room, its outer-measure
-options (`axis`) are lowered within their range to fit, while options given by hand stay untouched and smaller pieces stay as they are. If it still does not fit,
+options (`axis`) are lowered within their range to fit; one with a single such option gets smaller as a whole, while options given by hand stay untouched and smaller pieces stay as they are. If it still does not fit,
 it is left out with a warning naming its size and the available room; nothing is scaled and nothing sticks through a board.
 
 ## In a house
@@ -334,7 +334,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `notes`, `right` |
 | `garland` | A string of lights in hanging bays, with optional stars and posts | `bays`, `span`, `sag`, `lights`, `posts`, `stars`, `multi`, `light` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `eavesHeight`, `walls`, `lights`, `fabric`, `accent`, `metal` |
-| `globe` | A world globe on a tilted axis in a meridian ring, for a desk or the floor | `diameter`, `stand`, `longitude`, `ocean`, `land`, `metal`, `wood` |
+| `globe` | A world globe on a tilted axis in a meridian ring, for a desk or the floor | `width`, `stand`, `longitude`, `ocean`, `land`, `metal`, `wood` |
 | `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `clearWidth` |
 | `grand` | A grand piano with a hinged lid and key cover, three pedals and an open score | `depth`, `paint`, `metal`, `score` |
 | `grass` | Clumps of arching grass with bottlebrush heads, silky awns, pampas plumes or brown reed heads | `width`, `depth`, `height`, `grass`, `green` |
@@ -346,9 +346,9 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `hutch` | A kitchen dresser with cupboards and open or glazed shelves of china or pantry jars | `width`, `height`, `glazed`, `goods`, `wood`, `metal` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
-| `jars` | Rows of preserves under checked lids, luminous potion flasks or corked bottles | `goods`, `count`, `rows`, `spacing`, `labels`, `accent` |
+| `jars` | Rows of preserves under checked lids, luminous potion flasks or corked bottles | `goods`, `width`, `count`, `rows`, `labels`, `accent` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
-| `jug` | An earthenware jug with a pair of pewter cups | `cups`, `accent`, `metal` |
+| `jug` | An earthenware jug with a pair of pewter cups | `height`, `cups`, `accent`, `metal` |
 | `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and returns on either side | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal`, `left`, `right`, `sink`, `hob`, `tall`, `window`, `windowWidth`, `fronts`, `enamel`, `worktop` |
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
 | `lantern` | A candle lantern with a glazed door, a vented cap and a carrying ring | `height`, `candle`, `metal`, `soft`, `light` |

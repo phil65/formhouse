@@ -22,6 +22,7 @@ export const options: Options = {
     means: 'color',
     format: 'color',
     default: '#cf8a3c',
+    description: 'Of the glaze; where it is left as it is, each vase has its own',
   },
 }
 
@@ -36,18 +37,28 @@ export const meta = {
 export const options = {
   bodyHeight: { type: 'number', minimum: 0.1, maximum: 0.4, multipleOf: 0.01, default: 0.2, description: 'Without what is in it' },
   twigs: { type: 'integer', minimum: 0, maximum: 7, default: 0, description: 'With small flowers' },
-  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c' },
+  accent: { type: 'string', means: 'color', format: 'color', default: '#cf8a3c', description: 'Of the glaze; where it is left as it is, each vase has its own' },
 } as const
 
+const GLAZES = ['#cf8a3c', '#b5654a', '#e6dcc6', '#8d9c7c', '#5f788c', '#4b4a47', '#d9b25f']
+/** Outline of half the body: how far up and how wide, both as shares. */
+const SHAPES = [
+  [[0, 0.55], [0.42, 1], [0.84, 0.42], [1, 0.52]],
+  [[0, 0.5], [0.12, 0.62], [0.62, 0.66], [0.86, 0.3], [1, 0.36]],
+  [[0, 0.5], [0.1, 0.84], [0.36, 1.2], [0.62, 1], [0.8, 0.44], [1, 0.5]],
+  [[0, 0.72], [0.3, 1], [0.5, 0.72], [0.62, 0.3], [0.92, 0.26], [1, 0.34]],
+  [[0, 0.48], [0.5, 0.72], [0.78, 0.98], [0.92, 0.72], [1, 0.76]],
+]
+
 export default function vase(_: Where, dice: Dice, { bodyHeight: height, twigs, accent }: OptionsOf<typeof options>) {
-  const wide = height * 0.55
-  const belly = dice.between('belly', 0.3, 0.55)
+  const wide = height * 0.55 * dice.between('girth', 0.9, 1.08)
+  const glaze = accent === options.accent.default ? dice.pick('glaze', GLAZES) : accent
   return {
     name: 'Vase',
     parts: [
       part('vase', {
-        shape: 'body', hollow: 0.004, surface: \`ceramic:\${accent}\`,
-        sections: [[0, wide * 0.55, wide * 0.55], [height * belly, wide, wide], [height * 0.84, wide * 0.42, wide * 0.42], [height, wide * 0.52, wide * 0.52]],
+        shape: 'body', hollow: 0.004, surface: \`ceramic:\${glaze}\`,
+        sections: dice.pick('shape', SHAPES).map(([up, out]): [number, number, number] => [height * up!, wide * out!, wide * out!]),
       }),
       Array.from({ length: twigs }, (_, i) => {
         const turn = ((i * 137.5 + dice.between(\`turn \${i}\`, -25, 25)) * Math.PI) / 180

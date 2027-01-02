@@ -56,7 +56,7 @@ export const options: Options = {
   },
   things: {
     type: 'string',
-    enum: ['default', 'vase', 'books', 'lantern'],
+    enum: ['default', 'vase', 'books', 'jars', 'jug', 'lantern'],
     default: 'default',
     means: 'piece',
     description: 'Piece, list or weights standing where no books are',
@@ -80,7 +80,7 @@ export const options = {
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Brackets' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Lip on the picture rail, and books when covers is accent' },
   covers: { type: 'string', enum: ['mixed', 'accent'], default: 'mixed', description: 'Mixed book colours or shades around accent' },
-  things: { type: 'string', enum: ['default', 'vase', 'books', 'lantern'], default: 'default', means: 'piece', description: 'Piece, list or weights standing where no books are' },
+  things: { type: 'string', enum: ['default', 'vase', 'books', 'jars', 'jug', 'lantern'], default: 'default', means: 'piece', description: 'Piece, list or weights standing where no books are' },
 } as const
 
 export default function wallshelf(where: Where, _dice: Dice, set: OptionsOf<typeof options>) {
