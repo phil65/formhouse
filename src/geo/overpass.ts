@@ -2,6 +2,7 @@
 import { middleIn, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect, Surface } from '../house/schema.js'
 import type { Side, WaterSaid, WaterWords } from '../scenery/water/words.js'
+import { type FuelSite, fuelStations, hasFuel, stationName } from './fuel.js'
 import {
   bboxCenter,
   clamp,
@@ -18,6 +19,7 @@ import {
   roundMm,
   wgs84ToLocal,
 } from './project.js'
+import { applyGrounds, type Grounds, groundUse, groundUses } from './grounds.js'
 import { buildGeoScenery } from './scenery.js'
 import { amenities, houseTenant } from './tenants.js'
 import type {
@@ -434,6 +436,11 @@ function averageLonLat(coords: readonly GeoLonLat[]): GeoLonLat | undefined {
   return [sumLon / coords.length, sumLat / coords.length]
 }
 
+function amenityArea(tags: Record<string, string>): string | undefined {
+  if (tags.building || tags['building:part'] || tags.area === 'no') return undefined
+  return groundUse(tags.amenity)
+}
+
 function resolveOrigin(
   elements: readonly OverpassElement[],
   nodeMap: Map<number, GeoLonLat>,
@@ -457,6 +464,18 @@ function resolveOrigin(
   const allCoords: GeoLonLat[] = []
 
   for (const el of elements) {
+    // Additional grounds must not move the origin, even when only fallback coordinates are available.
+    if (el.type !== 'node' && el.tags && amenityArea(el.tags)) continue
+    // A fuel site adds detail to the buildings that already determine the origin.
+    if (
+      el.tags &&
+      hasFuel(el.tags) &&
+      !el.tags.building &&
+      !el.tags['building:part'] &&
+      !el.tags.highway &&
+      !classifyPoi(el.tags)
+    )
+      continue
     if (el.type === 'node') {
       if (!Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
       const pt: GeoLonLat = [el.lon, el.lat]
@@ -658,14 +677,18 @@ function tenantKind(tags: Record<string, string>): string | undefined {
 }
 
 function extractBuildingUse(tags: Record<string, string>, shop?: string): string | undefined {
+  const building = tags.building?.trim().toLowerCase()
+  if (hasFuel(tags)) return 'fuel'
+  if (building === 'roof' || building === 'carport') return building
   // Keep the two existing use values. A more specific shop front changes neither roofs nor shells.
   if (shop) return shop === 'supermarket' ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
   if (amenity && amenity !== 'no') return amenity
   const office = tags.office?.trim().toLowerCase()
   if (office && office !== 'no') return 'office'
-  const b = tags.building?.trim().toLowerCase()
-  if (b && b !== 'yes' && b !== 'no') return b
+  // A separate building tagged building=fuel can be the shop beside the pumps.
+  if (building === 'fuel') return tags.name ? 'retail' : undefined
+  if (building && building !== 'yes' && building !== 'no') return building
   const part = tags['building:part']?.trim().toLowerCase()
   if (part && part !== 'yes' && part !== 'no') return part
   return undefined
@@ -771,12 +794,14 @@ function parseBuildingAttrs(
     }
   }
 
-  const name = extractBuildingName(tags)
+  const label = hasFuel(tags) ? stationName(tags) : tags.name?.trim()
+  const name = label || extractBuildingName(tags)
   const shop = shopKind(tags)
   const use = extractBuildingUse(tags, shop)
+  if ((use === 'roof' || use === 'carport' || use === 'fuel') && minHeight) eaves = minHeight
   return {
     ...(name ? { name } : {}),
-    ...(name && !tags.name?.trim() ? { signName: false } : {}),
+    ...(name && !label ? { signName: false } : {}),
     ...(height !== undefined ? { height } : {}),
     ...(minHeight !== undefined ? { minHeight } : {}),
     ...(eaves !== undefined ? { eaves } : {}),
@@ -1157,6 +1182,8 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
 
   const buildings: GeoBuilding[] = []
   const tenants: GeoTenant[] = []
+  const grounds: Grounds[] = []
+  const fuel: FuelSite[] = []
   const pendingParts: PendingPart[] = []
   const ways: GeoWay[] = []
   const open: GeoOpen[] = []
@@ -1310,6 +1337,12 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       continue
     }
 
+    if (hasFuel(tags) && !isBuildingElement(tags)) {
+      const holes = resolveRelationInnerRings(el, wayMap, nodeMap).map(projectRing)
+      for (const outline of rings.map(projectRing))
+        if (outline.length) fuel.push({ outline, holes, name: stationName(tags) })
+    }
+
     const outerWayIds = (el.members ?? [])
       .filter((m) => m.type === 'way' && (!m.role || m.role === 'outer'))
       .map((m) => m.ref)
@@ -1344,6 +1377,15 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       }
       continue
     }
+
+    const use = amenityArea(tags)
+    if (use)
+      grounds.push({
+        use,
+        name: tags.name?.trim(),
+        outlines: rings.map(projectRing),
+        holes: resolveRelationInnerRings(el, wayMap, nodeMap).map(projectRing),
+      })
 
     const openKind = classifyOpenSpace(tags)
     if (openKind) {
@@ -1382,7 +1424,9 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   for (const el of elements) {
     if (el.type === 'node') {
       if (!el.tags || !Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
-      const kind = tenantKind(el.tags)
+      const station = hasFuel(el.tags)
+      if (station) fuel.push({ at: wgs84ToLocal([el.lon, el.lat], origin), name: stationName(el.tags) })
+      const kind = station ? undefined : tenantKind(el.tags)
       if (kind && includesGround(el.tags.level)) {
         const name = el.tags.name?.trim()
         tenants.push({ kind, at: wgs84ToLocal([el.lon, el.lat], origin), ...(name ? { name } : {}) })
@@ -1430,6 +1474,9 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
 
     const isClosed = coords.length >= 4 && coordsEqual(coords[0]!, coords.at(-1)!, CLOSE_EPS)
 
+    if (isClosed && hasFuel(tags) && !isBuildingElement(tags))
+      fuel.push({ outline: projectRing(coords), name: stationName(tags) })
+
     // Buildings & building parts.
     if (isBuildingElement(tags) && !consumedBuildingWays.has(el.id)) {
       if (isClosed) {
@@ -1446,6 +1493,9 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       if (isClosed) addPart(`way-${el.id}`, projectRing(coords), tags)
       continue
     }
+
+    const use = amenityArea(tags)
+    if (use && isClosed) grounds.push({ use, name: tags.name?.trim(), outlines: [projectRing(coords)] })
 
     // Pedestrian plazas and open spaces.
     const openKind = classifyOpenSpace(tags)
@@ -1594,7 +1644,9 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     }
   }
 
+  applyGrounds(buildings, grounds, ways)
   for (const tenant of tenants) houseTenant(buildings, tenant)
+  fuelStations(buildings, fuel)
 
   if (coastlinePoints.length) {
     waterWords.sea = detectSide(coastlinePoints)
@@ -1650,6 +1702,8 @@ export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {})
     lines.push(`  relation["building"]${box};`)
     lines.push(`  way["building:part"]${box};`)
     lines.push(`  relation["building:part"]${box};`)
+    lines.push(`  wr["amenity"~"^(${groundUses.join('|')})$"][!"building"]${box};`)
+    lines.push(`  nwr["amenity"="fuel"]${box};`)
     lines.push(`  node["shop"]${box};`)
     lines.push(`  node["amenity"~"^(${amenities.join('|')})$"]${box};`)
   }

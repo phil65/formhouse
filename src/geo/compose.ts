@@ -3,6 +3,7 @@ import { innerPoint, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect } from '../house/schema.js'
 import { buildGeoHouse } from './house.js'
 import { cleanPolygon, dist, localToWgs84, pointsBounds, polygonArea, roundCm, wgs84ToLocal } from './project.js'
+import { isCanopy } from './canopy.js'
 import { guessRoofs } from './roofs.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import { mergedTenants, signNameOf } from './tenants.js'
@@ -306,7 +307,8 @@ function mergeBuildingPair(base: GeoBuilding, overlay: GeoBuilding, prefer: 'bas
     ...(roof ? { roof } : {}),
     wallSurface: primary.wallSurface ?? secondary.wallSurface,
     roofSurface: primary.roofSurface ?? secondary.roofSurface,
-    use: primary.use ?? secondary.use,
+    // That it has no walls is only known to the source that says so. Others call it a house.
+    use: [primary, secondary].find(isCanopy)?.use ?? primary.use ?? secondary.use,
     shop: primary.shop ?? secondary.shop,
     ...(tenants.length ? { tenants } : {}),
     frontAngle: primary.frontAngle ?? secondary.frontAngle,

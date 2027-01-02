@@ -17,6 +17,7 @@ import {
   roundCm,
   wgs84ToLocal,
 } from './project.js'
+import { applyGrounds, type Grounds, groundUse } from './grounds.js'
 import { buildGeoScenery } from './scenery.js'
 import { amenities, houseTenant } from './tenants.js'
 import type {
@@ -1201,7 +1202,8 @@ function isWoodland(cls?: string, subtype?: string): boolean {
   return Boolean((cls && WOODLAND_KINDS.has(cls)) || (subtype && WOODLAND_KINDS.has(subtype)))
 }
 
-function parseLand(landFeatures: readonly OvertureFeature[], origin: GeoOrigin): { open: GeoOpen[]; trees: number } {
+function parseLand(landFeatures: readonly OvertureFeature[], origin: GeoOrigin) {
+  const grounds: Grounds[] = []
   const open: GeoOpen[] = []
   let trees = 0
 
@@ -1209,6 +1211,19 @@ function parseLand(landFeatures: readonly OvertureFeature[], origin: GeoOrigin):
     const props = feature.properties ?? {}
     const cls = normalizeTag(props.class)
     const subtype = normalizeTag(props.subtype)
+
+    const use = groundUse(cls) ?? groundUse(subtype)
+    if (use) {
+      const polygons = polygonRings(feature.geometry)
+      const project = (ring: GeoLonLat[]) => cleanPolygon(ring.map((point) => wgs84ToLocal(point, origin)))
+      grounds.push({
+        use,
+        name: extractName(props),
+        outlines: polygons.map((polygon) => project(polygon.outer)),
+        holes: polygons.flatMap((polygon) => polygon.holes.map(project)),
+      })
+      continue
+    }
 
     if (isWoodland(cls, subtype)) {
       const pts = pointCoords(feature.geometry)
@@ -1255,7 +1270,7 @@ function parseLand(landFeatures: readonly OvertureFeature[], origin: GeoOrigin):
     }
   }
 
-  return { open, trees: Math.min(400, trees) }
+  return { open, trees: Math.min(400, trees), grounds }
 }
 
 function parseWater(
@@ -1365,7 +1380,8 @@ export function parseOverture(input: OvertureInput, options?: OvertureImportOpti
 
   const buildings = parseBuildings(buildingFeatures, partFeatures, origin, options)
   const { ways, railways } = parseSegments(segmentFeatures, origin)
-  const { open, trees } = parseLand(landFeatures, origin)
+  const { open, trees, grounds } = parseLand(landFeatures, origin)
+  applyGrounds(buildings, grounds, ways)
   const { canals, water } = parseWater(waterFeatures, origin)
   const pois = parsePlaces(placeFeatures, origin, buildings)
 

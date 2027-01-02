@@ -3,7 +3,9 @@ import { floorElevation, hasFloorAbove, wallJunctions, wallPoint } from '../hous
 import { roofAt } from '../house/roof.js'
 import type { Floor, House, HouseObject, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
 import { PLINTH, SLAB } from '../house/schema.js'
+import { buildCanopy, isCanopy } from './canopy.js'
 import { faceWall, frontOf } from './facade.js'
+import type { Front } from './fronts/front.js'
 import { byWall } from './fronts/tenants.js'
 import {
   classifyBuildingUse,
@@ -16,8 +18,9 @@ import {
 } from './geom.js'
 import { clamp, cleanPolygon, dist, normalizeAngle, pointsBounds, polygonArea, roundCm, slugId } from './project.js'
 import { buildGeoShell, shouldBeShell } from './shell.js'
-import type { GeoBuilding, GeoBuildingPart, GeoRoofSpec, GeoWay, ImportedHouse, ImportOptions } from './types.js'
+import type { BuildHouseContext, GeoBuilding, GeoBuildingPart, GeoRoofSpec, GeoWay, ImportedHouse } from './types.js'
 
+export type { BuildHouseContext }
 export { classifyBuildingUse, dominantAngle, type FacadeArchetype, pickFrontRotation }
 
 const DEG = Math.PI / 180
@@ -66,11 +69,13 @@ function detectStreetFacings(
   shared: readonly boolean[],
   ways: readonly GeoWay[],
   explicitFrontDirLocal?: P2,
+  preferWide = false,
 ): { streetFacing: Set<number>; primaryEdge: number } {
   const streetFacing = new Set<number>()
   let primaryEdge = -1
   let primaryDist = Infinity
   let primaryLen = 0
+  const reach = preferWide ? 45 : 22
 
   if (ways.length) {
     for (let i = 0; i < edgeWorld.length; i++) {
@@ -103,7 +108,7 @@ function detectStreetFacings(
             segT = t
           }
         }
-        if (!segPoint || segDist > 22 || segDist < 1e-4) continue
+        if (!segPoint || segDist > reach || segDist < 1e-4) continue
         const vx = (segPoint[0] - mid[0]) / segDist
         const vy = (segPoint[1] - mid[1]) / segDist
         const dot = outNormal[0] * vx + outNormal[1] * vy
@@ -114,11 +119,12 @@ function detectStreetFacings(
         if (segDist < bestWayDist) bestWayDist = segDist
       }
 
-      if (bestWayDist <= 22) {
+      if (bestWayDist <= reach) {
         streetFacing.add(i)
         const closer = bestWayDist < primaryDist - 0.25
         const tied = Math.abs(bestWayDist - primaryDist) <= 0.25 && len > primaryLen
-        if (primaryEdge === -1 || closer || tied) {
+        const better = preferWide ? len / (10 + bestWayDist) > primaryLen / (10 + primaryDist) : closer || tied
+        if (primaryEdge === -1 || better) {
           primaryEdge = i
           primaryDist = bestWayDist
           primaryLen = len
@@ -909,8 +915,8 @@ function makeRoof(
 function resolveStoreys(
   building: Pick<GeoBuilding, 'height' | 'eaves' | 'floors' | 'roof'>,
   defaultStoreyHeight: number,
-  defaultStoreys = 2,
-): { count: number; storeyHeight: number; eaves: number } {
+  { defaultStoreys = 2, defaultGroundHeight }: Front,
+) {
   const roofType = building.roof?.type
   const isFlat = roofType === 'flat'
 
@@ -941,19 +947,18 @@ function resolveStoreys(
     storeyHeight = clamp(defaultStoreyHeight, 2.4, 4.5)
   }
 
-  const computedEaves = PLINTH + count * storeyHeight + (count - 1) * SLAB
+  const extraHeight = eaves === undefined && defaultGroundHeight ? defaultGroundHeight - storeyHeight : 0
+  const computedEaves = PLINTH + extraHeight + count * storeyHeight + (count - 1) * SLAB
   return {
     count,
     storeyHeight: roundCm(storeyHeight),
+    extraHeight,
     eaves: roundCm(clamp(eaves ?? computedEaves, computedEaves - 0.05, 58)),
   }
 }
 
 /** Fit base storeys cleanly into a target podium/base eaves height without overshooting it. */
-function resolveStoreysForEaves(
-  targetEaves: number,
-  defaultStoreyHeight: number,
-): { count: number; storeyHeight: number; eaves: number } {
+function resolveStoreysForEaves(targetEaves: number, defaultStoreyHeight: number) {
   let count = clamp(Math.max(1, Math.round(targetEaves / defaultStoreyHeight)), 1, 18)
   while (count > 1 && PLINTH + count * 2.2 + (count - 1) * SLAB > targetEaves + 0.05) {
     count--
@@ -964,6 +969,7 @@ function resolveStoreysForEaves(
   return {
     count,
     storeyHeight,
+    extraHeight: 0,
     eaves: roundCm(clamp(targetEaves, Math.min(targetEaves, computedEaves), 58)),
   }
 }
@@ -989,6 +995,7 @@ function resolveParts(
   defaultWallSurface: Surface,
   defaultRoofSurface: Surface,
   storeyDefault: number,
+  extraHeight: number,
 ): ResolvedPart[] {
   const parts = building.parts ?? []
   if (!parts.length) return []
@@ -1026,7 +1033,8 @@ function resolveParts(
         eavesZ = spanZ > 4.2 ? part.height - roofAllowance : minZ + spanZ * 0.8
       }
     } else if (part.floors && part.floors >= 1) {
-      eavesZ = (minZ > 0 ? minZ : PLINTH) + part.floors * storeyDefault + Math.max(0, part.floors - 1) * SLAB
+      eavesZ =
+        (minZ > 0 ? minZ : PLINTH + extraHeight) + part.floors * storeyDefault + Math.max(0, part.floors - 1) * SLAB
     } else {
       eavesZ = mainEaves
     }
@@ -1046,15 +1054,6 @@ function resolveParts(
     })
   }
   return out
-}
-
-export interface BuildHouseContext {
-  index: number
-  allFootprints: readonly (readonly P2[])[]
-  ways: readonly GeoWay[]
-  options: ImportOptions
-  /** Explain a rejected outline to the importer without changing the standalone result. */
-  onFailure?: (reason: string) => void
 }
 
 /** Collect rotated points of valid parts that keep the combined footprint within the 95 m half-extent limit. */
@@ -1237,6 +1236,7 @@ function dominantPartRoofSurface(accepted: readonly ResolvedPart[]): Surface | u
 
 /** Convert a single normalized GeoBuilding into an ImportedHouse. Returns undefined if the footprint is degenerate. */
 export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): ImportedHouse | undefined {
+  if (isCanopy(building)) return buildCanopy(building, ctx)
   if (shouldBeShell(building, ctx.options)) {
     const shell = buildGeoShell(building, { index: ctx.index, ways: ctx.ways, options: ctx.options })
     if (shell) return shell
@@ -1278,7 +1278,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   const mainRect = pointsBounds(cleanedLocal)
 
   const { front, tenants: occupants } = frontOf(building)
-  const initialStoreys = resolveStoreys(building, storeyDefault, front.defaultStoreys)
+  const initialStoreys = resolveStoreys(building, storeyDefault, front)
   const resolvedParts = resolveParts(
     building,
     rotation,
@@ -1287,6 +1287,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     wallSurface,
     fallbackRoofSurface,
     storeyDefault,
+    initialStoreys.extraHeight,
   )
   const validParts = resolvedParts.filter((p) => p.validForWalls)
 
@@ -1321,6 +1322,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     shared,
     ways,
     explicitFrontDirLocal,
+    front.preferWide,
   )
 
   // Reduce base eaves when elevated parts or ground-level podium parts step back below the parent's full height.
@@ -1347,13 +1349,14 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     baseStoreys = resolveStoreysForEaves(targetBaseEaves, storeyDefault)
   }
 
-  const { count: baseFloorCount, storeyHeight, eaves: baseEaves } = baseStoreys
+  const { count: baseFloorCount, storeyHeight, extraHeight, eaves: baseEaves } = baseStoreys
   const addOpenings = options.openings !== false
   const tenants = byWall(occupants, edgeWorld, streetFacing)
   const objects: HouseObject[] = []
   const facade = { building, front, objects }
   const floors: Floor[] = []
   for (let f = 0; f < baseFloorCount; f++) {
+    const height = f === 0 ? roundCm(storeyHeight + extraHeight) : storeyHeight
     const floorId = f === 0 ? 'ground' : `floor-${f}`
     const walls: Wall[] = cleanedLocal.map((from, i) => {
       const to = cleanedLocal[(i + 1) % cleanedLocal.length]!
@@ -1370,8 +1373,8 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
       if (addOpenings && !shared[i])
         faceWall(wall, facade, {
           storey: f,
-          height: storeyHeight,
-          lift: roundCm(PLINTH + f * (storeyHeight + SLAB)),
+          height,
+          lift: roundCm(PLINTH + f * (storeyHeight + SLAB) + (f ? extraHeight : 0)),
           isFront: i === primaryEdge,
           isStreet: streetFacing.has(i),
           places: f === 0 ? tenants.get(i) : undefined,
@@ -1381,7 +1384,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     floors.push({
       id: floorId,
       name: f === 0 ? 'Ground floor' : `Floor ${f}`,
-      height: storeyHeight,
+      height,
       walls,
       rooms: [
         {
@@ -1396,7 +1399,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   }
 
   // Generate upper setback / tower floors aligned to part eaves transitions.
-  const baseTop = roundCm(PLINTH + baseFloorCount * storeyHeight + (baseFloorCount - 1) * SLAB)
+  const baseTop = roundCm(PLINTH + extraHeight + baseFloorCount * storeyHeight + (baseFloorCount - 1) * SLAB)
   const tallerParts = validParts.filter((p) => p.eavesZ > baseTop + 1.5)
   // Sort tallest and largest first so true interior-overlapping parts deterministically keep the dominant volume.
   const orderedParts = [...tallerParts].sort((a, b) => b.eavesZ - a.eavesZ || b.area - a.area)

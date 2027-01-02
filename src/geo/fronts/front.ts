@@ -19,6 +19,10 @@ export interface Front {
   shop?: boolean
   /** Only when the building has neither storeys nor a height. */
   defaultStoreys?: number
+  /** Clear height of the ground floor where the map gives no height. */
+  defaultGroundHeight?: number
+  /** Look across a forecourt for a longer street wall. */
+  preferWide?: boolean
   make(at: Stretch): { openings: Opening[]; parts?: Part[] }
 }
 
