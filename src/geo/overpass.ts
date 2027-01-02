@@ -670,11 +670,18 @@ function shopKind(tags: Record<string, string>): string | undefined {
   return shop && shop !== 'no' ? shop : undefined
 }
 
+const lodgings = ['hotel', 'hostel', 'guest_house']
+
+function lodging(tags: Record<string, string>): string | undefined {
+  const tourism = tags.tourism?.trim().toLowerCase()
+  return tourism && lodgings.includes(tourism) ? tourism : undefined
+}
+
 function tenantKind(tags: Record<string, string>): string | undefined {
   const shop = shopKind(tags)
   if (shop) return shop
   const amenity = tags.amenity?.trim().toLowerCase()
-  return amenity && amenities.includes(amenity) ? amenity : undefined
+  return amenity && amenities.includes(amenity) ? amenity : lodging(tags)
 }
 
 function extractBuildingUse(tags: Record<string, string>, shop?: string): string | undefined {
@@ -685,6 +692,8 @@ function extractBuildingUse(tags: Record<string, string>, shop?: string): string
   if (shop) return shop === 'supermarket' ? shop : 'retail'
   const amenity = tags.amenity?.trim().toLowerCase()
   if (amenity && amenity !== 'no') return amenity
+  const stay = lodging(tags)
+  if (stay) return stay
   const office = tags.office?.trim().toLowerCase()
   if (office && office !== 'no') return 'office'
   // A separate building tagged building=fuel can be the shop beside the pumps.
@@ -1706,6 +1715,7 @@ export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {})
     lines.push(`  relation["building:part"]${box};`)
     lines.push(`  wr["amenity"~"^(${groundUses.join('|')})$"][!"building"]${box};`)
     lines.push(`  nwr["amenity"="fuel"]${box};`)
+    lines.push(`  node["tourism"~"^(${lodgings.join('|')})$"]${box};`)
     lines.push(`  node["shop"]${box};`)
     lines.push(`  node["amenity"~"^(${amenities.join('|')})$"]${box};`)
   }
