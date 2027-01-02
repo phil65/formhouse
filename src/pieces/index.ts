@@ -432,6 +432,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./gazebo.js'),
   },
+  globe: {
+    meta: {
+      about: 'A world globe on a tilted axis in a meridian ring, for a desk or the floor',
+      roles: ['ornament'],
+      tags: ['wood', 'metal', 'victorian'],
+    },
+    load: () => import('./globe.js'),
+  },
   goal: {
     meta: {
       about: 'A small football goal with a sloping net and striped posts',
@@ -918,6 +926,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['mediterranean', 'coast', 'village', 'wood'],
     },
     load: () => import('./tavernset.js'),
+  },
+  telescope: {
+    meta: {
+      about: 'A refracting telescope in a fork on a tripod or a pedestal, with a drawtube and an optional finder',
+      roles: ['tools'],
+      tags: ['metal', 'glass'],
+    },
+    load: () => import('./telescope.js'),
   },
   tent: {
     meta: {
