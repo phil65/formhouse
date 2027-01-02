@@ -39,13 +39,15 @@ export const levelOf = ({ plane: [a, b, c] }: Paved, [x, y]: P2) => a + b * x + 
 const cell = (n: number) => Math.floor(n / 8)
 const key = (i: number, j: number) => i * 4096 + j
 
+export const cellAt = ([x, y]: P2) => key(cell(x), cell(y))
+
 export function visitCells([west, south, east, north]: Rect, visit: (id: number) => void) {
   for (let i = cell(west); i <= cell(east); i++) for (let j = cell(south); j <= cell(north); j++) visit(key(i, j))
 }
 
 export function pavingAt(paving: Paving | undefined, p: P2): Paved | undefined {
   if (!paving) return
-  const local = paving.cells[key(cell(p[0]), cell(p[1]))]
+  const local = paving.cells[cellAt(p)]
   if (!local) return
   for (const i of local) {
     const piece = paving.pieces[i]!

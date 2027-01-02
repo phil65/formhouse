@@ -6,7 +6,7 @@ import type { P2 } from '../house/schema.js'
 import { angleOf, reach } from './dice.js'
 import { heightAt } from './ground.js'
 import { groundSurfaces } from './kinds.js'
-import { type Paved, type Paving, visitCells } from './paved.js'
+import { cellAt, type Paved, type Paving, visitCells } from './paved.js'
 import type { Cuts } from './paving-cuts.js'
 import type { Grown } from './schema.js'
 import { SQUARE } from './stand.js'
@@ -60,15 +60,22 @@ function outer(borders: Border[], cuts: Cuts) {
 }
 
 const key = ([x, y]: P2) => Math.round(x * 10000) + ',' + Math.round(y * 10000)
+function startsOf(borders: Border[], margin: number) {
+  const cells = new Map<number, Border[]>()
+  for (const edge of borders) {
+    const [x, y] = edge.a
+    visitCells([x - margin, y - margin, x + margin, y + margin], (id) => {
+      const list = cells.get(id)
+      if (list) list.push(edge)
+      else cells.set(id, [edge])
+    })
+  }
+  return cells
+}
+
 /** A corner can land in the middle of a long edge. Both circuits then turn at that point. */
 function* splitAtCorners(borders: Border[]) {
-  const cells = new Map<number, P2[]>()
-  for (const { a } of borders)
-    visitCells([a[0], a[1], a[0], a[1]], (id) => {
-      const list = cells.get(id)
-      if (list) list.push(a)
-      else cells.set(id, [a])
-    })
+  const cells = startsOf(borders, 0)
   for (const edge of borders) {
     const { a, b } = edge
     const dx = b[0] - a[0],
@@ -78,7 +85,7 @@ function* splitAtCorners(borders: Border[]) {
     const [w, s, e, n] = bounds([a, b])
     const stops: { p: P2; t: number }[] = []
     visitCells([w - 1e-5, s - 1e-5, e + 1e-5, n + 1e-5], (id) => {
-      for (const p of cells.get(id) ?? []) {
+      for (const { a: p } of cells.get(id) ?? []) {
         if (Math.abs(cross2(a, b, p)) > length * 1e-5) continue
         const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length
         if (t > 1e-5 && t < length - 1e-5) stops.push({ p, t })
@@ -102,6 +109,12 @@ function* loops(borders: Border[]) {
     if (list) list.push(edge)
     else leaving.set(at, [edge])
   }
+  // At a clipped tip the two ends can round to different keys. Search just its cell.
+  let cells: Map<number, Border[]> | undefined
+  function closeTo(p: P2) {
+    cells ??= startsOf(borders, 0.001)
+    return (cells.get(cellAt(p)) ?? []).filter((e) => reach(p[0] - e.a[0], p[1] - e.a[1]) < 0.001)
+  }
   const seen = new Set<Border>()
   for (const first of borders) {
     if (seen.has(first)) continue
@@ -111,13 +124,12 @@ function* loops(borders: Border[]) {
       seen.add(edge)
       chain.push(edge)
       const { a, b }: Border = edge
-      const next: Border[] | undefined =
-        leaving.get(key(b)) ?? borders.filter((e) => reach(b[0] - e.a[0], b[1] - e.a[1]) < 0.001)
+      const next: Border[] | undefined = leaving.get(key(b)) ?? closeTo(b)
       if (!next.length) {
         edge = undefined
         break
       }
-      if (next.length === 1) edge = next?.[0]
+      if (next.length === 1) edge = next[0]
       else {
         const angle = angleOf([a[0] - b[0], a[1] - b[1]])
         const turn = (e: Border) => (angleOf([e.b[0] - b[0], e.b[1] - b[1]]) - angle + 360) % 360

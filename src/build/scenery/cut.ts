@@ -48,7 +48,7 @@ function indexOf(regions: Pick<Region, 'pieces'>[], paving?: Grown['paving']) {
     if ((Math.floor(e / 12) - x + 1) * (Math.floor(n / 12) - y + 1) > cells.size) return tiles
     const near = new Set<Cut>()
     visit(box, (key) => {
-      for (const t of cells.get(key) ?? []) near.add(t)
+      for (const t of cells.get(key) ?? []) if (!apart(box, t.box)) near.add(t)
     })
     return near
   }
