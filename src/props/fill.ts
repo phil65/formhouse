@@ -69,6 +69,7 @@ import type {
   Floor,
   House,
   HouseObject,
+  Look,
   Opening,
   P2,
   P3,
@@ -525,9 +526,7 @@ export async function runProps(
     puts: ChangedPut[],
     one: Asked,
     chain: string[],
-    parentRawLook: NonNullable<
-      House['look'] extends string | (infer L) ? (L extends { values?: infer V } ? V : never) : never
-    >,
+    parentRawLook: NonNullable<Look['values']>,
   ) {
     const { prop, texts } = entry
     const names = new Set<string>(prop.puts)
