@@ -206,8 +206,9 @@ export function streetFrom(
   const flush = kind !== 'street' && span < 9
   const given = sides(raw)
   const within = (i: number, metres: number) => {
-    const hits = distances[i]!
-    return hits.length > 0 && hits.filter((d) => d <= wide / 2 + metres).length * 2 >= hits.length
+    // Without a house on either side the map says nothing: a long street goes on where the loaded houses end.
+    const built = distances[i]!.filter((d, k) => Math.min(d, distances[1 - i]![k]!) <= 30)
+    return built.length > 0 && built.filter((d) => d <= wide / 2 + metres).length * 2 >= built.length
   }
   const visited = shopping(raw, shops)
   let raised = false
