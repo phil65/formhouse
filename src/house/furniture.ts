@@ -42,6 +42,7 @@ export type Piece = Pick<
   | 'look'
   | 'changes'
   | 'lift'
+  | 'species'
   | 'turn'
   | 'power'
   | 'product'
@@ -82,6 +83,7 @@ const LOOKS = [
   'look',
   'changes',
   'lift',
+  'species',
   'turn',
   'power',
   'product',

@@ -280,6 +280,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `bollard` | A low path light with an overhanging cap and optional louvres | `height`, `diameter`, `louvres`, `metal`, `light` |
 | `books` | Books stacked flat or standing side by side | `upright`, `count`, `accent` |
+| `bouquet` | A vase of cut roses or daisies with staggered stems and paired leaves | `bodyHeight`, `count`, `roses`, `petals`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
 | `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `shelterWidth`, `shelterDepth`, `shelter`, `mode`, `seat`, `wood`, `metal`, `accent` |
@@ -321,6 +322,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
 | `floorclock` | A grandfather clock with a Roman dial, twin weights and a pendulum behind a glazed door | `height`, `hour`, `minute`, `wood`, `metal`, `arch` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
+| `flowers` | A patch of wild flowers, lavender, star flowers or leafy herbs with optional glowing blooms | `patchWidth`, `patchDepth`, `stemHeight`, `count`, `flowers`, `bloom`, `glowing` |
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `notes`, `right` |
@@ -329,6 +331,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `globe` | A world globe on a tilted axis in a meridian ring, for a desk or the floor | `diameter`, `stand`, `longitude`, `ocean`, `land`, `metal`, `wood` |
 | `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `clearWidth` |
 | `grand` | A grand piano with a hinged lid and key cover, three pedals and an open score | `depth`, `paint`, `metal`, `score` |
+| `grass` | Clumps of arching grass with bottlebrush heads, silky awns, pampas plumes or brown reed heads | `width`, `depth`, `height`, `grass`, `green` |
 | `hallstand` | A hall stand with coats on pegs, hats, a bench and shoes underneath | `hooks`, `junior`, `shelf`, `pad`, `wood`, `fabric`, `accent`, `metal` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |
@@ -344,6 +347,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
 | `lantern` | A candle lantern with a glazed door, a vented cap and a carrying ring | `height`, `candle`, `metal`, `soft`, `light` |
 | `letterbox` | A letterbox on a wooden post with a hinged front | `height`, `paint`, `wood`, `metal`, `letter` |
+| `lilies` | A raft of notched lily pads with cupped water lilies and golden hearts | `pads`, `diameter`, `spacing`, `flowering`, `green`, `bloom` |
 | `linen` | A stack of folded towels with contrasting woven bands | `count`, `soft`, `accent` |
 | `logspring` | A hollowed log fed by a spout on a post | `running`, `wood`, `metal` |
 | `lounger` | A slatted sun lounger with a propped back, two long pads and a neck roll | `width`, `length`, `angle`, `bolster`, `wood`, `fabric`, `cloth`, `accent` |
@@ -352,6 +356,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
 | `mirror` | A rectangular, arched or oval mirror with an optional ledge | `width`, `length`, `arch`, `oval`, `ledge`, `wood`, `metal` |
 | `monitor` | A computer screen on a pedestal with keyboard and mouse | `width`, `metal`, `accent`, `awake` |
+| `mushrooms` | A colony of mushrooms with leaning stems, pale gills and optional spots and glowing caps | `count`, `capSize`, `spacing`, `cap`, `spots`, `glowing` |
 | `netrack` | A fishing net drying on a rack, with cork floats | `wide`, `wood`, `net`, `accent` |
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
@@ -363,6 +368,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `picturelight` | A picture light on twin bent arms with a rolled metal hood open below | `width`, `reach`, `metal`, `light` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
 | `plant` | A potted plant with arching leaves or one upright stem | `height`, `upright`, `leaves`, `broad`, `green`, `pot`, `accent` |
+| `planter` | A concrete, timber or metal planter with grasses, flowers, herbs or bare earth | `width`, `depth`, `rimHeight`, `shell`, `finish`, `planting`, `growth` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
 | `recliner` | A lounge chair with curved plywood shells and a matching footstool on star bases | `width`, `lean`, `gap`, `wood`, `metal`, `fabric`, `cloth` |
@@ -371,6 +377,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug with a plain field, border, bands or diamond medallion | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
 | `sandpit` | A sandpit with broad timber seats, a bucket and a little sandcastle | `width`, `wood`, `accent`, `castle` |
+| `sapling` | A branching young tree in a ceramic pot or in the ground, with optional hanging lanterns | `height`, `potted`, `lanterns`, `green`, `accent` |
 | `scales` | Counter scales with a graduated dial and a metal pan | `accent`, `metal`, `fruit` |
 | `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |
 | `sconce` | A wall lamp with a curved arm and a globe, candle, stepped fan or star | `shade`, `reach`, `metal`, `light`, `accent` |
@@ -410,6 +417,7 @@ To look at them and try their options: the [gallery](https://phil65.github.io/fo
 | `tvbench` | A low cabinet with a television on twin feet, drop fronts and an open cable bay | `bays`, `screen`, `doors`, `wood`, `soft`, `metal` |
 | `vanity` | A dressing table with an oval mirror, perfume bottles and optional globe lights | `width`, `drawers`, `lights`, `wood`, `metal`, `accent` |
 | `vase` | A small vase, to stand on something | `bodyHeight`, `twigs`, `accent` |
+| `vegetables` | A raised bed of vegetables, herbs or sunflowers in rows, with snow in winter | `width`, `depth`, `rimHeight`, `crop`, `shell`, `finish`, `snow` |
 | `wagon` | A freight wagon on spoked wheels with an optional canvas cover | `covered`, `wood`, `metal`, `accent`, `canvas` |
 | `walllantern` | A porch lantern with a swept wall bracket, tapered glass and a hipped cap | `lantern`, `bars`, `metal`, `light` |
 | `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `full`, `plant`, `wood`, `metal`, `accent` |

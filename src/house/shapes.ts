@@ -1,6 +1,7 @@
 /** The fields of everything in a house file and what may be in them, as a check with words and as a JSON Schema. */
 import { AXES, MEANINGS } from '../sandbox/options.js'
 import { boolean, integer, isRecord, type JsonSchema, number, test, type Test } from '../sandbox/values.js'
+import { SPECIES } from '../scenery/species.js'
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
 import { changesFault, lookFault, MOST_LAID } from './look.js'
@@ -519,6 +520,7 @@ export const SHAPES = {
   object: {
     id,
     type: type(Object.keys(CATALOG)),
+    species: optional(oneOf(...SPECIES)),
     as: optional(type(Object.keys(CATALOG).filter((one) => one !== 'custom'))),
     solid: optional(boolean),
     group: optional(text),

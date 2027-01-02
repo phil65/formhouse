@@ -6,6 +6,11 @@ All notable changes to **formhouse** are documented in this file.
 
 - Kitchens with `fitted: true` can turn one or both corners, leave windows clear above a worktop or add a matching island with space to walk around it.
 - `kitchenrun` fits either or both returns, a matching island, a window and tall appliances. Choose the fronts and worktop and where to cook and wash. The old corner now has sliding blind cupboards and mitred tops. Straight runs and islands keep their previous parts. Piece files can declare up to 18 options.
+- Plant a bank of `grass` with four kinds of seed heads or a patch of `flowers` with wild flowers, lavender, stars or herbs.
+- A `planter` takes grasses, herbs or flowers. Raised beds of `vegetables` grow five crops or a mix and can lie under snow.
+- Water `lilies` float on notched pads. Clusters of `mushrooms` can have spots and caps that light the ground around them.
+- Hang lit lanterns on a potted `sapling` or put a `bouquet` of roses or daisies in a vase.
+- A house `tree` can name a scenery `species` such as `birch` or `stone-pine`. It grows at its natural size unless given `size` in metres.
 
 ## [0.43.0] - 2027-01-02
 

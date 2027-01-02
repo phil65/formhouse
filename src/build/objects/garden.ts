@@ -1,6 +1,8 @@
 /** Trees and plants outside, through the seasons. */
 import * as THREE from 'three'
 import { chance } from '../../scenery/dice.js'
+import { HABITS, isSpecies, type Species } from '../../scenery/species.js'
+import { Grove } from '../scenery/growth.js'
 import { slots } from '../scenery/branches.js'
 import { surfaceColor } from '../materials.js'
 import { blend, type Builder, type Kit, leaf, shade, shine, SNOW, spread, type V3 } from './kit.js'
@@ -307,8 +309,49 @@ export function conifer(
   return tips
 }
 
+function gardenTree(k: Kit, species: Species) {
+  const { object, library, scene } = k
+  const habit = HABITS[species]
+  const tree = {
+    ...habit,
+    ...(object.surface && { leaves: '#' + surfaceColor(object.surface).getHexString() }),
+    ...(object.accent && { bark: '#' + surfaceColor(object.accent).getHexString() }),
+  }
+  const grow = (snow: boolean) => {
+    const grove = new Grove(library)
+    grove.grow(tree, new THREE.Vector3(), {
+      size: k.h / habit.height,
+      rotation: 0,
+      seed: object.id,
+      // Distant shells are batched without the corners of the leaf cards.
+      close: !k.rough,
+      snow,
+      season: scene.season,
+    })
+    return grove
+  }
+  const winter = scene.season === 'winter'
+  const grove = grow(winter)
+  // Fit the summer crown even in winter, or a tree would stretch as it shed its leaves.
+  const full = winter && ('autumn' in habit || habit.form === 'whorl') ? grow(false) : grove
+  const bounds = new THREE.Box3()
+  for (const branches of [full.wood, full.bark, full.leaves]) {
+    if (branches) bounds.union(new THREE.Box3().setFromArray(branches.positions))
+  }
+  const extent = bounds.max.clone().max(bounds.min.clone().negate())
+  // Scenery roots go below sloping ground. A house object stands on its base.
+  for (const branches of [grove.wood, grove.bark]) {
+    if (!branches) continue
+    const points = branches.positions
+    for (let i = 1; i < points.length; i += 3) points[i] = THREE.MathUtils.clamp(points[i]!, 0, bounds.max.y)
+  }
+  const scale = new THREE.Matrix4().makeScale(k.w / (2 * extent.x), k.h / bounds.max.y, k.d / (2 * extent.z))
+  for (const mesh of grove.meshes()) k.extra(mesh, scale)
+}
+
 export const GARDEN: Record<string, Builder> = {
   tree(k) {
+    if (isSpecies(k.object.species)) return gardenTree(k, k.object.species)
     const { w, d, h, surface, accent } = k
     const season = k.scene.season
     const clear = h * 0.26

@@ -228,6 +228,12 @@ triangles in one or two draw calls for the plants, against 159,918 in twelve wit
 
 ## Trees
 
+A house can use the same species on a `tree` object. For example, a birch outside the front door can be
+`{ "id": "birch", "type": "tree", "species": "birch", "position": [3, -4], "rotation": 0 }`.
+The species sets the natural diameter and height. Give `size` as width, depth and height in metres to fit the crown to a spot.
+The object id varies the branches. The house season sets autumn color and winter snow. Leave out `species` for the
+usual catalog tree. For a stone pine, use `type: "tree"` and `species: "stone-pine"`.
+
 ```yaml
 trees: 60 # or with more to say:
 ```

@@ -136,6 +136,7 @@ const LOOKS = [
   'seed',
   'look',
   'changes',
+  'species',
   'turn',
   'power',
   'product',
