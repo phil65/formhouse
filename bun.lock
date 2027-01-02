@@ -5,7 +5,7 @@
     "": {
       "name": "formhouse",
       "dependencies": {
-        "madmanscript": "^0.6.0",
+        "madmanscript": ">=0.6.0 <1.0.0",
       },
       "devDependencies": {
         "@iconify-json/maki": "^1.2.6",
