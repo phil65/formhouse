@@ -1,0 +1,166 @@
+import { type OptionValues, taken } from 'madmanscript/options'
+import { CATALOG } from '../src/house/catalog'
+import type { Meta } from '../src/meta'
+import { controlsOf } from '../src/props/controls'
+import { standardPiece, standardRoom, standardSuite } from '../src/props/standard'
+import type { Option, Options } from '../src/sandbox/options'
+import { termsOf } from '../src/scenery/check'
+import { styleText } from '../src/scenery/grow'
+import { STOCK } from '../src/scenery/stock'
+import { DEEP, WIDE } from '../src/scenery/style'
+
+export const kinds = { piece: 'Pieces', suite: 'Suites', room: 'Rooms', style: 'Houses', older: 'Older types' }
+export type Kind = keyof typeof kinds
+export interface Item extends Meta {
+  level: Kind
+  name: string
+}
+
+export const items: Item[] = [
+  ...STOCK.filter((item): item is typeof item & Item => Object.hasOwn(kinds, item.level)),
+  ...Object.entries(CATALOG).map(([name, entry]): Item => ({
+    name,
+    level: 'older',
+    roles: [name],
+    tags: [entry.stands, entry.outdoor ? 'outdoor' : 'indoor'],
+    about: entry.about ?? `${entry.outdoor ? 'Outdoor' : 'Indoor'} · ${entry.size.join(' × ')} m`,
+  })),
+]
+
+export const counterpart = (item: Item) => {
+  const other = item.level === 'piece' ? 'older' : item.level === 'older' ? 'piece' : undefined
+  return items.find((one) => one.name === item.name && one.level === other)
+}
+
+export interface Filter {
+  query: string
+  role: string
+  tag: string
+}
+
+export function matches(item: Item, { query, role, tag }: Filter) {
+  if (role && !item.roles.includes(role)) return false
+  if (tag && !item.tags.includes(tag)) return false
+  const text = [item.name, item.about, ...item.roles, ...item.tags].join(' ').toLowerCase()
+  return query
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .every((word) => text.includes(word))
+}
+
+const measure = (value: number, [minimum, maximum]: readonly number[], multipleOf = 0.1): Option => ({
+  type: 'number',
+  default: value,
+  minimum: minimum!,
+  maximum: maximum!,
+  multipleOf,
+})
+
+const finish = (value: string): Option =>
+  value.startsWith('#')
+    ? { type: 'string', default: value, format: 'color' }
+    : { type: 'string', default: value, anyOf: [{ enum: [value] }, { format: 'color' }] }
+
+function olderOptions(name: string): Options {
+  const { size, surface, accent } = CATALOG[name]!
+  const dimension = (value: number) => measure(value, [Math.ceil(value * 500) / 1000, value * 2], 0.001)
+  return {
+    width: dimension(size[0]),
+    depth: dimension(size[1]),
+    height: dimension(size[2]),
+    surface: finish(surface),
+    ...(accent && { accent: finish(accent) }),
+  }
+}
+
+export interface Exhibit {
+  item: Item
+  text?: string
+  options: Options
+  space: Options
+}
+
+export async function exhibit(item: Item): Promise<Exhibit> {
+  const { name, level } = item
+  if (level === 'older') return { item, options: olderOptions(name), space: {} }
+  if (level === 'style') {
+    const { options, room } = termsOf(name)!
+    const text = await styleText(name)
+    const space: Record<string, Option> = {
+      plotWidth: measure(room.wide[1], WIDE),
+      plotDepth: measure(room.deep, DEEP),
+    }
+    if (text?.includes('plot.slope')) space.slope = measure(0, [-3, 3])
+    return { item, text, options, space }
+  }
+  const load = { piece: standardPiece, room: standardRoom, suite: standardSuite }[level]
+  const { text, options } = (await load(name))!
+  const space: Record<string, Option> = {}
+  if (level !== 'piece') {
+    space.roomWidth = measure(level === 'room' ? 6 : 5, [1.5, 12])
+    space.roomDepth = measure(level === 'room' ? 5 : 4, [1.5, 12])
+  }
+  return { item, text, options: options.properties, space }
+}
+
+export function fieldsOf({ options, space }: Exhibit, values: OptionValues) {
+  const all = { ...space, ...options }
+  return controlsOf(all, values).map((control) => {
+    const option = all[control.name]!
+    const share = ['full', 'tidy', 'open', 'broad', 'mats'].includes(control.name)
+    return {
+      ...control,
+      description: option.description,
+      color: 'anyOf' in option,
+      unit: control.kind === 'number' && !control.whole && !share ? ' m' : '',
+    }
+  })
+}
+
+export interface Settings {
+  seed: number
+  values: OptionValues
+  compare: boolean
+}
+
+export const defaults = (): Settings => ({ seed: 1, values: {}, compare: false })
+
+export function address({ level, name }: Item, { seed, values, compare } = defaults()) {
+  const query = new URLSearchParams()
+  if (level !== 'older') query.set('seed', String(seed))
+  if (compare) query.set('compare', '1')
+  for (const [key, value] of Object.entries(values)) query.set(key, String(value))
+  return `#${level}/${name}${query.size ? '?' + query : ''}`
+}
+
+export function destination(hash: string) {
+  const [path, query] = hash.slice(1).split('?')
+  const item = items.find((one) => path === one.level + '/' + one.name)
+  const kind = Object.hasOwn(kinds, path!) ? (path as Kind) : undefined
+  return { item, kind, query: new URLSearchParams(query) }
+}
+
+export function settingsOf(show: Exhibit, query: URLSearchParams): Settings {
+  const options = { ...show.space, ...show.options }
+  const values: OptionValues = {}
+  for (const [name, option] of Object.entries(options)) {
+    const raw = query.get(name)
+    if (!raw) continue
+    const value =
+      option.type === 'boolean'
+        ? raw === 'true' || raw === 'false'
+          ? raw === 'true'
+          : raw
+        : option.type === 'string'
+          ? raw
+          : Number(raw)
+    if (value !== option.default) values[name] = value
+  }
+  const seed = Number(query.get('seed') ?? 1)
+  return {
+    seed: Number.isSafeInteger(seed) && seed >= 0 ? seed : 1,
+    values: taken(options, values),
+    compare: query.get('compare') === '1' && !!counterpart(show.item),
+  }
+}
